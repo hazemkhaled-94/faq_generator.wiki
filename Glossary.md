@@ -1,0 +1,259 @@
+# Glossary
+
+Terms as this project uses them. Several mean something narrower here than
+they do generally.
+
+---
+
+**Accepted** — A fact that passed every check, or a question that passed every
+gate. Says the row is sound; **says nothing about what the set looks like**,
+which is what the [balanced release](What-Is-A-Question#the-balanced-release)
+is for.
+
+**Answer form** — `value`, `list` or `explanation`. **Declared by the question
+kind**, not chosen per question. Every gate that reads an answer reads it
+against this.
+
+**Atomic** — A fact carrying **exactly one claim**, measured as exactly one
+finite verb. The unit a question is generated from.
+
+**Bridge** — A fact stating a claim **no single passage states**, resting on
+two. Produced by a separate pass over topic groups, not by the passage queue.
+
+---
+
+**Balanced release** — A quota drawn out of everything accepted, written as
+`questions.release_id`. Nothing is deleted; the rows left out stay queryable.
+
+**Band** — See *difficulty*.
+
+**Block type** — What kind of thing a passage is: `text`, `table`,
+`list_item`, `formula`, `code`. Routes a passage to an extractor. A passage is
+labelled `table` if **any** item in it is one.
+
+---
+
+**Catalogue** — A stage's read-side repository, as opposed to its *queue*. The
+API imports only one of the two per route.
+
+**Citation** — **A sentence number, not a quote.** Resolved to a character
+span from stored offsets.
+
+**Claim** — One assertion. Counted as one finite verb.
+
+**Cognitive level** — `recall`, `understand`, `apply`, `analyse`. **Derived
+from the question's kind**, never judged per row. A different axis from
+*difficulty*: what has to be **done** with an answer, not how hard it is to
+find.
+
+**Compound** — A question using more than one interrogative word, which makes
+it two questions. A gate.
+
+**Content lemma** — A noun, proper noun or adjective, reduced to dictionary
+form. The vocabulary a topic model is fitted over.
+
+**Corpus** — Every document in one deployment.
+
+---
+
+**Deal** — What question generation offers the writer: a sample of a topic's
+facts, shaped by the band the plan asked for.
+
+**Derived** — Computed from other columns by a rule, never judged. *Difficulty*
+and *cognitive level* are both derived, so nobody has to hold an opinion about
+a row.
+
+**Difficulty** — `easy`, `medium`, `hard`. **Derived** from five points: three
+scopes, a long answer, and being a follow-up. 0–1 easy, 2 medium, 3+ hard.
+Says how far an answer is **spread** — how hard it is to *find*.
+
+**Digest** — A `summary` or an `outline`: a fact standing in for a **whole
+passage** rather than asserting something about it.
+
+**Document** — One kept file. **Identified by the SHA-256 of its bytes**,
+which is its primary key and its object key.
+
+**Dominant topic** — A passage's highest-weighted topic. **Derived, not
+stored.**
+
+---
+
+**Evidence span** — The characters of a passage a fact rests on, resolved from
+its cited sentence numbers.
+
+---
+
+**Fact** — One claim drawn out of a passage, with a pointer back to the exact
+text supporting it. **Not what a model said — what a model said that survived
+a check against its source.** Four kinds: `atomic`, `summary`, `outline`,
+`bridge`.
+
+**Fit** — One run of topic modelling, over the whole corpus, replacing every
+topic. Always all-or-nothing.
+
+**Fixed (setting)** — Served read-only and marked as the deployment's, because
+it is read before a service could ask a database for anything. The pool sizes
+and the addresses.
+
+---
+
+**Gate** — A check a candidate question must pass. Thirteen of them, applied
+cheapest first. **A question that fails one is stored with the gate's name**,
+not dropped.
+
+**Golden cases** — Hand-written cases in `evaluation/cases.py`, used to score
+a served model. Read by both the pytest layer and Phoenix.
+
+---
+
+**Kind** — Of a fact: `atomic`, `summary`, `outline`, `bridge`. Of a question:
+one of the thirteen forms. **Always a form, never a subject.**
+
+---
+
+**Lease** — How long a claim may go unfinished before another run sweeps it
+and fails the row. **Derived from what the stage costs**, never guessed.
+
+---
+
+**Narrowing** — Running a queue verb against one item instead of the whole
+queue. A `WHERE` on the stage's own table and nothing more.
+
+---
+
+**Oversized** — A count of passages above the token budget. **Expected to be
+0**; anything above means the chunker's split did not happen and those
+passages will be truncated when embedded.
+
+---
+
+**Passage** — A chunk of a document **with every sentence numbered**. The unit
+everything downstream works in.
+
+**Plan** — One slot per question for a topic, each carrying the kind, the
+band, and whether it is meant to have an answer. Made before anything is
+written.
+
+**Planned difficulty** — The band the plan asked for, stored beside the band
+the question turned out to be. **The two disagreeing is a measurement of the
+plan, not a fault in the row.**
+
+**Predicates** — The finite-verb count stored on each numbered sentence.
+
+**Provenance** — What produced a row: the model, the prompt version, the
+temperature, the spaCy model and version, the settings version.
+
+---
+
+**Queue (as a component)** — A stage's write-side repository: claims rows and
+records outcomes. As opposed to its *catalogue*.
+
+**Queue (as a concept)** — A status column, a worker that drains it, and a way
+to put rows on or off it. **Nothing starts by itself.**
+
+---
+
+**Recoverability** — Whether a second model, shown **only the cited
+passages**, can get the answer back out. The gate no similarity measure makes.
+
+**Refused / rejected** — Stored with the reason, never dropped. The rate at
+which it happens is the measurement.
+
+**Release** — See *balanced release*.
+
+**Revalidate** — Re-judge stored facts **without calling the model**, because
+the checks are structural.
+
+**Reverify** — Re-check stored questions through the gates that need no model.
+**Only ever rejects.**
+
+**Revocabulary** — Re-read stored passages' language and lemmas **without
+re-chunking**. Leaves sentence offsets alone.
+
+---
+
+**Sample** — The facts the writer is shown for one candidate question.
+`QUESTIONS_FACT_SAMPLE` caps it, **divided between the passages it holds**.
+
+**Scope (narrowing)** — `document`, `passage` or `topic`. Which a stage
+accepts is its own.
+
+**Scope (of a question)** — `passage_scope`, `document_scope`, `topic_scope`.
+The three criteria difficulty is derived from.
+**`cross_document` is the one a retriever cannot fake.**
+
+**Shape (of a sample)** — `single`, `cross` or `bridge`. What the band asked
+for actually chooses.
+
+**Stale** — What a setting change leaves behind: stored output produced under
+the old value. **Nothing is requeued**; the surface says what went stale and
+names the stage.
+
+**Stage** — One of six: ingestion, parsing, chunking, extraction, topic
+modelling, question generation. Five run off a queue; ingestion is
+synchronous.
+
+**Sweep** — Failing a claim that outlived its lease, so a row a dead worker
+held is recoverable rather than invisible.
+
+---
+
+**Thread** — A follow-up conversation. `follows_id` and `thread_position`
+carry it. **A follow-up may lean on the conversation** — that is the point.
+
+**Topic** — A group of words the corpus uses together. **The unit of work for
+question generation**, and the unit of coverage reporting.
+
+---
+
+**Unanswerable** — A question written to have **no answer in the corpus**, by
+perturbing a verified fact just out of reach. Tests whether a chatbot says it
+does not know.
+
+**Unplaced passage** — One with no topic membership: it holds none of the
+surviving vocabulary, or every weight fell below the floor.
+
+---
+
+**Verifier** — The **second** model, which checks that a question's answer is
+in the passages it cites. **Must be different from the writer** — a model
+marking its own work recovers what it just wrote.
+
+---
+
+**Writer** — The model that writes a candidate question from a sample of
+facts.
+
+---
+
+## Status values
+
+| Status | Means |
+|---|---|
+| `new` | Arrived. **No worker looks at it** |
+| `pending` | Asked for. The only status a worker claims |
+| `in_progress` | Claimed, with a timestamp |
+| `parsed` / `chunked` / `extracted` / `modelled` / `generated` | Done, per stage |
+| `failed` | With a reason recorded. `retry` moves it back |
+
+## Fact rejection codes
+
+`evidence_absent` · `copied` · `asserts_nothing` · `not_atomic` ·
+`unsupported_addition` · `unresolved_reference` · `not_condensed` ·
+`not_listed` · `not_bridging` · `over_cap`
+
+## Question rejection codes
+
+`malformed` · `answer_too_short` · `answer_too_long` · `wrong_form` ·
+`leaks_source` · `off_topic` · `duplicate` · `answerable_after_all` ·
+`compound` · `unanchored` · `not_recoverable` · `answerable_elsewhere` ·
+`source_changed`
+
+## Ingest outcomes
+
+`stored` · `duplicate_bytes` · `too_large` · `unsupported_type`
+
+---
+
+*See [What Is A Fact](What-Is-A-Fact) and
+[What Is A Question](What-Is-A-Question) for what each code means.*

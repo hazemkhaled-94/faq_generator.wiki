@@ -1,0 +1,216 @@
+# Stage 6: Question Generation
+
+Each topic's facts become questions with known answers, and each question
+cites the facts it was written from.
+
+This is the last stage, and **the one the dataset is for**. Everything before
+it exists to put a verified, atomic, citable claim in front of a writer; this
+turns that claim into something somebody might actually have typed into a
+chatbot, and then **tries hard to prove the result is no good**.
+
+> For what a question *is* — the kinds, the gates, the two axes, threads,
+> unanswerable questions and the balanced release — see
+> [What Is A Question](What-Is-A-Question). This page is the flow, the
+> settings and the costs.
+
+## The flow
+
+```
+claim a topic
+   │
+   ├─ 1. plan        one slot per question: kind, band, answerable?
+   ├─ 2. deal        a sample of facts, shaped by the band asked for
+   ├─ 3. write       one writer call per candidate
+   ├─ 4. gate        free checks, then one index probe, then the round trip
+   └─ 5. store       accepted and refused alike
+```
+
+Then, separately and by hand:
+
+```
+make questions-balance    # draw the release out of everything accepted
+```
+
+## The queue
+
+One row per **topic**, on `topics.question_status`, with
+`topic_index IS NOT NULL` carried on every operation — without it `start`
+would queue the refit request as though it were a subject.
+
+A topic with `include_in_coverage = false` is skipped.
+
+The lease is derived from what a topic actually costs:
+`QUESTIONS_PER_TOPIC` candidates, each a **writer call and a verifier call**.
+Sized any smaller, a run would fail workers only halfway through their first
+topic.
+
+## What a run costs
+
+This is the stage to budget for.
+
+| | |
+|---|---|
+| Base | `QUESTIONS_PER_TOPIC` × topic count × **2 calls** (writer + verifier) |
+| Plus retries | `QUESTIONS_RETRIES` further attempts per refused candidate |
+| Plus threads | `QUESTIONS_FOLLOWUP_SHARE` of accepted questions get up to `QUESTIONS_MAX_FOLLOWUPS` turns, each another **pair** of calls |
+| Plus `answerable_elsewhere` | one extra verifier call on the unanswerable share only |
+
+At the defaults — 60 per topic, 13 kinds, a 0.5 follow-up share — a corpus of
+24 topics is a large number of model calls. **Start with a smaller
+`QUESTIONS_PER_TOPIC` while you are tuning prompts.**
+
+```bash
+make spend    # what the calls have actually cost
+```
+
+## The first start is slow
+
+`question-worker` downloads `EMBEDDING_MODEL` — **2.2 GB** — into the `models`
+volume **before it claims anything**. The topics sit `pending` and it looks
+like nothing is happening. `make logs` is where it says so.
+
+Later starts read the volume and claim immediately. The container is given
+6 GB because of it, and **the weights are per container, not per lane**.
+
+## The embedding model
+
+`EMBEDDING_MODEL` is the one pretrained model in this pipeline, and the one
+thing that does **not** move when you change providers. It runs locally, in
+the worker, whatever `LLM_MODEL` names.
+
+It does two jobs, and they are one setting because **they must agree**:
+
+| | |
+|---|---|
+| [Chunking](Stage-Chunking) | Counts a passage's tokens. `EMBEDDING_MAX_TOKENS` is the window and so the longest passage |
+| The `duplicate` gate | Embeds each question into `questions.embedding`, which the HNSW index serves. `answerable_after_all` reads the same probe |
+
+A passage sized by one tokenizer and embedded by another is silently truncated
+at embed time, and a benchmark built on truncated passages misreports its own
+coverage.
+
+> **Changing it is a migration, not a setting.** `questions.embedding` is
+> `vector(1024)`, and the worker refuses a model of another width at start-up
+> rather than letting the database refuse it one row at a time with nothing
+> saying why. A different model means altering that column, re-embedding every
+> stored question, and re-chunking if its window differs.
+
+It stays local deliberately: the gate runs once per candidate, which is tens
+of thousands of vectors over a corpus, and a hosted embedding API would bill
+for every one of them to answer *"have I already asked this?"* — a question a
+560M-parameter model answers well.
+
+## Replaying without redoing
+
+```bash
+make questions-reverify              # every stored question
+make questions-reverify TOPIC=<id>   # one topic's
+```
+
+Puts every stored question through the gates that need **no model**: its facts
+still pass their own checks, its evidence is still spread the way its
+difficulty says, it is still well formed, and no earlier question already asks
+it.
+
+**It only ever rejects.** Accepting is a person's decision, and a re-check
+that un-rejected would overturn one on its next run.
+
+It is what carries a change made further up the pipeline through to the
+questions resting on it — rejections are recorded as `source_changed`.
+
+### What a refit and a re-extraction do
+
+| | |
+|---|---|
+| **A refit** | Returns every topic to `new` and the questions are written again — but the questions **survive**, and selection skips the facts an accepted question already rests on, so the second run writes only about what the first did not reach |
+| **`extract-rerun` over the corpus** | `question_facts` cascades from `facts` and a trigger deletes a question once its last citation is gone, so this **takes the questions with it** |
+| **Re-extracting a *single* document** | Quieter and worse. A cross-document question that loses one of two citations is **not** deleted, and its stored difficulty stops being true. `questions-reverify` is what finds that |
+
+## Routes and commands
+
+| Route | Answers |
+|---|---|
+| `GET /questions` | One page, filtered by every column a question is classified by |
+| `GET /questions/{id}` | One question with the facts it was written from |
+| `GET /questions/plan` | What a topic is planned to be asked |
+| `GET /questions/quality` | How many hold up, which gate stopped the rest, the coverage and the level spread |
+| `PATCH /questions/{id}` | Accept or reject one |
+| `GET /questions/status` | The queue depth |
+| `POST /questions/{action}` | `start`, `stop`, `retry`, `rerun` |
+| `GET\|POST /questions/topic/{id}/…` | Narrowed to one topic |
+
+> `/questions` is the one path that is both a stage and its output. The queue
+> routes are declared **first**, which keeps `/questions/status` from being
+> read as a question with the id `status`.
+
+```bash
+make questions-start            # queue every topic not yet asked about
+make questions                  # drain here, in the foreground
+make questions-status
+make questions-stop
+make questions-retry
+make questions-rerun
+make questions-start TOPIC=7    # any of the five, over one topic
+make questions-reverify         # re-check stored questions; no model call
+make questions-balance          # draw the balanced release
+```
+
+## Configuration
+
+| Setting | Default | What it does |
+|---|---|---|
+| `QUESTIONS_PER_TOPIC` | 60 | How many to aim for per topic. **This times the topic count is what a run costs**, twice over. Not below the number of kinds with a weight, or a topic never sees some of them |
+| `QUESTIONS_FACT_KINDS` | `atomic,summary,outline,bridge` | Which kinds of fact a question may be written from |
+| `QUESTIONS_FACT_SAMPLE` | 3 | How many facts are offered per call, divided between the passages the sample holds |
+| `QUESTIONS_SAMPLES_PER_PASSAGE` | 3 | How many times one passage is dealt before the stride moves on |
+| `QUESTIONS_TYPE_MIX` | thirteen kinds, weight 1 each | Which kinds are written and in what proportion. A weight of 0, or a name left out, is **never written** |
+| `QUESTIONS_DIFFICULTY_MIX` | `easy:2,medium:3,hard:3` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
+| `QUESTIONS_ANSWER_CHARS` | `value:1:80,list:3:300,explanation:20:600` | Shortest and longest target answer per form |
+| `QUESTIONS_ANSWER_OVERLAP` | 0.6 | How much of a list or explanation must come back for the verifier to have recovered it. **Numbers are always exact** |
+| `QUESTIONS_UNANSWERABLE_SHARE` | 0.10 | What share are written to have no answer |
+| `QUESTIONS_OFF_TOPIC_OVERLAP` | 0.3 | Below this share of shared lemmas, an unanswerable question is about nothing the material covers |
+| `QUESTIONS_ELSEWHERE_PASSAGES` | 4 | How many uncited passages the `answerable_elsewhere` probe reads |
+| `QUESTIONS_FOLLOWUP_SHARE` | 0.5 | What share of accepted questions get a thread |
+| `QUESTIONS_MAX_FOLLOWUPS` | 2 | How far a thread may run past its root |
+| `QUESTIONS_FOLLOWUP_TYPES` | `condition,reason,comparison` | The kinds the turns take, cycled |
+| `QUESTIONS_RETRIES` | 1 | Further attempts a refused candidate gets. **Every attempt is stored** |
+| `QUESTIONS_LONG_ANSWER_CHARS` | 60 | Where an answer starts counting towards the band. **Not a gate** |
+| `QUESTIONS_DUPLICATE_COSINE` | 0.93 | How alike two questions must be before the later one is thrown away |
+| `QUESTIONS_RELEASE_SIZE` | 0 | How many to draw. `0` is the largest the pool can fill without missing a quota |
+| `QUESTIONS_RELEASE_UNANSWERABLE` | 0.10 | The most of a release that may have no answer. A **ceiling** |
+| `QUESTIONS_RELEASE_DIFFICULTY` | `easy:1,medium:1,hard:1` | How a release spreads over the bands |
+| `QUESTIONS_MODEL` | unset | A different writer. Unset means `LLM_MODEL` |
+| `QUESTIONS_VERIFIER_MODEL` | unset | The second model. **Naming the writer's own, or none, turns off the gates only an independent model may apply**; the worker warns on every start |
+
+## Tools
+
+| Tool | Why this one |
+|---|---|
+| **litellm + instructor** | One model id names the provider; instructor makes the answer a typed object rather than prose to parse |
+| **sentence-transformers** | `EMBEDDING_MODEL` locally, for the dedup probe |
+| **pgvector** | An HNSW index over 1024-wide vectors, so the dedup gate is one probe rather than a scan |
+| **spaCy** | Interrogatives for `compound`, finite verbs for `wrong_form`, lemmas for the overlap measures. **No model call** |
+| **SQLAlchemy** | The topic queue, and reading the questions back |
+
+## Known edges
+
+- **The first start looks like nothing happening.** 2.2 GB of weights.
+- **`planned_difficulty` disagreeing with `difficulty` is not a fault.** The
+  writer cited fewer facts than it was offered. It is a measurement of the
+  plan.
+- **`questions-reverify` only ever rejects.**
+- **Re-extracting one document can silently falsify a question's stored
+  difficulty.** `questions-reverify` is what finds it.
+- **`QUESTIONS_PER_TOPIC` is what a run costs, twice over.**
+- **With no verifier model, three gates are off rather than trusted.**
+
+## Next
+
+- [What Is A Question](What-Is-A-Question) — the full concept
+- [Evaluation Harness](Evaluation-Harness) — scoring the model that writes them
+- [Review Workflow](Review-Workflow) — where a person disagrees
+
+---
+
+*Authoritative source:
+[`backend/question_generation/README.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/README.md)*
