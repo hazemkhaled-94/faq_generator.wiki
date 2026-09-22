@@ -74,18 +74,21 @@ These are not ECS, so they are declared in `setup.template.append_fields` in
 `text`, which is analysed and has no doc values, and **a panel grouping by
 `stage` finds nothing to group on.**
 
-### The file, and why it is per container
+### The file, and why it is per process
 
-A worker writes to `{stage}-{container}.log` on a shared volume rather than
-one file per stage, because **a scaled stage runs several containers over one
-volume and two processes rotating one file take each other's lines with
-them.**
+Each process writes `{service}-{host}-{pid}.log` on a shared volume rather
+than one file per stage, because **a scaled stage runs several containers
+over one volume and two processes rotating one file take each other's lines
+with them.**
 
 Files rotate at 50 MB, three kept.
 
-`LOG_DIR` is what turns the file on. It is set for the containers and **unset
-for every `make` target**, so a host command logs to the terminal and nowhere
-else.
+`LOG_DIR` is what turns the file on, and it is set **on both sides**: it
+names `./logs` on the host and compose sets `/var/log/qa` over it per
+container. Filebeat reads both directories into the same data stream, so
+`make extract` on your laptop lands in Grafana beside `extract-worker`, on
+the same trace. `host.name` is what tells a machine from a container id.
+Unset means stdout only.
 
 ## Traces
 
@@ -139,24 +142,46 @@ Every model call is logged with its duration, its token counts and, where the
 provider prices it, what it cost.
 
 ```bash
-make spend                    # calls, tokens and cost
-make spend SINCE=2026-09-19
-make spend LOG=/path/to.log
+make spend LOG=run.log                    # calls, tokens and cost
+make spend LOG=run.log SINCE=2026-09-19   # one day of it
+make spend-by-shape LOG=run.log           # split by model and judgement
 ```
 
-Reads `/var/log/qa/*.log` unless `LOG` says otherwise, so run it where the
-logs volume is mounted.
+**`LOG` is required.** There is no default: the shipped files are JSON
+inside a container, and the pattern these read is the text one a terminal
+saw — `make questions | tee run.log`.
+
+For a run that is happening **now**, neither of these. Grafana's **Pipeline
+throughput** dashboard sums `llm.cost_usd` off Elasticsearch, and Phoenix
+holds the same figures per span. What these two have is a finished run, on
+a machine with no stack up.
+
+`spend-by-shape` splits the same numbers by the model that answered and the
+**shape** it was asked for — the Pydantic class the call had to return.
+`_Facts` and `_Digest` read a passage, `_Answered` writes a question,
+`_Recovered` gets its answer back out, `_NamesItsSource` and
+`_SelfContained` judge the wording. That is what each judgement costs, which
+the total cannot say, and it is the number to read after moving one of them
+to another model.
 
 ## Retention
 
 ```bash
-make logs-retention                        # 30 days
+make logs-retention                        # 30 days in Elasticsearch
 make logs-retention LOGS_RETENTION_DAYS=90
+make logs-prune                            # 30 days of files on the volume
+make logs-prune LOGS_KEEP_DAYS=7
 ```
 
-**Run once**, against a running stack, after the shipper has written
-something. **Until it has run nothing is deleted**, which is the state the
-stack ships in.
+**Retention has two halves and these are both of them.** `logs-retention`
+ages what **Elasticsearch** holds and deletes no file; `logs-prune` ages the
+**files** the shipper read them out of, in both directories. Each process
+writes `{service}-{host}-{pid}.log`, so a recreated container and a host
+command each leave a file behind for ever — nothing else deletes one.
+
+`logs-retention` is **run once**, against a running stack, after the shipper
+has written something. **Until it has run nothing is deleted**, which is the
+state the stack ships in.
 
 The retention belongs to the **data stream**, not to an ILM policy. Filebeat
 writes to a data stream, which rolls its own backing indices by age and size —
@@ -176,9 +201,12 @@ strips `index.lifecycle` out of the template it installs when
 
 ## What is shipped, and what is not
 
-**Only this project's processes.** Postgres, SeaweedFS, Redis and
-Elasticsearch itself keep the `json-file` driver and are read with
-`make logs`.
+**Only this project's processes — but all of them, wherever they ran.** A
+container writes to the `logs` volume and a host command to `./logs`, and
+filebeat reads both.
+
+Postgres, SeaweedFS, Redis and Elasticsearch itself keep the `json-file`
+driver and are read with `make logs`.
 
 Collecting those too would mean reading the engine's own log store, which is
 in a different place under Docker and Podman and, on macOS, **inside a virtual
@@ -200,9 +228,10 @@ long run makes either slow.
 | Setting | Where | Default | What it does |
 |---|---|---|---|
 | `LOG_LEVEL` | `.env` | `INFO` | Every service, the frontend included |
-| `LOG_DIR` | `compose.yaml` | unset on the host | Where the JSON file goes. **Unset means stdout only** |
+| `LOG_DIR` | `.env` | `logs` | Where the JSON file goes. The host's directory; compose sets `/var/log/qa` over it per container, and filebeat reads **both**. Unset means stdout only |
 | `OTEL_CONTAINER_ENDPOINT` | `.env` | `http://phoenix:4317` | Trace collector, as the containers reach it |
-| `LOGS_RETENTION_DAYS` | `make` | 30 | Applied by `make logs-retention` |
+| `LOGS_RETENTION_DAYS` | `make` | 30 | How long the log **index** is kept. Applied by `make logs-retention` |
+| `LOGS_KEEP_DAYS` | `make` | 30 | How long a log **file** is kept. Applied by `make logs-prune` |
 
 `service.name` is **not** a setting — each process passes its own name to
 `telemetry.configure(...)`, so a process cannot be misconfigured into logging
@@ -211,7 +240,13 @@ under another's identity.
 ## Known edges
 
 - **Nothing is deleted until `make logs-retention` has run once.**
-- **A `make` target logs to the terminal and nowhere else.**
+- **A `make` target's lines reach Grafana too.** `LOG_DIR` names `./logs` on
+  the host, which filebeat reads alongside the volume, so a host drain lands
+  beside a worker's on the same trace. `host.name` is what separates them.
+- **`make spend` takes no live reading.** `LOG=` is required and names a
+  captured text log.
+- **`make logs-retention` does not delete a file.** `make logs-prune` is the
+  volume's half.
 - **Editing `filebeat.yml` without `setup.template.overwrite` changes
   nothing.**
 - **A new bound field needs adding to `append_fields`**, or it arrives as

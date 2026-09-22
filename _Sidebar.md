@@ -30,6 +30,7 @@
 **Infrastructure**
 - [Database Schema](Database-Schema)
 - [Object Storage](Object-Storage)
+- [The Archive](The-Archive)
 - [Configuration](Configuration-Reference)
 - [Services And Ports](Services-And-Ports)
 - [The LLM Layer](The-LLM-Layer)

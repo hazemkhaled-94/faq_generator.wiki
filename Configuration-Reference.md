@@ -118,20 +118,38 @@ Each configures its own settings and no others.
 | `LLM_STRUCTURED_MODE` | `backend.env` | `JSON_SCHEMA` | How a typed answer is asked for |
 | `LLM_NUM_CTX` | `backend.env` | unset | The context window to ask the runtime for |
 | `LLM_REASONING_EFFORT` | `backend.env` | unset | For a model that has the knob |
-| `EXTRACTION_MODEL`, `TOPIC_MODEL`, `QUESTIONS_MODEL` | `backend.env` | unset | One stage calling a different model. **The model only** — a stage that could set its own timeout would be a stage whose lease nobody could derive |
+| `OLLAMA_BASE_URL` | `.env` | `http://localhost:11434` | Where a **self-hosted** model is served, for the case where one stage names `ollama_chat/…` while the shared model is somewhere else. **The address follows the provider**: a stage overriding only the model would otherwise send an Ollama request to Azure |
+| `EXTRACTION_MODEL`, `QUESTIONS_MODEL` | `backend.env` | unset | One stage calling a different model. **The model only** — a stage that could set its own timeout would be a stage whose lease nobody could derive |
+| `TOPIC_MODEL` | `backend.env` | `ollama_chat/gemma4:12b` | The same, for topic naming — a short prompt over a term list, which does not need the writer's model |
+| `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `backend.env` | `ollama_chat/gemma4:12b` | One **judgement** on a smaller model rather than one stage. Neither reads a passage the way the stage's own model does. `make spend-by-shape` is what each costs |
 | `QUESTIONS_VERIFIER_MODEL` | `.env` | unset | The second model. **Naming the writer's own, or none, turns off the gates only an independent model may apply** |
+
+### Platform — the encoders
+
+Three models that run **in the worker's own process**, not served. They are
+why the fact checks and half the question gates cost no model call. See
+[The NLP Layer](The-NLP-Layer#the-encoders).
+
+| Variable | Where | Default | Purpose |
+|---|---|---|---|
+| `EMBEDDING_MODEL` | `backend.env` | `intfloat/multilingual-e5-large` | The one embedding model, **and the tokenizer chunking sizes a passage by**. Changing it is a migration |
+| `EMBEDDING_MAX_TOKENS` | `backend.env` | 512 | That model's window, and so the longest passage |
+| `NLI_MODEL` | `backend.env` | `MoritzLaurer/bge-m3-zeroshot-v2.0` | The entailment encoder, asked whether the cited passages entail an answer recall did not find. Absent asks the verifier instead |
+| `NLI_ENTAILMENT_THRESHOLD` | `backend.env` | 0.7 | How sure it must be before it rescues one |
+| `QA_MODEL` | `backend.env` | unset | An extractive reader asked for the answer span before the verifier is. Absent asks the verifier for every question |
+| `QA_ANSWER_CONFIDENCE` | `backend.env` | 0.9 | How sure that reader must be before its span is taken and no model is called |
+| `ENCODER_MAX_TOKENS` | `backend.env` | 8192 | The longest pair either encoder reads. A **ceiling** a deployment asks for: a checkpoint that cannot read that far is held to its own window |
 
 ### Platform — the rest
 
 | Variable | Where | Default | Purpose |
 |---|---|---|---|
-| `EMBEDDING_MODEL` | `backend.env` | `intfloat/multilingual-e5-large` | The one embedding model, **and the only tokenizer in the project**. Changing it is a migration |
-| `EMBEDDING_MAX_TOKENS` | `backend.env` | 512 | That model's window, and so the longest passage |
 | `NLP_MODELS` | `backend.env` | `de:de_core_news_md,en:en_core_web_md` | The spaCy pipeline per language, **and** the languages the detector may answer with. **Medium, not small** |
 | `NLP_DEFAULT_LANGUAGE` | `backend.env` | `en` | What a passage too short to judge is read as |
 | `NLP_CAPITALISED_NOUNS` | `backend.env` | `de` | Languages where capitalisation is not evidence of a proper noun |
 | `WORKER_POLL_SECONDS` | `backend.env` | 5 | How long a watching worker sleeps between drains |
 | `DATABASE_POOL_SIZE` / `_OVERFLOW` | `backend.env` | 5 / 5 | **Per process.** Fixed: a restart |
+| `SERVICE_URLS` | `compose.yaml` | built from the ports | Where a person opens each container, as `name=url` pairs, for the System health page and `make services`. Built by compose because a browser needs the **published** port — grafana serves 3000 and is published on 3001 |
 
 ### Ingestion
 
@@ -163,26 +181,40 @@ Plus `EMBEDDING_MODEL` and `EMBEDDING_MAX_TOKENS`.
 
 | Variable | Purpose |
 |---|---|
-| `EXTRACTION_KINDS` | Which kinds a run writes. `atomic` is mandatory |
-| `EXTRACTION_DIGEST_MAX_SHARE` | Longest a digest may be, as a share of its passage |
-| `EXTRACTION_DIGEST_MIN_CHARS` | Floor below which a passage is not digested |
-| `EXTRACTION_MIN_OTHER_SHARE` | Floor on the non-atomic share — **which works out to the atomic cap** |
-| `EXTRACTION_BRIDGES_PER_TOPIC` | Groups per topic. × topic count = model calls a bridge run makes |
-| `EXTRACTION_BRIDGE_PASSAGES` | Passages per group. **Must be at least 2** |
+| Variable | Default | Purpose |
+|---|---|---|
+| `EXTRACTION_KINDS` | `atomic,summary,outline,bridge` | Which kinds a run writes. `atomic` is mandatory |
+| `EXTRACTION_DIGEST_MAX_SHARE` | 0.75 | Longest a digest may be, as a share of its passage |
+| `EXTRACTION_DIGEST_MIN_CHARS` | 800 | Floor below which a passage is not digested |
+| `EXTRACTION_MIN_OTHER_SHARE` | 0.33 | Floor on the non-atomic share — **which works out to the atomic cap**. `make extract-recap` re-applies it with no model call |
+| `EXTRACTION_DUPLICATE_COSINE` | 0.95 | How alike two facts may be, cosine over `EMBEDDING_MODEL` |
+| `EXTRACTION_BRIDGES_PER_TOPIC` | 12 | Groups per topic. × topic count = model calls a bridge run makes |
+| `EXTRACTION_BRIDGE_PASSAGES` | 2 | Passages per group. **Must be at least 2** |
+| `EXTRACTION_MODEL` | unset | A different reader from the rest. Unset means `LLM_MODEL` |
+| `EXTRACTION_DIGEST_MODEL` | `ollama_chat/gemma4:12b` | The model the digest call goes to |
 
 ### Topics
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `TOPIC_NUM_TOPICS` | 12 | Topics per language. At least 2 |
+| `TOPIC_PASSAGES_PER_TOPIC` | 40 | **How many passages one topic is worth.** Above 0 this turns `TOPIC_NUM_TOPICS` into a ceiling and fits `passages / this` instead, floored at 2. `0` turns it off |
+| `TOPIC_NUM_TOPICS` | 40 | Topics per language, and the ceiling the line above works under. At least 2 |
 | `TOPIC_PASSES` | 10 | Times the factorisation walks the corpus |
 | `TOPIC_RANDOM_STATE` | 42 | Seed. Fixed on purpose |
 | `TOPIC_TOP_TERMS` | 12 | A topic's signature — **and what a label is matched on across a refit** |
 | `TOPIC_MIN_WEIGHT` | 0.05 | Smallest membership stored, exclusive |
 | `TOPIC_NO_BELOW` | 3 | Drop a term in fewer than this many passages |
 | `TOPIC_NO_ABOVE` | 0.5 | Drop a term in more than this share |
-| `TOPIC_PASSAGES_PER_TOPIC` | | Excerpts offered when naming |
+| `TOPIC_LABEL_MIN_FACT_SHARE` | 0.15 | Below this share of the corpus's validated facts, a topic keeps its terms and is never sent to a model to be named |
 | `TOPIC_LANGUAGE_NAMES` | `de:German,en:English` | For the naming prompt |
+
+**The topic count follows the corpus.** One fit runs per language and two
+languages are rarely the same size: 1434 passages in one and 51 in the
+other gave twelve subjects on one side and twelve slivers of four passages
+on the other, and those slivers produced thirteen questions between them.
+A topic is also the unit question generation claims, so
+`TOPIC_PASSAGES_PER_TOPIC` and `QUESTIONS_PER_TOPIC` multiply out to how
+many questions a run can write.
 
 ### Questions
 
@@ -192,12 +224,13 @@ ones that decide what a run costs:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `QUESTIONS_PER_TOPIC` | 60 | **This × the topic count is what a run costs, twice over** |
-| `QUESTIONS_FACT_SAMPLE` | 3 | Facts offered per call |
-| `QUESTIONS_TYPE_MIX` | thirteen kinds, weight 1 | Which kinds, in what proportion |
+| `QUESTIONS_PER_TOPIC` | 120 | **This × the topic count is what a run costs, twice over** |
+| `QUESTIONS_FACT_SAMPLE` | 2 | Facts offered per call, divided between the passages the sample holds |
+| `QUESTIONS_TYPE_MIX` | thirteen kinds named, eleven at weight 1 | Which kinds, in what proportion. `entity` and `temporal` ship at 0 |
 | `QUESTIONS_DIFFICULTY_MIX` | `easy:2,medium:3,hard:3` | Which bands the plan aims for |
-| `QUESTIONS_UNANSWERABLE_SHARE` | 0.10 | What share have no answer |
-| `QUESTIONS_FOLLOWUP_SHARE` | 0.5 | What share get a thread |
+| `QUESTIONS_UNANSWERABLE_SHARE` | 0.30 | What share are **attempted** with no answer. Three to four times the share a release should hold, because that is roughly how many survive their own gates. `QUESTIONS_RELEASE_UNANSWERABLE` is the ceiling on the release itself |
+| `QUESTIONS_FOLLOWUP_SHARE` | 0.5 | What share of the accepted, answerable **roots** get a thread |
+| `QUESTIONS_ENTAILMENT_OVERLAP` | 0.3 | How much of what a question asks about must occur in its passages before the entailment encoder may rescue its answer |
 | `QUESTIONS_RETRIES` | 1 | Further attempts per refused candidate |
 
 ### Observability, review, orchestration
@@ -217,14 +250,15 @@ ones that decide what a run costs:
 | `EVAL_RUN_NAME` | `evaluation.env` | unset | **Unset names the run after the model** |
 | `ORCHESTRATION_DRAIN_TIMEOUT_SECONDS` | `orchestration.env` | 28800 | How long an asset waits. **Giving up is not failing the rows** |
 | `ORCHESTRATION_POLL_SECONDS` | `orchestration.env` | 15 | How often it asks |
-| `LOGS_RETENTION_DAYS` | `make` | 30 | Applied by `make logs-retention` |
+| `LOGS_RETENTION_DAYS` | `make` | 30 | How long the log **index** is kept. Applied by `make logs-retention` |
+| `LOGS_KEEP_DAYS` | `make` | 30 | How long a log **file** on the volume is kept. Applied by `make logs-prune`. The other half: retention deletes nothing from disk |
 
 ### Frontend
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `BACKEND_URL` | `http://api:8000` | The one address it holds |
-| `PAGE_SIZE` | — | Rows per page |
+| `PAGE_SIZE` | 50 | Rows per page |
 
 Both must **also** be listed in the `streamlit` service's `environment` in
 `compose.yaml` — being in `.env` alone is not enough, and the error says so.

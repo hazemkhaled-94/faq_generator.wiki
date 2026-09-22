@@ -40,7 +40,7 @@ make parse-status
 make extract-status        # passages by state, and facts held
 make questions-status
 make logs                  # everything
-make spend                 # what the model calls have cost
+make spend LOG=run.log     # what a captured run's model calls cost
 ```
 
 The **Pipeline state** dashboard in Grafana shows every queue at once.
@@ -56,12 +56,30 @@ The **Pipeline state** dashboard in Grafana shows every queue at once.
 
 ## Deleting things
 
-All irreversible:
-
 ```bash
 make delete SHA=<sha256>          # a document and everything from it
 make delete-derived SHA=<sha256>  # only its passages and facts
 make wipe                         # every document, then the topics
+make topics-delete                # every topic, membership and figure
+```
+
+Each of those is the **first of two deletions**. An AFTER DELETE trigger on
+every table copies the row into `archived_rows`, and the removal paths move
+the objects into the `archive` bucket instead of dropping them:
+
+```bash
+make archive                      # what is held, by table, with its age
+make archive-purge DAYS=30        # the second deletion. This one is final
+```
+
+Nothing purges itself, so the archive grows — on ordinary runs too, because
+a re-extraction and a re-chunk delete what they replace. `make archive` is
+how you see it. See [The Archive](The-Archive).
+
+These two are still irreversible and **archive nothing** — `TRUNCATE` and a
+dropped volume fire no row trigger:
+
+```bash
 make down-volumes                 # the containers' data, all of it
 make schema-reset                 # every table, rebuilt from the revisions
 ```
@@ -122,13 +140,21 @@ model call again.
 ## Log retention
 
 ```bash
-make logs-retention                        # 30 days
+make logs-retention                        # 30 days in Elasticsearch
 make logs-retention LOGS_RETENTION_DAYS=90
+make logs-prune                            # 30 days of files on the volume
+make logs-prune LOGS_KEEP_DAYS=7
 ```
 
-**Run once**, against a running stack, after the shipper has written
-something. Elasticsearch remembers it, and every backing index the stream
-rolls over to afterwards inherits it.
+**Retention has two halves and these are both of them.** `logs-retention`
+ages what **Elasticsearch** holds and deletes no file; `logs-prune` ages the
+**files** the shipper read them out of, in both directories. Each process
+writes `{service}-{host}-{pid}.log`, so a recreated container and a host
+command each leave a file behind for ever.
+
+`logs-retention` is **run once**, against a running stack, after the shipper
+has written something. Elasticsearch remembers it, and every backing index
+the stream rolls over to afterwards inherits it.
 
 **Until it has run, nothing is deleted.** That is the state the stack ships
 in.

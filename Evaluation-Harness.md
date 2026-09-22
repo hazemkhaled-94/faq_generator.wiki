@@ -20,6 +20,7 @@ This is the answer to that question.
 make eval-upload                                 # the cases become a Phoenix dataset
 make eval-score                                  # score the model, and record it
 make eval-score EVAL_RUN_NAME=extraction-prompt-v7
+make eval-phrasing                               # the two phrasing judgements, each against its floor
 ```
 
 Underneath:
@@ -33,6 +34,57 @@ Mutually exclusive, one required. Results at <http://localhost:6006>, signed
 in as `admin@localhost` with `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD`.
 
 > `--score` needs the set uploaded first. `--upload` is not implied.
+
+## Comparing two pipeline runs
+
+Separate from the golden sets, and the thing anybody actually wants after
+changing a prompt or a model:
+
+```bash
+make questions-runs                              # which runs there are, newest first
+make questions-diff RUNS="a-gpt-4.1 b-gemma4-12b"
+make questions RUN_ID=b-gemma4-12b               # name a run as it is written
+```
+
+Two things made that possible:
+
+- **`questions.run_id`.** `settings_version` names a *configuration*, so two
+  runs under one configuration were indistinguishable — which is every A/B
+  where only the model moved. `RUN_ID=<name>` names a run; unset mints a
+  uuid.
+- **[`archived_rows`](The-Archive).** `questions-rerun` deletes what it
+  replaces, so producing run B used to destroy run A. The diff reads live
+  rows **and** archived ones, so a run deleted an hour ago still answers. A
+  run listed `(deleted)` is being read out of the archive.
+
+Each run's spans also go to a Phoenix project of its own,
+`<stage>-<run id>`, which is the half SQL cannot answer: the gate counts are
+columns, and the calls, tokens, latency and spend are in the spans.
+
+## A second opinion, which is a queue and not a verdict
+
+```bash
+make second-opinion RUN=<run id>          # 200 answers
+make second-opinion RUN=<run id> LIMIT=50
+make review-push-questions IDS=12,34,56   # the ids it printed
+```
+
+Puts a run's **accepted** answers to an independent judge —
+`phoenix.evals`' hallucination classifier, through litellm, against
+`QUESTIONS_VERIFIER_MODEL` — and prints where it disagrees with the gates.
+
+It **settles nothing**, by the same argument as everything else here. What
+it produces is a list of ids worth a person's time, which
+[Review Workflow](Review-Workflow) takes directly.
+
+Only one direction is reported. A question the gates kept and the judge
+calls unsupported is either a gate that let something through or a judge
+that is wrong; a question the gates *rejected* and the judge calls factual
+is usually neither, because `leaks_source` and `compound` say nothing about
+whether the answer is in the passages.
+
+This is the one place in the repository where an **LLM judge is the right
+tool**, and the reason is that its output is a queue rather than a column.
 
 ## What makes two runs comparable
 
@@ -59,14 +111,19 @@ Optional, and **its absence means something**.
 > golden set scored by anything else measures something this pipeline does not
 > use.
 
-## Only the extraction set is scored
+## Two of the three sets are scored
 
 A decision rather than a gap.
 
 | Set | Why |
 |---|---|
 | `extraction` | Its numbers are **pure measurement**, asserted against nothing — which is what is worth comparing between two prompts |
+| `phrasing` | The same, and each judgement is scored **beside the floor a judge that ignores its input reaches**. `make eval-phrasing` records four numbers, not two |
 | `questions` | Already **asserts**: the recoverable cases must pass and the rest must be stopped. So it is a **gate that fails a pull request** rather than a trend that draws a line |
+
+`eval-phrasing` scores `QUESTIONS_PHRASING_MODEL`, which is the model the
+pipeline actually asks — so swapping a 31B for a 12B and running it again is
+what decides the swap.
 
 The questions set is uploaded anyway, so the cases are browsable and an
 experiment can be run against them from the Phoenix UI.

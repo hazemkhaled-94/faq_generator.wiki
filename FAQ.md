@@ -110,7 +110,7 @@ The cost is dominated by model calls. Question generation is
 retries, plus threads.
 
 ```bash
-make spend    # what it has actually cost
+make spend LOG=run.log    # what a captured run actually cost
 ```
 
 Start with a smaller `QUESTIONS_PER_TOPIC` while tuning prompts.

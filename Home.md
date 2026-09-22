@@ -98,7 +98,7 @@ See [Review Workflow](Review-Workflow).
 [Frontend Guide](Frontend-Guide)
 
 **Infrastructure** — [Database Schema](Database-Schema) ·
-[Object Storage](Object-Storage) ·
+[Object Storage](Object-Storage) · [The Archive](The-Archive) ·
 [Configuration Reference](Configuration-Reference) ·
 [Services And Ports](Services-And-Ports) · [The LLM Layer](The-LLM-Layer) ·
 [The NLP Layer](The-NLP-Layer)

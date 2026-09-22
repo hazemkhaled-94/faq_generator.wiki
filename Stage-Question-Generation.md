@@ -55,12 +55,15 @@ This is the stage to budget for.
 | Plus threads | `QUESTIONS_FOLLOWUP_SHARE` of accepted questions get up to `QUESTIONS_MAX_FOLLOWUPS` turns, each another **pair** of calls |
 | Plus `answerable_elsewhere` | one extra verifier call on the unanswerable share only |
 
-At the defaults — 60 per topic, 13 kinds, a 0.5 follow-up share — a corpus of
-24 topics is a large number of model calls. **Start with a smaller
-`QUESTIONS_PER_TOPIC` while you are tuning prompts.**
+At the defaults — 120 per topic, thirteen kinds named, a 0.5 follow-up
+share — this is a large number of model calls, and **how many topics there
+are follows the corpus** rather than being fixed: see
+`TOPIC_PASSAGES_PER_TOPIC` on
+[Stage: Topic Modelling](Stage-Topic-Modelling#configuration). **Start with
+a smaller `QUESTIONS_PER_TOPIC` while you are tuning prompts.**
 
 ```bash
-make spend    # what the calls have actually cost
+make spend-by-shape LOG=run.log    # what each judgement actually cost
 ```
 
 ## The first start is slow
@@ -159,18 +162,24 @@ make questions-balance          # draw the balanced release
 
 | Setting | Default | What it does |
 |---|---|---|
-| `QUESTIONS_PER_TOPIC` | 60 | How many to aim for per topic. **This times the topic count is what a run costs**, twice over. Not below the number of kinds with a weight, or a topic never sees some of them |
+| `QUESTIONS_PER_TOPIC` | 120 | How many to aim for per topic. **This times the topic count is what a run costs**, twice over. Not below the number of kinds with a weight, or a topic never sees some of them |
 | `QUESTIONS_FACT_KINDS` | `atomic,summary,outline,bridge` | Which kinds of fact a question may be written from |
-| `QUESTIONS_FACT_SAMPLE` | 3 | How many facts are offered per call, divided between the passages the sample holds |
+| `QUESTIONS_FACT_SAMPLE` | 2 | How many facts are offered per call, divided between the passages the sample holds |
 | `QUESTIONS_SAMPLES_PER_PASSAGE` | 3 | How many times one passage is dealt before the stride moves on |
-| `QUESTIONS_TYPE_MIX` | thirteen kinds, weight 1 each | Which kinds are written and in what proportion. A weight of 0, or a name left out, is **never written** |
+| `QUESTIONS_TYPE_MIX` | thirteen kinds named, eleven at weight 1 | Which kinds are written and in what proportion. A weight of 0, or a name left out, is **never written** |
 | `QUESTIONS_DIFFICULTY_MIX` | `easy:2,medium:3,hard:3` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
 | `QUESTIONS_ANSWER_CHARS` | `value:1:80,list:3:300,explanation:20:600` | Shortest and longest target answer per form |
+| `QUESTIONS_EXPLANATION_CHARS` | `150:900` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
 | `QUESTIONS_ANSWER_OVERLAP` | 0.6 | How much of a list or explanation must come back for the verifier to have recovered it. **Numbers are always exact** |
-| `QUESTIONS_UNANSWERABLE_SHARE` | 0.10 | What share are written to have no answer |
+| `QUESTIONS_ANSWER_COVERAGE` | 0.4 | How much of what the verifier found in the passages the target answer must account for. Below it the target is an incomplete key rather than a wrong one. Lists only; `0` turns the reading off |
+| `QUESTIONS_BOILERPLATE_COSINE` | 0.95 | How alike a passage must be to one in **another** document before it is read as the corpus's furniture and never asked about. `0` turns it off, and a corpus of one document excludes nothing |
+| `QUESTIONS_PARTY_DENSITY` | 0.25 | How much of a passage may be the names of people before it is read as a credits page. The furniture the repetition reading cannot see. `0` turns it off |
+| `QUESTIONS_MEETS_FLOOR` | 0 | How much a candidate fact must have in common with the head of its sample before a second passage is offered at all. **Off**: the sweep found no threshold that removes the welds without throwing away sound questions |
+| `QUESTIONS_UNANSWERABLE_SHARE` | 0.30 | What share are **attempted** with no answer in the corpus. Three to four times the share a release should hold, because that is roughly how many survive their own gates. Over-setting is safe — `QUESTIONS_RELEASE_UNANSWERABLE` is a ceiling |
 | `QUESTIONS_OFF_TOPIC_OVERLAP` | 0.3 | Below this share of shared lemmas, an unanswerable question is about nothing the material covers |
 | `QUESTIONS_ELSEWHERE_PASSAGES` | 4 | How many uncited passages the `answerable_elsewhere` probe reads |
-| `QUESTIONS_FOLLOWUP_SHARE` | 0.5 | What share of accepted questions get a thread |
+| `QUESTIONS_ENTAILMENT_OVERLAP` | 0.3 | How much of what a question asks **about** must occur in its passages before the entailment encoder may rescue its answer. `0` turns the guard off |
+| `QUESTIONS_FOLLOWUP_SHARE` | 0.5 | What share of the accepted, **answerable roots** get a thread |
 | `QUESTIONS_MAX_FOLLOWUPS` | 2 | How far a thread may run past its root |
 | `QUESTIONS_FOLLOWUP_TYPES` | `condition,reason,comparison` | The kinds the turns take, cycled |
 | `QUESTIONS_RETRIES` | 1 | Further attempts a refused candidate gets. **Every attempt is stored** |
@@ -181,6 +190,16 @@ make questions-balance          # draw the balanced release
 | `QUESTIONS_RELEASE_DIFFICULTY` | `easy:1,medium:1,hard:1` | How a release spreads over the bands |
 | `QUESTIONS_MODEL` | unset | A different writer. Unset means `LLM_MODEL` |
 | `QUESTIONS_VERIFIER_MODEL` | unset | The second model. **Naming the writer's own, or none, turns off the gates only an independent model may apply**; the worker warns on every start |
+| `QUESTIONS_PHRASING_MODEL` | `ollama_chat/gemma4:12b` | The model asked what a question's wording amounts to, where a rule has not settled it. Never sees a passage, so it can be far smaller than the verifier. Unset calls `QUESTIONS_VERIFIER_MODEL` |
+
+Six more are the **platform's** rather than this stage's, because one model
+serves every stage that wants one: `EMBEDDING_MODEL` and
+`EMBEDDING_MAX_TOKENS` for the vectors the duplicate and boilerplate
+readings compare, `NLI_MODEL` and `NLI_ENTAILMENT_THRESHOLD` for the
+entailment pass, `QA_MODEL` and `QA_ANSWER_CONFIDENCE` for the extractive
+reader that answers the easy majority before the verifier is called, and
+`ENCODER_MAX_TOKENS` for how long a pair either of them reads. See
+[The NLP Layer](The-NLP-Layer#the-encoders).
 
 ## Tools
 

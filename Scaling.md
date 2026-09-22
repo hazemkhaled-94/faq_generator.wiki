@@ -12,7 +12,7 @@ podman compose up -d --scale extract-worker=4
 | `chunk-worker` | **yes** | One document per claim |
 | `extract-worker` | **yes, and this is the one worth scaling** | One **passage** per claim, so the work divides evenly |
 | `topic-worker` | technically, pointlessly | A fit is **one row**; only one worker can claim it |
-| `question-worker` | yes, with little to divide | One row **per topic** — twelve topics per language is two dozen rows for the whole corpus |
+| `question-worker` | yes, with little to divide | One row **per topic**, and how many topics there are follows the corpus: at `TOPIC_PASSAGES_PER_TOPIC=40`, a 1400-passage language is 35 rows and a 51-passage one is 2 |
 
 Each claims one row at a time with `FOR UPDATE SKIP LOCKED`, so **two workers
 never take the same row.** That is the whole of the story.
@@ -135,14 +135,20 @@ Before adding workers, consider spending less:
 | | |
 |---|---|
 | `EXTRACTION_KINDS=atomic` | Drops one model call per passage — roughly halves extraction |
-| `QUESTIONS_PER_TOPIC` | **× topic count × 2 calls** is what question generation costs |
+| `QUESTIONS_PER_TOPIC` | **× topic count × 2 calls** is what question generation costs. It ships at 120 |
 | `QUESTIONS_FOLLOWUP_SHARE=0` | Removes a pair of calls per thread |
 | `QUESTIONS_RETRIES=0` | One attempt per candidate |
-| `TOPIC_NUM_TOPICS` | Fewer topics is fewer question-generation rows |
+| `TOPIC_PASSAGES_PER_TOPIC` | **Raising it is fewer topics**, and so fewer question-generation rows. This, not `TOPIC_NUM_TOPICS`, is the lever: the count is derived from the corpus size and `TOPIC_NUM_TOPICS` is only the ceiling |
+| `QA_MODEL`, `NLI_MODEL` | Setting these moves work **off** the served model and into the worker's own process. They cost seconds, not model calls |
 
 ```bash
-make spend    # what it has actually cost
+make spend LOG=run.log            # what a finished run cost
+make spend-by-shape LOG=run.log   # the same, split by model and judgement
 ```
+
+`LOG` is required and names a captured text log. For a run happening now,
+Grafana's **Pipeline throughput** dashboard and Phoenix are where the cost
+is. See [Observability](Observability#cost).
 
 ## Next
 

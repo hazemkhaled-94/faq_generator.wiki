@@ -1,10 +1,11 @@
 # The NLP Layer
 
-Sentence splitting, claim analysis, vocabulary and language detection — the
-linguistic surface every other stage reads off text.
+Sentence splitting, claim analysis, vocabulary, language detection and
+three encoders — the linguistic surface every other stage reads off text.
 
-> **No model is called here.** Everything in this package is spaCy and a
-> language detector, both local and both deterministic.
+> **No model is SERVED from here.** Everything in this package is local:
+> spaCy, a language detector, and three encoders that run in the worker's
+> own process.
 
 That is what lets the fact checks run without a served model, and it is why
 `make extract-revalidate` costs **seconds rather than hours**.
@@ -15,9 +16,74 @@ That is what lets the fact checks run without a served model, and it is why
 |---|---|
 | **The LLM** | Decides *what* to extract — the reading |
 | **spaCy** | Judges *what was extracted* — the verdict |
+| **The encoders** | Answer one narrow question each, where a rule cannot and a served model is too slow to ask 3,000 times |
 
 Keeping those apart is what makes a re-judgement possible without a model
 call. **spaCy is never used to decide what to extract.**
+
+## The encoders
+
+Three files load weights, and nothing outside a worker may import them.
+`tests/static/test_api_stays_light.py` pins that the API process loads none
+of them.
+
+| File | Loads | Asked |
+|---|---|---|
+| `embedding.py` | `EMBEDDING_MODEL` | one text's vector, for every column that holds one |
+| `entailment.py` | `NLI_MODEL` | whether one premise entails one hypothesis |
+| `qa.py` | `QA_MODEL` | where in a passage the answer is, or that there is none |
+
+### One call, one judgement
+
+`entailment.py` answers **one** question about **one** premise and **one**
+hypothesis, and a caller wanting two makes two calls. What it replaces is a
+prompt that asked a served model for four judgements at once and confused
+them.
+
+Two kinds of head are accepted and **each score is read off the label the
+model put beside it, never off a position**: a three-way NLI model naming
+entailment/neutral/contradiction, and a two-way zero-shot head naming
+entailment/not_entailment. Assuming an order silently inverts every verdict
+on half the models anybody would configure — mDeBERTa-xnli and bart-mnli
+are ordered opposite ways round.
+
+The two-way heads are wanted rather than tolerated.
+`bge-m3-zeroshot-v2.0` reads **8,192 tokens** where
+`mDeBERTa-v3-base-xnli` reads 512, and a premise here is a passage already
+sized to 512 — so the three-way model would truncate exactly the text the
+judgement rests on. What a two-way head cannot do is tell "says something
+different" from "does not address it", and both are refusals here, so it
+costs this caller nothing.
+
+What an encoder returns is a **probability**, which is the other reason to
+prefer it to a served model answering true or false: a boolean carries no
+confidence, so a deployment could not decide how sure it wants a gate to
+be. `NLI_ENTAILMENT_THRESHOLD` and `QA_ANSWER_CONFIDENCE` are those
+decisions.
+
+### The extractive reader pre-filters; it does not replace
+
+`qa.py` is SQuAD 2.0 exactly: given a question and a context, return the
+answer span or say there is none. A model trained on that task has a
+**no-answer head**, so "the passage does not answer this" is an answer it
+was taught to give rather than a refusal it has to be talked into.
+
+But the verifier is allowed to compose an answer the passages spread over
+two sentences, and an extractive model cannot — every answer it gives is
+one contiguous span. So a confident span is taken and the served model is
+not called; everything else falls through to it.
+
+The span decode is written out rather than left to
+`pipeline("question-answering")`, which **transformers 5 removed**.
+
+### One setting, three windows
+
+`ENCODER_MAX_TOKENS` is a **ceiling a deployment asks for**, not a length
+handed to a model. The encoders disagree about what is possible —
+`bge-m3-zeroshot-v2.0` reads 8,192 and `xlm-roberta-large-squad2` reads 512
+— so each is held to its own window, read off the tokenizer. Raising the
+setting for the first would otherwise hand the second a length its position
+embeddings do not have.
 
 ## What it produces
 
@@ -144,6 +210,12 @@ One of only three packages that load something expensive — the others are
 [`database/`](Database-Schema) and [`blob_store/`](Object-Storage). A caller
 asks for a sentence split; **it never loads a pipeline.**
 
+The embedder sits here rather than beside one stage because three columns
+now hold its output — `passages.embedding`, `facts.embedding` and
+`questions.embedding` — and **a service may not import another service to
+reach a model.** Loading one is this package's job, as building an engine
+is `database/`'s.
+
 One pipeline per language, loaded once per process. Both models are **baked
 into the backend image**, because the runtime has no network. `make install`
 downloads them for the host too.
@@ -160,12 +232,26 @@ See
 | `NLP_DEFAULT_LANGUAGE` | `en` | What a passage too short to judge is read as. Must be one of the languages `NLP_MODELS` names |
 | `NLP_CAPITALISED_NOUNS` | `de` | Languages where capitalisation is not evidence of a proper noun. Empty is valid |
 
+Only those three are read here. The encoder settings are the caller's — the
+stage that wants one loads it and passes the name in — and they are
+catalogued under `platform`, because one model serves every stage:
+`EMBEDDING_MODEL`, `NLI_MODEL`, `NLI_ENTAILMENT_THRESHOLD`, `QA_MODEL`,
+`QA_ANSWER_CONFIDENCE` and `ENCODER_MAX_TOKENS`. See
+[Configuration Reference](Configuration-Reference#platform--the-encoders).
+
 ## Tools
 
 | Tool | Why this one |
 |---|---|
 | **spaCy** | Sentence boundaries, the POS tags the finite-verb count reads, and the lemmas |
 | **lingua** | Answers from a closed set of languages and is confident on short text, which a passage often is |
+| **sentence-transformers** | Reads the checkpoint's own `1_Pooling` config rather than assuming the mean — a model trained to be read off its CLS token was being averaged |
+| **transformers** | Its text-classification pipeline hands back label names, so no NLI verdict is read off an index. The QA task was removed in transformers 5, so that span decode is written out here |
+
+spaCy and lingua are baked into the backend image, because the runtime has
+no network. **The encoder weights are not** — they are fetched on first use
+into the `models` volume, which is why a worker's first start is slow and
+looks like nothing happening.
 
 ## Known edges
 

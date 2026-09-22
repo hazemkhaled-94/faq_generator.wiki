@@ -202,7 +202,7 @@ the list of what is valid.
 ### `EXTRACTION_DIGEST_MAX_SHARE`
 
 ```ini
-EXTRACTION_DIGEST_MAX_SHARE=0.6
+EXTRACTION_DIGEST_MAX_SHARE=0.75
 ```
 
 The longest a summary or outline may be, as a share of its passage. Measured
@@ -221,7 +221,7 @@ works out to a **cap on the atomic ones**. See
 ### `EXTRACTION_BRIDGES_PER_TOPIC` and `EXTRACTION_BRIDGE_PASSAGES`
 
 ```ini
-EXTRACTION_BRIDGES_PER_TOPIC=5
+EXTRACTION_BRIDGES_PER_TOPIC=12
 EXTRACTION_BRIDGE_PASSAGES=2
 ```
 
@@ -239,6 +239,7 @@ checks cannot catch because the claim is supported.
 | `EXTRACTION_DIGEST_MAX_SHARE` | `make extract-revalidate` — **no model call** |
 | `EXTRACTION_MIN_OTHER_SHARE` | `make extract-recap` — no model call |
 | either bridge setting | the next `make extract-bridge`, which replaces every bridge |
+| `EXTRACTION_DUPLICATE_COSINE` | `make extract-embed`, then a re-judgement. It does **not** apply the dedup gate retroactively: a fact accepted before that gate existed was accepted |
 
 ## Tools
 

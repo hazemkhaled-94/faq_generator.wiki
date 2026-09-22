@@ -39,21 +39,34 @@ Budget disk for the `models` volume and for the backend image, which is
 ```bash
 git clone https://github.com/hazemkhaled-94/qa_generator.git
 cd qa_generator
-cp .env.example .env
+make setup
 ```
 
-That copies the credentials, ports and addresses. **How the pipeline behaves**
-is in `configs/env/`, which comes with the clone and needs no copying — see
-[Configuration Reference](Configuration-Reference) for the split.
+`setup` writes the two files a clone does not come with — `.env` for the
+credentials, ports and addresses, and `configs/env/provider.env` for
+whatever credentials your model provider wants — and **generates a password
+for every `change_me_*` placeholder**, including the two with constraints.
 
-### Fill in `.env`
+It is safe to run twice: it replaces placeholders and nothing else, so a
+file already edited by hand keeps what it says. It gives one secret per
+distinct placeholder and substitutes it everywhere that placeholder appears,
+which is what keeps `APP_DB_PASSWORD` and the password inside `DATABASE_URL`
+the same string.
 
-Replace every `change_me_*` value. Two have constraints:
+**How the pipeline behaves** is in `configs/env/backend.env`, which comes
+with the clone — see [Configuration Reference](Configuration-Reference) for
+the split.
 
-| Variable | Constraint |
+### Two generated values worth knowing where to find
+
+| Variable | Why |
 |---|---|
-| `PHOENIX_ADMIN_SECRET` | At least 32 characters, including a digit and a lower-case letter |
-| `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` | Applied **only** when Phoenix first creates its admin user. Changing it afterwards means dropping the `phoenix` database |
+| `PHOENIX_ADMIN_SECRET` | What the services authenticate their traces with. At least 32 characters, including a digit and a lower-case letter |
+| `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` | What you log into Phoenix with. Applied **only** when Phoenix first creates its admin user — changing it afterwards means dropping the `phoenix` database |
+
+Both are in `.env`.
+
+### Name the model
 
 Point it at your model:
 
@@ -84,6 +97,31 @@ This installs the Python dependencies and downloads the spaCy pipelines named
 in `NLP_MODELS`, retrying three times. They are also baked into the backend
 image, because the runtime has no network.
 
+### Then check it before a run finds out
+
+```bash
+make doctor
+```
+
+`doctor` checks the tools and the configuration and then **asks the model
+one question**, which is the only way to find out that a model id is wrong,
+an address is unreachable or a credential is stale. Without it, the first
+thing to discover any of those is the first passage of a real run, hours in.
+
+```text
+  ok       podman
+  ok       poetry
+  ok       .env
+  ok       no placeholder passwords
+  ok       PHOENIX_ADMIN_SECRET
+  ok       LLM_BASE_URL is not host-local
+
+Asking azure/gpt-5.4 one question...
+```
+
+Every check runs and the failures are counted rather than stopping at the
+first, because somebody setting this up wants the whole list.
+
 `EMBEDDING_MODEL` is **not** baked in. One image serves the API and all five
 workers, and its weights are 2.2 GB that four of those processes never load —
 and that every CI build would carry. It is fetched on first use instead, into
@@ -111,7 +149,14 @@ Once it reports ready:
 | Adminer | <http://localhost:9001> | the app database credentials |
 | Dagster | <http://localhost:3000> | — |
 
-Full list in [Services And Ports](Services-And-Ports).
+```bash
+make services    # which containers are up, and where to open each
+make open        # the same, and open the application
+```
+
+Those ask the API rather than reading a list, so they cannot fall behind
+what compose runs. Full description in
+[Services And Ports](Services-And-Ports).
 
 ## Your first corpus
 
@@ -155,7 +200,7 @@ use. That is what you want while developing. See
 ```bash
 make logs           # everything
 make extract-status # passages by state, and facts held
-make spend          # what the model calls have cost
+make spend LOG=run.log   # what a captured run's model calls cost
 ```
 
 ## What you end up with

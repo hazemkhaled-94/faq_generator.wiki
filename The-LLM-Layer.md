@@ -60,9 +60,30 @@ TOPIC_MODEL=...
 QUESTIONS_MODEL=...
 ```
 
-Each is unset by default and each means `LLM_MODEL`.
+Each means `LLM_MODEL` when it is absent. `TOPIC_MODEL` ships naming a
+smaller one, because naming a topic is a short prompt over a term list and a
+handful of excerpts.
 
-The address, the mode and the patience stay `LLM_*` — because **a stage that
+**Three more name a model for one judgement rather than for a stage** —
+`EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` and
+`QUESTIONS_VERIFIER_MODEL`. What each of them costs is not what a run costs,
+which is why there is a target for it:
+
+```bash
+make spend-by-shape LOG=run.log
+```
+
+It splits the same numbers by the model that answered and the **shape** it
+was asked for — the Pydantic class the call had to return. That is the
+number to read after moving one judgement to another model.
+
+**The address follows the provider.** litellm reads a model id's prefix to
+pick the provider, so a stage naming `ollama_chat/…` while `LLM_BASE_URL`
+points at Azure sends an Ollama request to Azure and is answered with a 404.
+For that case, and only for a self-hosted prefix, `OLLAMA_BASE_URL` says
+where. Everything else keeps the shared address.
+
+The mode and the patience stay `LLM_*` — because **a stage that
 could set its own timeout would be a stage whose lease nobody could derive.**
 Extraction's lease comes from `LLM_TIMEOUT_SECONDS` and `LLM_MAX_ATTEMPTS`; if
 a stage could change either, a healthy worker could be swept as abandoned.
@@ -100,9 +121,9 @@ Every call is logged with its duration, its token counts and, where the
 provider prices it, what it cost.
 
 ```bash
-make spend                    # totals from the workers' logs
-make spend SINCE=2026-09-19
-make spend LOG=/path/to.log
+make spend LOG=run.log                    # totals from a captured log
+make spend LOG=run.log SINCE=2026-09-19   # one day of it
+make spend-by-shape LOG=run.log           # split by model and judgement
 ```
 
 **The model is the bottleneck, not the pipeline:** a median passage measured
@@ -144,7 +165,10 @@ A **table** is read by a deterministic cell reader with **no model involved**.
 | `LLM_MAX_ATTEMPTS` | `backend.env` | 3 | Attempts per call |
 | `LLM_NUM_CTX` | `backend.env` | unset | Context window to ask for |
 | `LLM_REASONING_EFFORT` | `backend.env` | unset | For a model that has the knob |
-| `EXTRACTION_MODEL`, `TOPIC_MODEL`, `QUESTIONS_MODEL` | `backend.env` | unset | Per-stage model |
+| `OLLAMA_BASE_URL` | `.env` | `http://localhost:11434` | Where a self-hosted model is served, for a stage overriding onto one |
+| `EXTRACTION_MODEL`, `QUESTIONS_MODEL` | `backend.env` | unset | Per-stage model |
+| `TOPIC_MODEL` | `backend.env` | `ollama_chat/gemma4:12b` | The same, for topic naming |
+| `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `backend.env` | `ollama_chat/gemma4:12b` | One judgement on a smaller model |
 | `QUESTIONS_VERIFIER_MODEL` | `.env` | unset | The second model |
 
 ## Tools

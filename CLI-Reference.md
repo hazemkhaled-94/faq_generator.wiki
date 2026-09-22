@@ -55,8 +55,9 @@ and `invalid_value`.
 
 ## Stage-specific flags
 
-A stage with an operation nobody else has declares it, and the parser grows a
-flag for it.
+A stage with an operation nobody else has declares it as one `Extra`, and
+the parser grows a flag for it — in the same mutually exclusive group as
+the five verbs.
 
 | Module | Extra flag | Does |
 |---|---|---|
@@ -64,11 +65,20 @@ flag for it.
 | `extraction.run` | `--revalidate` | Re-judge every stored fact. **No model call** |
 | `extraction.run` | `--bridge` | Read each topic's passage groups for bridges |
 | `extraction.run` | `--recap` | Re-apply the atomic cap. No model call |
-| `topic_modelling.run` | `--discover` | Queue a fit **and** run it |
-| `topic_modelling.run` | `--visualise` | Write each stored figure to `topics/<language>.html` |
-| `topic_modelling.run` | `--delete` | Delete every topic and membership |
+| `extraction.run` | `--embed` | Write the vectors onto passages and facts already stored. No model call, and **it does not apply the dedup gate** |
 | `question_generation.run` | `--reverify` | Re-check stored questions. No model call |
 | `question_generation.run` | `--balance` | Draw the balanced release |
+
+**Topic modelling is the exception.** It builds its parser from a set of
+actions of its own rather than from the five plus extras, because it has no
+`--start` and no `--rerun` to extend. These sit in the same group as
+`--status`, `--stop` and `--retry`:
+
+| Module | Action | Does |
+|---|---|---|
+| `topic_modelling.run` | `--discover` | Queue a fit; with no other flag, queue it **and** run it |
+| `topic_modelling.run` | `--visualise` | Write each stored figure to `topics/<language>.html` |
+| `topic_modelling.run` | `--delete` | Delete every topic, membership and figure |
 
 ## The other command lines
 

@@ -17,7 +17,7 @@ asked the API for.
 | **Facts** | facts | extraction | a passage | extraction |
 | **Topics** | topics | topic modelling | the whole corpus | topics |
 | **Questions** | questions | question generation | a topic | questions |
-| **System health** | components | nothing | — | the platform all six share |
+| **System health** | components, and every container with a link to it | nothing | — | the platform all six share |
 
 **Nothing on a page can reach another page's stage.**
 
@@ -141,9 +141,24 @@ the checker can reject under cannot go missing from the page.
 
 ### System health
 
-Runs nothing. Reports every component behind the API and what each service
-holds, and configures the **platform** settings the six stages share — the
-model, the tokenizer and the language pipelines.
+Runs nothing. It reports two different things and says which is which:
+
+| | From | Answers |
+|---|---|---|
+| Components | `GET /status` | What the pipeline **holds**, counted out of the database |
+| Services | `GET /services` | What is **up** — every container the deployment runs, whether it is listening, and a link to open it |
+
+It asks the API for the second rather than probing anything itself: the
+topology puts the api between the browser and everything else, and a page
+reaching twenty-odd hosts of its own would be the one thing on the network
+that ignores it. A worker serves no port and is reported as neither up nor
+down; its stage page is what says whether it is working.
+
+The links come from `SERVICE_URLS`, built by compose out of the published
+ports. A service nobody published simply gets no link.
+
+This page also configures the **platform** settings the six stages share —
+the model, the encoders, the tokenizer and the language pipelines.
 
 ## Themes and colour
 
