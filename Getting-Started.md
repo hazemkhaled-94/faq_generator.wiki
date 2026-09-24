@@ -77,6 +77,18 @@ LLM_BASE_URL=http://localhost:11434
 
 The prefix picks the provider — see [The LLM Layer](The-LLM-Layer).
 
+**Name the containers' model too.** `LLM_MODEL` is what a *host* command
+calls; the containers get their own, and **compose refuses to start
+without it**:
+
+```ini
+LLM_CONTAINER_MODEL=ollama_chat/gemma4:12b
+```
+
+They are separate because some credentials exist only where a person is —
+an interactive cloud login, a key in a login keychain — and a container
+holds none of them. Set both to the same value if one model serves both.
+
 **Strongly recommended:** name a second model as the verifier.
 
 ```ini

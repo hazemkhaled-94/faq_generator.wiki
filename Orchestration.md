@@ -1,6 +1,6 @@
 # Orchestration
 
-Dagster: one asset per stage, a job, a schedule and a sensor.
+Dagster: one asset per stage, a job, a schedule and two sensors.
 
 Dagster is the "somebody" [the queue model](The-Queue-Model) reserves a slot
 for. It **decides when a stage should run and never runs one**: it posts to
@@ -53,6 +53,31 @@ UI.
 `make up` starts the webserver and the daemon with everything else. Starting
 them costs nothing on its own: both triggers ship stopped, so the webserver
 serves an asset graph and the daemon ticks nothing until one is switched on.
+
+## A fourth that only watches, and ships running
+
+| | |
+|---|---|
+| The **`progress` sensor** | Polls every stage's `/status` every 30 seconds and files an `AssetMaterialization` whenever a stage's worked count has risen |
+
+Without it Dagster saw only its **own** runs. Every other way of setting a
+stage going — `make extract`, `POST /extraction/start`, the Start button, a
+worker draining a queue somebody else filled — moved rows and left the asset
+graph saying "never materialised", which is the one reading of that graph
+nobody should have to qualify.
+
+So an asset is no longer only a trigger. **What Dagster shows is the
+pipeline, not the subset of it Dagster ran.**
+
+This one ships **running**, unlike the other three, and the difference is
+the point: those three *decide that work should happen*, and a deployment
+should opt into that. This one only watches, and **a watcher nobody
+switched on is a graph that is quietly wrong**.
+
+Its cursor holds the last count seen per stage, so a tick that finds
+nothing new reports nothing. The first tick after an empty cursor records
+every stage that has produced anything — which is how a graph that has been
+running for weeks without this catches up in one poll.
 
 ## Why the stages did not move into Dagster
 
@@ -129,8 +154,12 @@ None of these reaches a network.
 - **A timeout is not a failure.** An asset that gives up waiting leaves every
   row exactly where it was; the workers carry on draining.
 - **A failed row does not fail the run.** It is an asset check.
-- **Both triggers ship stopped and stay stopped across a restart** until
-  somebody switches them on in the UI.
+- **The two triggers ship stopped and stay stopped across a restart** until
+  somebody switches them on in the UI. `progress` is the exception and
+  ships running: it starts nothing.
+- **A materialisation no longer means Dagster ran it.** `progress` files
+  one for work any surface set going, which is the point — the graph is a
+  record of the pipeline rather than of this orchestrator.
 - **Deleting this directory changes nothing about the pipeline.**
 - **The orchestrator cannot fix a row.** No database access, by design.
 

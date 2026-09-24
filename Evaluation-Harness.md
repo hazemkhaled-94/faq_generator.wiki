@@ -21,6 +21,7 @@ make eval-upload                                 # the cases become a Phoenix da
 make eval-score                                  # score the model, and record it
 make eval-score EVAL_RUN_NAME=extraction-prompt-v7
 make eval-phrasing                               # the two phrasing judgements, each against its floor
+make prompts-publish                             # the recorded prompts, so a span's version opens against one
 ```
 
 Underneath:
@@ -34,6 +35,28 @@ Mutually exclusive, one required. Results at <http://localhost:6006>, signed
 in as `admin@localhost` with `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD`.
 
 > `--score` needs the set uploaded first. `--upload` is not implied.
+
+## Publishing the prompts
+
+A span already carries the prompt it sent, filled in with that call's
+passages. What it cannot show is the **template**, and
+`llm.prompt_template.version` on the span named a version with nothing in
+Phoenix under it.
+
+```bash
+make prompts-publish
+```
+
+Each recorded prompt becomes a Phoenix prompt, so a span's version opens
+beside the trace and the playground can select one. It reads from the
+**database**, not the code — which is what makes it work for a version the
+source has moved past.
+
+> **The source is the code.** An edit in Phoenix's UI reaches nothing: the
+> pipeline composes from the source, the row records what it sent, and the
+> next publish writes over whatever the UI did.
+
+See [Prompts And Versions](Prompts-And-Versions).
 
 ## Comparing two pipeline runs
 

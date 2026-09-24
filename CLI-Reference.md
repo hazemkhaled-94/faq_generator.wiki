@@ -9,20 +9,26 @@ sources the configuration for you. This page is what `make` is wrapping.
 ## The shared stage command line
 
 ```
-python -m <stage>.run [--status|--start|--stop|--retry|--rerun]
+python -m <stage>.run [--status|--start|--stop|--retry|--reclaim|--rerun]
                       [--only SCOPE=VALUE] [--watch]
 ```
 
-| Flag | Does |
-|---|---|
-| `--status` | Report the queue depth |
-| `--start` | Queue the rows never asked for |
-| `--stop` | Take back what has not begun |
-| `--retry` | Return failed rows to the queue |
-| `--rerun` | Queue every row again, finished ones included |
-| `--only SCOPE=VALUE` | Narrow the action to one item |
-| `--watch` | Drain, and keep draining |
-| *(no flag)* | **Drain the queue once, in the foreground, and stop** |
+| Flag | Does | Has a route |
+|---|---|---|
+| `--status` | Report the queue depth | yes |
+| `--start` | Queue the rows never asked for | yes |
+| `--stop` | Take back what has not begun | yes |
+| `--retry` | Return failed rows to the queue | yes |
+| `--rerun` | Queue every row again, finished ones included | yes |
+| `--reclaim` | Return a row a dead worker still holds, without waiting out its lease. **Narrow it** | **no** |
+| `--only SCOPE=VALUE` | Narrow the action to one item | — |
+| `--watch` | Drain, and keep draining | — |
+| *(no flag)* | **Drain the queue once, in the foreground, and stop** | — |
+
+Five of the six mirror the route beside them. `reclaim` does not, and
+deliberately: it is the only verb that moves an `in_progress` row, and it
+is safe only when a person knows the worker holding that row is gone. See
+[The Queue Model](The-Queue-Model#reclaim-the-sixth-and-why-it-has-no-route).
 
 The actions are **mutually exclusive** — two of them in one command silently
 ran only the first, so the parser refuses it.

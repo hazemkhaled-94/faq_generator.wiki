@@ -106,17 +106,67 @@ span in Phoenix **and** a set of lines in Grafana, found from either end.
 Each stage annotates its span with `stage.name` and `stage.outcome`, so **one
 trace query finds everything that failed whichever stage failed it.**
 
+### A question and its trace can each find the other
+
+`questions.trace_id` and `questions.span_id` are written where the gates
+run, so a row resolves to the calls that produced it:
+
+| Column | Opens |
+|---|---|
+| `span_id` | `<phoenix>/redirects/spans/<id>` — **the gate decision itself**, and the span the verdict annotations hang off |
+| `trace_id` | `<phoenix>/redirects/traces/<id>` — the whole topic: the writer call with its prompt, the verifier's, the phrasing judgements |
+
+Phoenix resolves either from the bare id, so nothing has to know its
+internal ids. The **Questions** page offers both as links.
+
+The span cannot carry the question id instead — the question has none yet
+when the gates run, which is why the join is stored this way round.
+
+Gate verdicts go to Phoenix's Evaluations view as **one annotation per
+gate that read the question**, so the view is a column per gate rather
+than one verdict per row.
+
+### Replaying a call in the playground
+
+Open any `completion` span in Phoenix and replay it: the prompt as it was
+sent, against a model you pick. That is "what would another model have said
+about this question" **one click from the trace**, instead of a run of
+`make second-opinion`.
+
+**Against Ollama, and only Ollama.** Every other provider Phoenix offers
+wants an API key; Ollama wants none. A deployment whose hosted model
+authenticates through an interactive login leaves a token a container
+cannot read — the same wall a worker hits, and the reason
+[`LLM_CONTAINER_MODEL`](The-LLM-Layer#the-host-and-the-containers-run-different-models)
+exists.
+
+Wired by two lines on the `phoenix` service: `OLLAMA_BASE_URL` set to
+`OLLAMA_CONTAINER_URL`, the container's view of the host, and an
+`extra_hosts` entry so `host.docker.internal` resolves there at all. With
+`OLLAMA_CONTAINER_URL` unset, Phoenix falls back to `localhost:11434`,
+which inside that container is Phoenix.
+
+`make prompts-publish` is what makes a prompt **selectable** there rather
+than pasted in — see [Prompts And Versions](Prompts-And-Versions).
+
 ## Dashboards
 
-Three, provisioned into Grafana from `configs/grafana/`, over two datasources.
-Nothing is clicked into existence — **a dashboard edited in the UI is lost on
-the next restart.**
+Four, provisioned into Grafana from `configs/grafana/`, over three
+datasources. Nothing is clicked into existence — **a dashboard edited in the
+UI is lost on the next restart.**
 
 | Dashboard | Reads | Shows |
 |---|---|---|
-| **Pipeline state** | PostgreSQL | Queue depth per stage, failures with reasons, fact acceptance by rejection code, question acceptance by gate, topics and their coverage |
-| **Pipeline throughput** | Elasticsearch | Units finished per interval, model latency at p50/p95/p99, facts and questions accepted against refused, which queue verb was asked for over HTTP |
-| **Pipeline logs** | Elasticsearch | Lines per level, what failed and where, every line |
+| **Pipeline state** | `Pipeline` | Queue depth per stage, failures with reasons, fact acceptance by rejection code, question acceptance by gate, topics and their coverage |
+| **Pipeline throughput** | `Logs` | Units finished per interval, model latency at p50/p95/p99, facts and questions accepted against refused, which queue verb was asked for over HTTP |
+| **Pipeline logs** | `Logs` | Lines per level, what failed and where, every line |
+| **Run** | all three | **One run on one page**: what it produced, what it cost, where the questions went, what the calls were for, its Phoenix projects, the gate verdicts recorded there, and every line it wrote |
+
+| Datasource | Points at |
+|---|---|
+| `Pipeline` | The application database |
+| `Logs` | Elasticsearch, the `qa-logs` data stream |
+| `Phoenix` | Phoenix's own database — the same PostgreSQL server as `Pipeline`, a different database, the same read-only role |
 
 ### The split is the point
 
@@ -125,6 +175,14 @@ the next restart.**
 A row a worker died holding **logged nothing** and is still counted in
 Pipeline state. That is the difference that matters when a stage has gone
 quiet.
+
+**Run crosses that split deliberately**, and it is why `Phoenix` exists as
+a datasource. A run is `questions.run_id` on the application side and a
+project named `<stage>-<run id>` on the other; the gate counts are rows and
+the calls, tokens, latency and spend are in the spans. `grafana_reader` is
+granted on both databases — Phoenix owns its own schema, so the default
+privilege there is declared for the Phoenix role, or a table a later
+Phoenix migration creates would be invisible.
 
 `tests/static/test_dashboards.py` checks each panel against the datasource and
 the fields that serve it, so a renamed column fails a pull request rather than

@@ -92,6 +92,47 @@ a stage could change either, a healthy worker could be swept as abandoned.
 checks the first one's work. See
 [What Is A Question](What-Is-A-Question#the-round-trip).
 
+## The host and the containers run different models
+
+`LLM_MODEL` is what a **host** command calls. The containers get
+`LLM_CONTAINER_MODEL`, and compose **refuses to start without it**.
+
+The two are separate because **some credentials exist only where a person
+is** — an interactive cloud login, a key in a login keychain — and a
+container holds none of them. Inheriting the host's model is how a stale
+container spent **2,019 restarts** failing to authenticate.
+
+So the containers call a model they can authenticate to, the host calls the
+one it can, and both drain the same queues at once: claiming is
+`FOR UPDATE SKIP LOCKED`, so that is **two halves of one corpus, not an
+A/B**. Comparing two models means running them over the *same* rows under
+two `RUN_ID`s — see
+[Evaluation Harness](Evaluation-Harness#comparing-two-pipeline-runs).
+
+`QUESTIONS_VERIFIER_CONTAINER_MODEL` follows it, because a verifier the
+containers cannot reach is a run of ungated questions. Set both to the
+host's values if one model serves everything.
+
+## A worker proves the model before it claims anything
+
+An unknown model id, an unreachable address, a missing credential and a
+structured mode the provider will not accept **all fail the same way**: at
+the first call. On a real run that is hours in, with a queue of failed rows
+behind it.
+
+So a worker makes that call itself, once, before it claims. A process that
+cannot call its model **does not take work** — the alternative is a stage
+draining its queue into `failed` one expensive timeout at a time while the
+container reports itself up.
+
+A watching worker **waits** rather than dying: it backs off from 5 seconds
+towards 60 and starts when the model answers, so a stack that came up
+before its model did recovers on its own.
+
+`make doctor` is the same check, run by hand. Topic modelling runs it only
+when a naming model is configured — an absent one is a choice there, and
+the fit falls back to the topics' own terms.
+
 ## Changing provider
 
 The model id's **prefix picks the provider** — LiteLLM's convention.
@@ -161,7 +202,7 @@ A **table** is read by a deterministic cell reader with **no model involved**.
 | `LLM_BASE_URL` | `.env` | `http://localhost:11434` | Where that model is served |
 | `LLM_STRUCTURED_MODE` | `backend.env` | `JSON_SCHEMA` | How a typed answer is asked for |
 | `LLM_TEMPERATURE` | `backend.env` | 0 | Zero, so a re-run is comparable |
-| `LLM_TIMEOUT_SECONDS` | `backend.env` | 900 | How long one call may take |
+| `LLM_TIMEOUT_SECONDS` | `backend.env` | 120 | How long one call may take. Sized off 9,334 priced calls whose slowest was 15.5 s. **Raise it for a larger model** |
 | `LLM_MAX_ATTEMPTS` | `backend.env` | 3 | Attempts per call |
 | `LLM_NUM_CTX` | `backend.env` | unset | Context window to ask for |
 | `LLM_REASONING_EFFORT` | `backend.env` | unset | For a model that has the knob |

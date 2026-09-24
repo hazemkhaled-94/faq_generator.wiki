@@ -52,7 +52,7 @@ weights are a volume rather than a layer.
 | `phoenix` | 6006, 4317 | Traces, and the golden-set experiments |
 | `elasticsearch` | | **One node serves both Argilla and the logs** |
 | `filebeat` | | Reads the logs volume, writes the `qa-logs` data stream |
-| `grafana` | 3001 | Three provisioned dashboards over two datasources |
+| `grafana` | 3001 | Four provisioned dashboards over three datasources |
 | `adminer` | 9001 | Database browser |
 
 ### Orchestration

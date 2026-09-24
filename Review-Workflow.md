@@ -36,7 +36,22 @@ make review-pull-topics
 make review-push-questions   # a sample, spread over the gates
 make review-pull-questions
 make review-status           # how much has been looked at
+
+make review                  # push all three samples in one go
+make review-all              # every row of every kind, not a sample
+make pull                    # pull all three back
 ```
+
+### A sample, or the corpus
+
+`REVIEW_SAMPLE_SIZE` rows spread over the verdicts is the default, and it
+is what `make review` sends. `make review-all` sends **every row of every
+kind** instead, one dataset per kind either way, so Argilla holds the
+corpus and the reviewer filters there rather than taking what a draw
+offered.
+
+The sample is the right shape when the question is "how are we doing". The
+corpus is the right shape when somebody is working through it.
 
 **Push → review in the UI → pull.**
 

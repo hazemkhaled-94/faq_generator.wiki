@@ -99,6 +99,7 @@ See [Review Workflow](Review-Workflow).
 
 **Infrastructure** — [Database Schema](Database-Schema) ·
 [Object Storage](Object-Storage) · [The Archive](The-Archive) ·
+[Prompts And Versions](Prompts-And-Versions) ·
 [Configuration Reference](Configuration-Reference) ·
 [Services And Ports](Services-And-Ports) · [The LLM Layer](The-LLM-Layer) ·
 [The NLP Layer](The-NLP-Layer)

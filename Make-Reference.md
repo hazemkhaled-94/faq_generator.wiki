@@ -62,7 +62,7 @@ order somebody runs them, and none can do anything those cannot.
 | `make corpus` | Every stage in order, stopping at the first failure. Incremental: a stage with nothing queued costs one call |
 | `make services` | Every container, whether it is listening, and where to open it |
 | `make open` | The same, and open the application |
-| `make review` | Push facts, topic labels and questions to Argilla in one go |
+| `make review` | Push a **sample** of facts, topic labels and questions to Argilla in one go |
 | `make pull` | Pull every decision made there back into the database |
 
 `make auto` hands the whole thing to Dagster, so an upload starts a run on
@@ -208,6 +208,7 @@ every passage of a document, and the facts go with it.
 | `make questions-reverify` | Re-check stored questions; no model is called |
 | `make questions-runs` | Which runs there are, newest first |
 | `make questions-diff` | Two runs side by side, on the gate that stopped each |
+| `make questions-reclaim` | Return a topic a dead worker still holds. **Narrow it** |
 
 ```bash
 make questions RUN_ID=b-gemma4-12b            # name a run
@@ -222,6 +223,18 @@ comparable — none of which the rows carry.
 is what makes an A/B possible: `questions-rerun` deletes what it replaces,
 so producing run B used to destroy run A. A run listed `(deleted)` is being
 read out of `archived_rows`. See [The Archive](The-Archive).
+
+```bash
+make questions-reclaim TOPIC=473   # one topic, while a worker may be up
+make questions-reclaim             # every one the stage holds
+```
+
+`reclaim` is the gap between `retry`, which takes the failed, and `rerun`,
+which skips what a worker holds. An interrupted topic is `in_progress` and
+neither touches it, so until this existed the only thing that moved one was
+the lease — **67 days** at 120 questions a topic. **Narrow it while a
+worker may be up**; see
+[The Queue Model](The-Queue-Model#reclaim-the-sixth-and-why-it-has-no-route).
 
 ## Documents
 
@@ -302,9 +315,11 @@ order.
 | `make review-push-questions` / `review-pull-questions` | The same, for questions |
 | `make review-status` | How much has been looked at |
 | `make review-push-questions IDS=…` | Push exactly those question ids instead of a sample |
+| `make review-all` | Every artefact of every kind, each in its own dataset. Argilla then holds the corpus rather than a draw from it — `make review` is the sample |
 | `make eval-upload` | Put the golden cases in Phoenix |
 | `make eval-score` | Score the served model against them, and record it |
 | `make eval-phrasing` | Score the two phrasing judgements, each against its floor |
+| `make prompts-publish` | Send the recorded prompts to Phoenix, so a span's version opens against one — see [Prompts And Versions](Prompts-And-Versions) |
 | `make second-opinion` | An independent judge over one run, and where it disagrees |
 
 ```bash

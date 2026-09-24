@@ -73,6 +73,17 @@ The process **loads no model, no converter and no inference library**.
 | `GET` | `/questions/quality` | How many hold up, which gate stopped the rest, coverage, level spread |
 | `PATCH` | `/questions/{id}` | Accept or reject one question |
 
+### Prompts
+
+| Method | Path | Answers |
+|---|---|---|
+| `GET` | `/prompts` | Every recorded prompt, narrowed by `service`, `version` and `name`, each with the text as it was composed |
+
+`facts.prompt_version` and `questions.prompt_version` name a version, and
+this is what resolves one. **Read-only** — a prompt is changed in the
+source and recorded by the stage that sends it. See
+[Prompts And Versions](Prompts-And-Versions).
+
 ### Settings
 
 | Method | Path | Answers |
@@ -115,6 +126,7 @@ page both call — see [Services And Ports](Services-And-Ports).
 ```
 GET  /{stage}/status                      how much work is waiting
 POST /{stage}/{action}                    start | stop | retry | rerun
+                                          (reclaim is CLI only)
 GET  /{stage}/{scope}/{value}/status      the same, for one item
 POST /{stage}/{scope}/{value}/{action}    the same verb, against fewer rows
 ```
@@ -130,6 +142,12 @@ own routes — a fit is asked for, not started.)
 | `rerun` | every row → `pending`, skipping what a worker holds | 202 |
 
 **All four return at once. None of them does the work.**
+
+There is a **fifth verb on the command line and deliberately not here**.
+`reclaim` moves an `in_progress` row back to `pending` without waiting out
+its lease, which is safe only when a person knows the worker holding it is
+gone. The API cannot know that, so it does not offer it — see
+[The Queue Model](The-Queue-Model#reclaim-the-sixth-and-why-it-has-no-route).
 
 | Stage | Narrows to | Example |
 |---|---|---|

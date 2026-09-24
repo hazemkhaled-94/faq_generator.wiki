@@ -11,9 +11,10 @@ A row arrives `new`, **which no worker looks at**. `start` moves it to
 
 ```
 new  ──start──▶  pending  ──claimed──▶  in_progress  ──▶  done
- ▲                   │                      │
- └──────stop─────────┘                      ├──▶  failed  ──retry──▶  pending
-                                            └──lease expired──▶  failed
+ ▲                   ▲                      │
+ └──────stop─────────┤                      ├──▶  failed  ──retry──▶  pending
+                     │                      └──lease expired──▶  failed
+                     └────────reclaim───────┘
 ```
 
 **A stage never sets another stage going.** The previous stage finishing
@@ -62,9 +63,36 @@ reach it by route, by `make`, or by the CLI.
 | `stop` | `pending` → `new`, taking back what has not begun |
 | `retry` | a failed row back to `pending`, clearing the reason |
 | `rerun` | every row to `pending`, finished ones included, **skipping what a worker holds right now** |
+| `reclaim` | an `in_progress` row back to `pending`. **Command line only — there is no route** |
 
-All four actions answer **202** and return at once. **None of them does the
-work.** The worker picks them up on its next poll.
+The first five answer **202** and return at once over HTTP. **None of them
+does the work.** The worker picks them up on its next poll.
+
+### `reclaim`, the sixth, and why it has no route
+
+It fills the gap between the other two recovery verbs. `retry` takes the
+failed, `rerun` explicitly skips what a worker holds, and `stop` takes back
+only what has not begun — so **a worker killed mid-row left that row
+unreachable until its lease ran out**. Question generation's lease is
+derived from what a topic costs and computes to **67 days** at 120
+questions a topic, which is not a wait.
+
+The automatic version is the lease sweep, and it stays the normal one: a
+row a *live* worker holds must not be given to a second. `reclaim` is the
+deliberate one, and it is worth having separately because **a person knows
+the worker is gone and the lease cannot**.
+
+Which is also why it is not a button:
+
+```bash
+make questions-reclaim TOPIC=473   # one topic, while a worker may be up
+make questions-reclaim             # every one the stage holds. Only when it is stopped
+```
+
+**Narrow it.** Nothing can tell a dead claim from a live one, and two
+workers on one row is what the lease exists to prevent. Every stage's
+command line has `--reclaim` except topic modelling, whose fit is one
+request row; only question generation has a `make` wrapper.
 
 ## Claiming
 

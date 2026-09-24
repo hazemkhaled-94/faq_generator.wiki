@@ -143,7 +143,7 @@ The test fixtures empty tables the same way.
 ## Next
 
 - [Operations](Operations) — the deletions that fill this
-- [Database Schema](Database-Schema) — the ten tables the trigger sits on, and the eleventh it fills
+- [Database Schema](Database-Schema) — the tables the trigger sits on, and the one it fills
 - [Object Storage](Object-Storage) — the `archive` bucket
 - [Make Reference](Make-Reference)
 

@@ -73,6 +73,23 @@ at run time would report.
 > route's list knew about them. `wrong_type` was removed from the schema and
 > stayed on the Questions page.
 
+## A prompt is pinned, not just versioned
+
+`static/test_prompts_pinned.py` pins every prompt a stage sends by
+**digest**, under the `PROMPT_VERSION` its module declares.
+
+"Two prompts are two datasets" is what the version is for, and nothing
+checked it: a rule could be added to `types.py`, every question written
+after it would differ from every question written before, and **both would
+carry version 8**. Changing a prompt now fails this file, and the only way
+to make it pass is to bump the version and write the new digest down —
+which is the decision the version exists to record.
+
+The digest and not the text, because the prompts run to hundreds of lines.
+It is spelled the way `stages/prompts.py` spells it, so a pin and a stored
+row compare without converting either. See
+[Prompts And Versions](Prompts-And-Versions).
+
 ## Containers
 
 The integration layers start a PostgreSQL and a SeaweedFS of their own through
