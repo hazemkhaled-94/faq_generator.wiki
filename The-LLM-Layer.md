@@ -202,7 +202,7 @@ A **table** is read by a deterministic cell reader with **no model involved**.
 | `LLM_BASE_URL` | `.env` | `http://localhost:11434` | Where that model is served |
 | `LLM_STRUCTURED_MODE` | `backend.env` | `JSON_SCHEMA` | How a typed answer is asked for |
 | `LLM_TEMPERATURE` | `backend.env` | 0 | Zero, so a re-run is comparable |
-| `LLM_TIMEOUT_SECONDS` | `backend.env` | 120 | How long one call may take. Sized off 9,334 priced calls whose slowest was 15.5 s. **Raise it for a larger model** |
+| `LLM_TIMEOUT_SECONDS` | `backend.env` | 300 | How long one call may take. Sized off 9,334 priced calls whose slowest was 15.5 s. **Raise it for a larger model** |
 | `LLM_MAX_ATTEMPTS` | `backend.env` | 3 | Attempts per call |
 | `LLM_NUM_CTX` | `backend.env` | unset | Context window to ask for |
 | `LLM_REASONING_EFFORT` | `backend.env` | unset | For a model that has the knob |

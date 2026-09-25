@@ -125,7 +125,7 @@ Later starts read the volume.
 
 ## Why is the embedding model a volume and not in the image?
 
-One image serves the API and all five workers. **2.2 GB of weights would ship
+One image serves the API and all six workers. **2.2 GB of weights would ship
 into the four processes that never load them** — and into every CI build of
 that image.
 

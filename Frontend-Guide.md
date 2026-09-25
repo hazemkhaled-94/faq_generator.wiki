@@ -17,7 +17,25 @@ asked the API for.
 | **Facts** | facts | extraction | a passage | extraction |
 | **Topics** | topics | topic modelling | the whole corpus | topics |
 | **Questions** | questions | question generation | a topic | questions |
-| **System health** | components, and every container with a link to it | nothing | — | the platform all six share |
+| **Assessment** | what an LLM judge said about each artefact | the evaluation phase | one kind of artefact | assessment |
+| **System health** | components, and every container with a link to it | nothing | — | the platform all seven share |
+
+**Documents carries one control that is not a stage's**: the **Pipeline**
+panel, which takes the corpus through every stage in order. It is not an
+exception to the rule above, because it reaches no stage — it asks the
+[orchestrator](Orchestration) to decide that the pipeline should run, which
+is the same decision `make corpus` and the nightly schedule make.
+
+That distinction is why a Run button can exist and a "start chunking"
+button cannot: running the corpus means waiting for one stage to drain
+before starting the next, and nothing in a browser can hold that wait.
+Closing the tab would abandon it half way, so the wait lives in a Dagster
+run. Without an orchestrator, Run is disabled and says why; Start, Stop and
+Retry are queue verbs and go on working over every stage at once.
+
+The **Assessment** page is a tab per artefact kind, a search over the
+judge's own reasoning, and a checkbox per kind deciding what the queue
+verbs act on — see [The Assessment Phase](The-Assessment-Phase).
 
 **Nothing on a page can reach another page's stage.**
 

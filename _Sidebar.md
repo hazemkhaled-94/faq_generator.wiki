@@ -21,6 +21,9 @@
 5. [Topic Modelling](Stage-Topic-Modelling)
 6. [Question Generation](Stage-Question-Generation)
 
+**After the pipeline**
+- [The Assessment Phase](The-Assessment-Phase)
+
 **Surfaces**
 - [API Reference](API-Reference)
 - [CLI Reference](CLI-Reference)

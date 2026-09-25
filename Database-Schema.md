@@ -2,7 +2,7 @@
 
 One PostgreSQL schema, one module per table. Alembic owns it.
 
-## The twelve tables
+## The fourteen tables
 
 ```
 ingest_events ──▶ documents ──▶ passages ──▶ facts ──▶ questions
@@ -28,6 +28,8 @@ ingest_events ──▶ documents ──▶ passages ──▶ facts ──▶ q
 | `questions` | The question, its answer, its derived difficulty, its thread, its embedding | question generation |
 | `question_facts` | Which facts each question cites | question generation |
 | `service_settings` | The settings a deployment changed | the API, the CLI, the UI |
+| `assessments` | What an independent judge made of one artefact, and the queue the phase claims over. Reaches its artefact through exactly one of three foreign keys, each cascading | [the assessment phase](The-Assessment-Phase) |
+| `assessment_metrics` | One judgement one judge made about one artefact. The names, labels and scores are Phoenix's, so a metric means here what it means anywhere else that posts one | the assessment phase |
 | `prompts` | One prompt per version per service, stored **as composed** — what a `prompt_version` on a row actually asked for | each stage, once before its first claim — see [Prompts And Versions](Prompts-And-Versions) |
 | `archived_rows` | Every row deleted from any of the ten above, as JSON, with the table it came from and when it went | an AFTER DELETE trigger — see [The Archive](The-Archive) |
 

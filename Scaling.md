@@ -12,6 +12,7 @@ podman compose up -d --scale extract-worker=4
 | `chunk-worker` | **yes** | One document per claim |
 | `extract-worker` | **yes, and this is the one worth scaling** | One **passage** per claim, so the work divides evenly |
 | `topic-worker` | technically, pointlessly | A fit is **one row**; only one worker can claim it |
+| `assess-worker` | yes, and it is the cheapest | It loads **no encoder at all** — no spaCy, no embedder, no NLI model — so a second container costs a model client and nothing else |
 | `question-worker` | yes, with little to divide | One row **per topic**, and how many topics there are follows the corpus: at `TOPIC_PASSAGES_PER_TOPIC=40`, a 1400-passage language is 35 rows and a 51-passage one is 2 |
 
 Each claims one row at a time with `FOR UPDATE SKIP LOCKED`, so **two workers

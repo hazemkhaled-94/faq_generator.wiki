@@ -39,7 +39,7 @@ Split by **what the value is**, not by which service reads it.
 
 | File | In git | Holds |
 |---|---|---|
-| `configs/env/backend.env` | yes | How the pipeline behaves: the parsing, chunking, extraction, topic and question settings the API and the five workers read |
+| `configs/env/backend.env` | yes | How the pipeline behaves: the parsing, chunking, extraction, topic and question settings the API and the six workers read |
 | `configs/env/elasticsearch.env` | yes | The node's certificate paths, security flags and heap. One node serves both Argilla and the logs |
 | `configs/env/seaweedfs-filer.env` | yes | Which metadata store the filer uses |
 | `configs/env/orchestration.env` | yes | How patiently Dagster watches a stage it started |
@@ -90,7 +90,7 @@ stage**, and that stage's own `-rerun` is what rebuilds it.
 Every fact, topic and question records the configuration it was produced
 under, so a corpus built across a change can still be read.
 
-## The seven services
+## The eight services
 
 Each configures its own settings and no others.
 
@@ -102,7 +102,8 @@ Each configures its own settings and no others.
 | `extraction` | Facts | What a fact may be, and the caps on each kind |
 | `topics` | Topics | The fit: how many topics, how many passes, the vocabulary bounds |
 | `questions` | Questions | The plan, the deal, the gates, the release |
-| `platform` | System health | The model, the tokenizer and the language pipelines the six share |
+| `assessment` | Assessment | Whether the judge runs, who judges, which artefacts and how many |
+| `platform` | System health | The model, the tokenizer and the language pipelines the seven share |
 
 ## The full reference
 
@@ -115,7 +116,7 @@ Each configures its own settings and no others.
 | `LLM_CONTAINER_MODEL` | `.env` | — | **Required by compose.** The model the *containers* call, which is not always the host's. A container holds no interactive cloud credential, and inheriting `LLM_MODEL` is how a stale container spent 2,019 restarts failing to authenticate. Set it to the same value if one model serves both |
 | `QUESTIONS_VERIFIER_CONTAINER_MODEL` | `.env` | unset | The verifier as the containers reach it. It follows the line above, because a verifier the containers cannot reach is a run of **ungated** questions |
 | `OLLAMA_CONTAINER_URL` | `.env` | `http://host.docker.internal:11434` | Ollama's address as a container sees it. **Required by compose** and not overridable per stage — there is nowhere else a container may send a prompt. It also reaches Phoenix as `OLLAMA_BASE_URL`, which is what gives the playground a model it can use without an API key |
-| `LLM_TIMEOUT_SECONDS` | `backend.env` | 120 | How long one call may take. **The extraction lease is derived from it.** Sized off 9,334 priced calls whose slowest was 15.5 s; it was 900, for a 31B whose median passage took 473 s. **Raise it for a model that size** — everything below is derived from it |
+| `LLM_TIMEOUT_SECONDS` | `backend.env` | 300 | How long one call may take. **The extraction lease is derived from it.** Sized off 9,334 priced calls whose slowest was 15.5 s; it was 900, for a 31B whose median passage took 473 s. **Raise it for a model that size** — everything below is derived from it |
 | `LLM_MAX_ATTEMPTS` | `backend.env` | 3 | Attempts per call. The lease is derived from this too |
 | `LLM_TEMPERATURE` | `backend.env` | 0 | Zero, so a re-run is comparable to the last one |
 | `LLM_STRUCTURED_MODE` | `backend.env` | `JSON_SCHEMA` | How a typed answer is asked for |
@@ -236,6 +237,18 @@ ones that decide what a run costs:
 | `QUESTIONS_ENTAILMENT_OVERLAP` | 0.3 | How much of what a question asks about must occur in its passages before the entailment encoder may rescue its answer |
 | `QUESTIONS_RETRIES` | 1 | Further attempts per refused candidate |
 
+### The assessment phase
+
+Off by default. It judges and decides nothing — see
+[The Assessment Phase](The-Assessment-Phase).
+
+| Variable | Where | Default | Purpose |
+|---|---|---|---|
+| `ASSESSMENT_ENABLED` | `.env` | `false` | Whether the phase runs at all |
+| `ASSESSMENT_JUDGE_MODEL` | `.env` | — | Who judges. **Not `LLM_MODEL`**: a model asked whether its own facts follow from its own evidence says yes, and the worker warns on every start when it is unset |
+| `ASSESSMENT_KINDS` | `backend.env` | `fact,topic,question` | Which artefacts are judged. `question` alone buys the most — it is the deliverable, and its `qa_correctness` judgement has no counterpart upstream |
+| `ASSESSMENT_SAMPLE` | `backend.env` | 200 | How many of each kind one `start` enrols, newest first. `0` is all of them, which on a large corpus is tens of thousands of model calls |
+
 ### Observability, review, orchestration
 
 | Variable | Where | Default | Purpose |
@@ -253,6 +266,7 @@ ones that decide what a run costs:
 | `EVAL_RUN_NAME` | `evaluation.env` | unset | **Unset names the run after the model** |
 | `ORCHESTRATION_DRAIN_TIMEOUT_SECONDS` | `orchestration.env` | 28800 | How long an asset waits. **Giving up is not failing the rows** |
 | `ORCHESTRATION_POLL_SECONDS` | `orchestration.env` | 15 | How often it asks |
+| `DAGSTER_URL` | `.env` | `http://dagster-webserver:3000` in compose | Where the **API** reaches the orchestrator, for `POST /pipeline/run` and the Run button. The one address on that surface pointing outside the backend. Unset degrades rather than fails: the reads answer `available: false`, `run` is refused 503, and the queue verbs go on working |
 | `LOGS_RETENTION_DAYS` | `make` | 30 | How long the log **index** is kept. Applied by `make logs-retention` |
 | `LOGS_KEEP_DAYS` | `make` | 30 | How long a log **file** on the volume is kept. Applied by `make logs-prune`. The other half: retention deletes nothing from disk |
 

@@ -160,7 +160,7 @@ reads a column instead of re-tokenising the corpus.
 | `streamlit` | frontend | httpx and Streamlit |
 | `dagster-*` | orchestration (372 MB) | requests. **No database credential** |
 
-One image serves the API and all five workers, which is why the embedding
+One image serves the API and all six workers, which is why the embedding
 weights are a volume rather than a layer.
 
 The orchestrator's image is separate and deliberately starved: a process that

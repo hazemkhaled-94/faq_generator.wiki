@@ -1,7 +1,7 @@
 # Observability
 
 Logs, traces and dashboards. One configuration, called by **every process
-before it does anything else** — the API, the five workers, the frontend, the
+before it does anything else** — the API, the six workers, the frontend, the
 orchestrator and the host commands alike.
 
 ```

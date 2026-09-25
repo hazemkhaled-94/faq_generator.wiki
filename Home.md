@@ -93,6 +93,8 @@ See [Review Workflow](Review-Workflow).
 [Topic Modelling](Stage-Topic-Modelling) ·
 [Question Generation](Stage-Question-Generation)
 
+**After the pipeline** — [The Assessment Phase](The-Assessment-Phase)
+
 **Surfaces** — [API Reference](API-Reference) ·
 [CLI Reference](CLI-Reference) · [Make Reference](Make-Reference) ·
 [Frontend Guide](Frontend-Guide)

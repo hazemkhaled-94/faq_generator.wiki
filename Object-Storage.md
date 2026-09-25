@@ -1,17 +1,39 @@
 # Object Storage
 
-Three buckets on SeaweedFS, reached over its S3 gateway.
+Five buckets, one module per bucket, over any S3 implementation. The
+deployment runs **SeaweedFS locally with no cloud account**, which is the
+whole point: no document content leaves it.
 
-SeaweedFS runs **locally with no cloud account**, which is the whole point: no
-document content leaves the deployment.
-
-## The three buckets
+## The five buckets
 
 | Bucket | Key | Holds | Expires |
 |---|---|---|---|
 | `documents` | `{sha[0:2]}/{sha[2:4]}/{sha}.pdf` | The uploaded bytes, exactly as they arrived | **never** |
 | `parsed` | `{sha[0:2]}/{sha[2:4]}/{sha}.json` | The converter's complete output | **never** |
-| `export` | `topics/{language}.html` | Each language's pyLDAvis figure | replaced by the next fit |
+| `models` | `topics/{language}.npz` | The fitted factorisation each language's topics were read off | replaced by the next fit |
+| `export` | `topics/{language}.html` | Each language's pyLDAvis figure, and nothing else | replaced by the next fit |
+| `archive` | `{origin}/{the key it had}` | What a deletion took out of the other four | `make archive-purge` |
+
+### `models` and `export` are one fit's two halves
+
+`models` holds the **factorisation**; `export` holds a picture drawn from
+it. The picture is derivable from the model and the model is derivable from
+nothing short of another fit, so they have **opposite durability
+contracts** despite being written in the same pass.
+
+Until `models` existed only the picture was kept, which made a disposable
+view the one durable trace of an hour's work.
+
+`.npz` rather than gensim's own serialisation, which is pickle underneath:
+a pickle is a promise about the class that wrote it, so a gensim upgrade
+can make last year's fit unloadable — the one thing keeping it was for.
+
+It is the same split as `parsed`, one level up: the database holds what a
+stage reads or a person queries, and the matrix those were read off stays
+in the object store.
+
+`archive` is the only one written by a **deletion** — see
+[The Archive](The-Archive).
 
 ## A key is derived, never stored
 

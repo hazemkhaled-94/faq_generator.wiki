@@ -60,6 +60,7 @@ order somebody runs them, and none can do anything those cannot.
 |---|---|
 | `make all` | Bring the stack up, then take the corpus end to end |
 | `make corpus` | Every stage in order, stopping at the first failure. Incremental: a stage with nothing queued costs one call |
+| `make pipeline-status` | Where the corpus has got to, every stage in one call |
 | `make services` | Every container, whether it is listening, and where to open it |
 | `make open` | The same, and open the application |
 | `make review` | Push a **sample** of facts, topic labels and questions to Argilla in one go |
@@ -133,19 +134,41 @@ make logs-prune LOGS_KEEP_DAYS=7
 Elasticsearch holds and deletes no file; the second ages the files the
 shipper read them out of. Until either has run, nothing is ever deleted.
 
+## The corpus as one thing
+
+The same three verbs as below, over every stage at once, through the API.
+After a model outage the failures are spread over five queues, and visiting
+five of them is five chances to miss one.
+
+| Target | Does |
+|---|---|
+| `make pipeline-status` | Every stage's queue, the run in flight, and what is set to start one |
+| `make pipeline-stop` | Take back everything queued, in every stage, and stop the run behind it |
+| `make pipeline-retry` | Return every stage's failures to the queue |
+
+There is **no `pipeline-start`**: `make corpus` is the better one for a
+terminal, because it starts each stage *and waits for it to drain* before
+the next, which is the whole difficulty. The Run button and `make pipeline`
+ask Dagster to hold that wait instead. See
+[API Reference](API-Reference#the-corpus-as-one-thing).
+
 ## The five verbs every stage answers
 
 Each is the same operation as the route beside it. Run any with `--help` for
 the flags.
 
-| | Parsing | Chunking | Extraction | Questions |
-|---|---|---|---|---|
-| queue what was never asked for | `parse-start` | `chunk-start` | `extract-start` | `questions-start` |
-| drain here, in the foreground | `parse` | `chunk` | `extract` | `questions` |
-| show the queue | `parse-status` | `chunk-status` | `extract-status` | `questions-status` |
-| take back what has not begun | `parse-stop` | `chunk-stop` | `extract-stop` | `questions-stop` |
-| return failures to the queue | `parse-retry` | `chunk-retry` | `extract-retry` | `questions-retry` |
-| queue everything again | `parse-rerun` | `chunk-rerun` | `extract-rerun` | `questions-rerun` |
+| | Parsing | Chunking | Extraction | Questions | Assessment |
+|---|---|---|---|---|---|
+| queue what was never asked for | `parse-start` | `chunk-start` | `extract-start` | `questions-start` | `assess-start` |
+| drain here, in the foreground | `parse` | `chunk` | `extract` | `questions` | `assess` |
+| show the queue | `parse-status` | `chunk-status` | `extract-status` | `questions-status` | `assess-status` |
+| take back what has not begun | `parse-stop` | `chunk-stop` | `extract-stop` | `questions-stop` | `assess-stop` |
+| return failures to the queue | `parse-retry` | `chunk-retry` | `extract-retry` | `questions-retry` | `assess-retry` |
+| queue everything again | `parse-rerun` | `chunk-rerun` | `extract-rerun` | `questions-rerun` | `assess-rerun` |
+
+`assess-start` also **enrols**: nothing upstream creates an assessment, so
+it creates the rows and then queues them. See
+[The Assessment Phase](The-Assessment-Phase#the-queue-which-nothing-upstream-fills).
 
 ### Topic modelling is different
 
@@ -160,6 +183,7 @@ there is no single topic to start, stop or refit.
 | `make topics-stop` | Withdraw a queued fit |
 | `make topics-retry` | Return a failed fit to the queue |
 | `make topics-visualise` | Write each language's pyLDAvis page to `./topics/` |
+| `make topics-render` | Draw the figure again from the stored factorisation, without refitting. `CODE=de` for one language |
 | `make topics-delete` | Delete every topic, membership and figure |
 
 ### Narrowing to one item
@@ -200,6 +224,32 @@ Six operations re-derive what a stage computed, over rows already stored,
 returns the same statements when only a check changed. `chunk-rerun` deletes
 every passage of a document, and the facts go with it.
 
+## The assessment phase
+
+Off unless `ASSESSMENT_ENABLED` is true. It judges and **decides nothing** —
+see [The Assessment Phase](The-Assessment-Phase).
+
+| Target | Does |
+|---|---|
+| `make assess-enrol` | Create the rows without queuing any. The dry run: how many model calls this would cost |
+| `make assess-start` | Enrol and queue everything that has no verdict |
+| `make assess` | Drain the judging queue here, in the foreground |
+| `make assess-status` | The queue, and what the judge has said so far |
+| `make assess-stop` | Take back what has not begun |
+| `make assess-retry` | Return the artefacts the judge could not be reached for |
+| `make assess-rerun` | Judge everything again, under the current templates |
+| `make assess-reclaim` | Return an artefact a dead worker holds. **Narrow it** |
+
+```bash
+make assess-enrol                              # count the cost first
+make assess-start ONLY=--only\ kind=question   # the deliverable only
+make assess
+```
+
+A question costs six model calls, a fact three and a topic two, so
+`assess-enrol` before `assess-start` is the difference between a few hundred
+calls and tens of thousands.
+
 ## Questions
 
 | Target | Does |
@@ -209,6 +259,13 @@ every passage of a document, and the facts go with it.
 | `make questions-runs` | Which runs there are, newest first |
 | `make questions-diff` | Two runs side by side, on the gate that stopped each |
 | `make questions-reclaim` | Return a topic a dead worker still holds. **Narrow it** |
+| `make questions-export` | The questions a filter selects, as an `.xlsx`. No default scope |
+
+```bash
+make questions-export FILTER="--status accepted --unanswerable"
+make questions-export FILTER="--no-citations"      # much faster, questions only
+python -m question_generation.export --help        # every filter there is
+```
 
 ```bash
 make questions RUN_ID=b-gemma4-12b            # name a run
@@ -329,7 +386,31 @@ make review-push-questions IDS=12,34,56       # what it printed
 ```
 
 `second-opinion` settles nothing — a model's answers move between two runs
-at the same temperature. What it produces is a queue for a person.
+at the same temperature. What it produces is a queue for a person. The
+[assessment phase](The-Assessment-Phase) is the same idea at corpus scale,
+with somewhere for the verdict to live.
+
+## Phoenix's projects
+
+| Target | Does |
+|---|---|
+| `make phoenix-projects` | What Phoenix holds, changing nothing |
+| `make phoenix-prune` | Delete the projects in which no work happened. **Irreversible** |
+
+A Phoenix project is created by whatever sends the first span to it and
+removed by nothing. While a project meant a run somebody asked for that was
+fine — but `run_id` mints a uuid **per process**, a `--watch` worker is a
+process per restart, and a credential that has expired restarts it every
+minute. This deployment reached **five hundred projects, 497 of them
+holding one span**: the model call a preflight made before giving up.
+
+Two changes stop it growing — an unnamed run appends to its stage's own
+project, and the exporter is not installed until the preflight passes — and
+`prune` takes back what the old arrangement left.
+
+`prune` takes a project only when **every span in it is a model call and it
+could read every span**. A project too big to read in one page is left
+alone, because the first fifty spans of a real run are model calls too.
 
 ## Tests and checks
 

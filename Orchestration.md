@@ -2,6 +2,13 @@
 
 Dagster: one asset per stage, a job, a schedule and two sensors.
 
+**The API calls in now too.** `POST /pipeline/run` and the Run button on
+the Documents page ask this package for a run, because running the corpus
+means waiting for one stage to drain before starting the next and no
+request can hold that wait. `DAGSTER_URL` is the address the api uses; with
+it unset the whole surface degrades rather than fails. See
+[API Reference](API-Reference#the-corpus-as-one-thing).
+
 Dagster is the "somebody" [the queue model](The-Queue-Model) reserves a slot
 for. It **decides when a stage should run and never runs one**: it posts to
 the stage routes and polls `/status` until nothing claimable is left — the
@@ -17,8 +24,13 @@ UI at <http://localhost:3000>.
 One asset per stage, chained in the order a document moves:
 
 ```
-parsed_documents → passages → facts → topics → questions
+parsed_documents → passages → facts → topics → questions → assessments
 ```
+
+`assessments` is last, and is the one asset whose check
+(`judge_agrees_with_the_checker`) **never fails**: it reports the
+disagreement rather than acting on it. See
+[The Assessment Phase](The-Assessment-Phase).
 
 Materialising one **starts that stage and waits for the workers to drain it**.
 

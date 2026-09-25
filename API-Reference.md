@@ -71,7 +71,30 @@ The process **loads no model, no converter and no inference library**.
 | `GET` | `/questions/{id}` | One question with the facts it was written from |
 | `GET` | `/questions/plan` | What a topic is planned to be asked, before anything is written |
 | `GET` | `/questions/quality` | How many hold up, which gate stopped the rest, coverage, level spread |
+| `GET` | `/questions/export` | The questions a filter selects, as an `.xlsx`. **No default scope** — a filter is required |
 | `PATCH` | `/questions/{id}` | Accept or reject one question |
+
+### Assessment
+
+Served by [the evaluation phase](The-Assessment-Phase), which judges what
+the stages produced and **decides nothing**.
+
+| Method | Path | Answers |
+|---|---|---|
+| `GET` | `/assessment` | What an LLM judge made of each fact, topic and question |
+| `GET` | `/assessment/plan` | Whether the phase is on, who judges, and what each kind is asked |
+| `GET` | `/assessment/quality` | How much was judged, how each metric did, and where the judge and the pipeline disagree |
+| `POST` | `/assessment/enrol` | Create the rows without queuing any — the dry run, before a model call is paid for |
+
+Plus the queue surface every stage shares, under `/assessment`. It has one
+route no other stage needs: nothing upstream creates an assessment, so
+enrolling without queuing is how "judge the corpus" becomes a number first.
+
+### Lineage
+
+| Method | Path | Answers |
+|---|---|---|
+| `GET` | `/lineage/{kind}/{id}` | Everything one document, passage, fact, topic or question was produced from, in pipeline order |
 
 ### Prompts
 
@@ -121,6 +144,43 @@ page both call — see [Services And Ports](Services-And-Ports).
 
 `GET /docs` is FastAPI's own OpenAPI page. Nothing else is served.
 
+## The corpus as one thing
+
+Two controls no stage route can have, because neither is about one stage.
+
+```
+GET  /pipeline              every stage's queue, the run in flight, what is automated
+POST /pipeline/run          take the whole corpus through, in order
+POST /pipeline/start        queue everything ready to be worked, in every stage
+POST /pipeline/stop         take back everything queued, and stop the run behind it
+POST /pipeline/retry        return every stage's failures to the queue
+GET  /pipeline/runs         the recent runs
+GET  /pipeline/automation   whether anything starts a run by itself
+PUT  /pipeline/automation   switch that on or off
+```
+
+**Why `run` needs somebody else.** Stages have to be sequenced — chunking
+needs a parsed document — and sequencing means waiting for one to drain
+before starting the next. A request cannot hold that wait: extraction over
+a real corpus is hours. So `run` asks the [orchestrator](Orchestration),
+whose whole job is deciding when a stage should run, and returns the run's
+id at once. **It is the only route on this surface that talks to anything
+outside the backend.**
+
+**`start` is the same idea without the waiting.** It queues one wave — as
+far as the corpus can go right now — and is what a deployment with no
+orchestrator uses. It leaves topic modelling and the assessment phase
+alone: a fit replaces every topic and the judge costs model calls a
+deployment opts into, so both are asked for rather than swept into a
+fan-out.
+
+**Everything degrades except `run`.** `DAGSTER_URL` unset, or a webserver
+that is down, answers `available: false` on the reads and **503
+`no_orchestrator`** on `run`, while `start`, `stop` and `retry` go on
+working — those are queue verbs and the queue is the backend's own. A
+second run is refused **409 `already_running`** rather than racing the
+first through the same queues.
+
 ## The queue surface every stage shares
 
 ```
@@ -131,8 +191,8 @@ GET  /{stage}/{scope}/{value}/status      the same, for one item
 POST /{stage}/{scope}/{value}/{action}    the same verb, against fewer rows
 ```
 
-Stages: `parsing`, `chunking`, `extraction`, `questions`. (`topics` has its
-own routes — a fit is asked for, not started.)
+Stages: `parsing`, `chunking`, `extraction`, `questions`, `assessment`.
+(`topics` has its own routes — a fit is asked for, not started.)
 
 | Verb | Moves | Answers |
 |---|---|---|

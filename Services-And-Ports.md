@@ -28,8 +28,9 @@ Everything `make up` starts, what it is for, and where to reach it.
 | `extract-worker` | backend | Reads facts. litellm, spaCy |
 | `topic-worker` | backend | Fits topics. gensim, pyLDAvis |
 | `question-worker` | backend | Writes questions. litellm, spaCy, the embedding **weights** (2.2 GB, 6 GB limit) |
+| `assess-worker` | backend | Judges what the others produced. litellm and **no encoder at all** — no spaCy, no embedder, no NLI model — so it is the cheapest to scale |
 
-One image serves the API and all five workers — which is why the embedding
+One image serves the API and all six workers — which is why the embedding
 weights are a volume rather than a layer.
 
 ### Storage
@@ -79,7 +80,7 @@ target, which is why `ARGILLA_API_URL` is the host's address.
 
 | Volume | Holds |
 |---|---|
-| `logs` | Written by the API, the five workers and the frontend; read by Filebeat. **A volume rather than the engine's own log store**, because that store is in a different place under Docker and Podman and, on macOS, inside a virtual machine |
+| `logs` | Written by the API, the six workers and the frontend; read by Filebeat. **A volume rather than the engine's own log store**, because that store is in a different place under Docker and Podman and, on macOS, inside a virtual machine |
 | `models` | The Hugging Face cache holding `EMBEDDING_MODEL`. **A volume rather than a layer**, because one image serves six processes and 2.2 GB would ship into the four that never load it — and into every CI build |
 
 Plus the PostgreSQL, SeaweedFS and Elasticsearch data volumes.
