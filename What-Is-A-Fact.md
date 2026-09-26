@@ -128,8 +128,9 @@ that are not atomic**. A passage yields a fixed two digests however much it
 says, so the floor works out to a **cap on the atomic ones** — at a third,
 four of them.
 
-Read without a cap, one corpus gave **18.4 atomic facts a passage**, and an
-author list became fifty facts of the form *X wrote the original edition*.
+Read without a cap, a passage yields as many atomic facts as it has
+sentences — an author list becomes one fact per author — and the digests are
+lost among them.
 
 The ones asserting a number, a date or a name are kept first; the rest are
 refused rather than dropped, like every other refusal.

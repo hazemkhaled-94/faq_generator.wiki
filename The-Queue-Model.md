@@ -1,6 +1,6 @@
 # The Queue Model
 
-Five stages run off a queue, and all five run off the **same** queue. A stage
+Six stages run off a queue, and all six run off the **same** queue. A stage
 supplies the columns and the work; it supplies no queue mechanics, no argument
 parser and no loop.
 
@@ -13,7 +13,7 @@ A row arrives `new`, **which no worker looks at**. `start` moves it to
 new  ──start──▶  pending  ──claimed──▶  in_progress  ──▶  done
  ▲                   ▲                      │
  └──────stop─────────┤                      ├──▶  failed  ──retry──▶  pending
-                     │                      └──lease expired──▶  failed
+                     │                      └──beat missed──▶    failed
                      └────────reclaim───────┘
 ```
 
@@ -40,6 +40,7 @@ stages that own different columns of the same `documents` row.
 | Extraction | `passages` | `extract_status` |
 | Topic modelling | `topics` | `status`, on rows with a NULL `topic_index` |
 | Question generation | `topics` | `question_status`, on rows with an index |
+| Assessment | `assessments` | `assess_status` |
 
 ### `topics` carries two queues
 
@@ -63,26 +64,26 @@ reach it by route, by `make`, or by the CLI.
 | `stop` | `pending` → `new`, taking back what has not begun |
 | `retry` | a failed row back to `pending`, clearing the reason |
 | `rerun` | every row to `pending`, finished ones included, **skipping what a worker holds right now** |
-| `reclaim` | an `in_progress` row back to `pending`. **Command line only — there is no route** |
+| `reclaim` | an `in_progress` row back to `pending`, without waiting out its lease |
 
-The first five answer **202** and return at once over HTTP. **None of them
-does the work.** The worker picks them up on its next poll.
+All of them answer **202** and return at once over HTTP. **None of them does
+the work.** The worker picks them up on its next poll.
 
-### `reclaim`, the sixth, and why it has no route
+### `reclaim`, and why it asks to be narrowed
 
-It fills the gap between the other two recovery verbs. `retry` takes the
-failed, `rerun` explicitly skips what a worker holds, and `stop` takes back
-only what has not begun — so **a worker killed mid-row left that row
-unreachable until its lease ran out**. Question generation's lease is
-derived from what a topic costs and computes to **67 days** at 120
-questions a topic, which is not a wait.
+It fills the gap between the other recovery verbs. `retry` takes the failed,
+`rerun` explicitly skips what a worker holds, and `stop` takes back only what
+has not begun — so **a worker killed mid-row is the one case none of them
+reaches**. Before the heartbeat below, that row stayed unreachable for as
+long as the whole worst case the work might have taken.
 
 The automatic version is the lease sweep, and it stays the normal one: a
 row a *live* worker holds must not be given to a second. `reclaim` is the
 deliberate one, and it is worth having separately because **a person knows
 the worker is gone and the lease cannot**.
 
-Which is also why it is not a button:
+It has a route as well — `POST /{stage}/{scope}/{value}/reclaim`, with
+`?confirm=true` needed for the unnarrowed form:
 
 ```bash
 make questions-reclaim TOPIC=473   # one topic, while a worker may be up
@@ -90,9 +91,8 @@ make questions-reclaim             # every one the stage holds. Only when it is 
 ```
 
 **Narrow it.** Nothing can tell a dead claim from a live one, and two
-workers on one row is what the lease exists to prevent. Every stage's
-command line has `--reclaim` except topic modelling, whose fit is one
-request row; only question generation has a `make` wrapper.
+workers on one row is what the lease exists to prevent. Every stage's command
+line has `--reclaim` except topic modelling, whose fit is one request row.
 
 ## Claiming
 
@@ -113,9 +113,11 @@ itself.
 
 ## Leases, and why every failure is recoverable
 
-Every claim is timestamped, and a stage's lease says how long one may go
-unfinished before another run sweeps it. A row a worker died holding is
-**failed by the next run of that stage**, with
+Every claim is timestamped, and the worker **refreshes that timestamp every
+`HEARTBEAT_SECONDS` for as long as it holds the row** — so the work may take
+as long as it takes, and the lease answers the only question a sweep needs
+answered: is anyone still on it? A row a worker died holding is **failed by
+the next drain of that stage**, with
 
 > the worker did not finish; the run was interrupted
 
@@ -124,22 +126,21 @@ then returns it to the queue.
 
 **There is no state a row can reach that nothing can move it out of.**
 
-### A lease is derived, never guessed
+### One lease for every stage, because it no longer measures the work
 
-| Stage | Lease |
-|---|---|
-| Parsing | 4 × `PARSING_TIMEOUT_SECONDS` |
-| Chunking | 30 minutes |
-| Extraction | derived from `LLM_TIMEOUT_SECONDS` × `LLM_MAX_ATTEMPTS` |
-| Question generation | derived from `QUESTIONS_PER_TOPIC` candidates, each a writer call and a verifier call |
+The lease counts **missed heartbeats**, not elapsed work — five minutes, or
+ten beats. It is neither configured nor derived, and it is the same for a
+stage whose unit is one passage and a stage whose unit is a whole topic.
 
-Raising `LLM_TIMEOUT_SECONDS` therefore never makes a healthy worker look
-abandoned. A topic's lease sized any smaller would fail workers only halfway
-through their first topic.
+`claimed_at` used to record only when work started, so a sweep could ask
+nothing better than "could this still be running?" — and the honest answer is
+the worst case the stage might cost. Each stage derived its own from its
+settings, and question generation's came to days. That bound the wrong thing:
+it was also how long a killed worker's topic stayed unreachable.
 
-This is also why a stage may override the **model** but not the timeout — a
-stage that could set its own timeout would be a stage whose lease nobody could
-derive.
+Beating asks "is anyone still on it?" instead, which one small constant
+answers for every stage. Raising `LLM_TIMEOUT_SECONDS` cannot make a healthy
+worker look abandoned, because a healthy worker is still beating.
 
 ## Narrowing
 
@@ -154,6 +155,7 @@ neither learns a column name.
 | Chunking | `document` |
 | Extraction | `document`, `passage` |
 | Question generation | `topic` |
+| Assessment | `kind` |
 | Topic modelling | none |
 
 ```bash

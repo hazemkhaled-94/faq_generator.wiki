@@ -21,6 +21,7 @@ leaves the deployment.**
 | Get it running | [Getting Started](Getting-Started) |
 | Understand how it fits together | [Architecture](Architecture) |
 | Know what the words mean | [Glossary](Glossary) |
+| See what a real run produced | [Measurements](Measurements) |
 | Understand why a stage does not start itself | [The Queue Model](The-Queue-Model) |
 | Call it from code | [API Reference](API-Reference) |
 | Drive it from a terminal | [CLI Reference](CLI-Reference) · [Make Reference](Make-Reference) |
@@ -110,7 +111,8 @@ See [Review Workflow](Review-Workflow).
 [Observability](Observability) · [Troubleshooting](Troubleshooting) ·
 [Orchestration](Orchestration)
 
-**Quality** — [Testing](Testing) · [Review Workflow](Review-Workflow) ·
+**Quality** — [Measurements](Measurements) · [Testing](Testing) ·
+[Review Workflow](Review-Workflow) ·
 [Evaluation Harness](Evaluation-Harness)
 
 **Meta** — [Development Workflow](Development-Workflow) ·

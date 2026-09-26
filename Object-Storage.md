@@ -85,7 +85,7 @@ because that is what routes them to an extractor.
 
 **That split is what makes re-chunking cheap.** `make chunk-rerun SHA=…`
 rebuilds a document's passages without paying to convert it again — a
-conversion that cost 990 seconds is paid once.
+conversion that cost minutes of CPU is paid for once.
 
 ### Two deliberate gaps
 

@@ -43,14 +43,13 @@ make logs                  # everything
 make spend LOG=run.log     # what a captured run's model calls cost
 ```
 
-The **Pipeline state** dashboard in Grafana shows every queue at once.
+The **1 · Where the corpus is now** dashboard in Grafana shows every queue at once.
 
 ## What to expect
 
 | | |
 |---|---|
-| Parsing | ~990 s for a 56-page document on two CPU cores |
-| Extraction | a median passage at **473 s** on a 31B model |
+| Extraction and question generation | The two expensive stages. Per-stage wall clock and spend are in [Measurements](Measurements) |
 | First `question-worker` start | **2.2 GB** downloaded before it claims anything |
 | A full run | **hours**, not minutes |
 

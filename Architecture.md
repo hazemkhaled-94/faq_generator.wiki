@@ -38,8 +38,8 @@ logs and draw the dashboards; **Argilla** is where a person overrules a model;
 
 It reads back what the stages produced, and it moves rows on and off a
 stage's queue. That is all. There is no `run` route, and that is not an
-omission — a conversion running inside the process that serves JSON held a
-request for **sixteen minutes**.
+omission — a conversion running inside the process that serves JSON holds
+that request until it finishes.
 
 The work happens in a worker container, off the queue the API writes to. See
 [The Queue Model](The-Queue-Model).

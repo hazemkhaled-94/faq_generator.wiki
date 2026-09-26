@@ -19,7 +19,7 @@ DELETE on any table  ──▶  archive_deleted_row()  ──▶  archived_rows
                                                        (table_name, payload, archived_at)
 ```
 
-An `AFTER DELETE … FOR EACH ROW` trigger on all ten of the other tables, one
+An `AFTER DELETE … FOR EACH ROW` trigger on all thirteen of the other tables, one
 shared function. Nothing in the pipeline calls it and nothing reads what it
 writes.
 

@@ -20,9 +20,9 @@ never take the same row.** That is the whole of the story.
 
 ## Scale extraction first
 
-It is the stage with the most rows and the most expensive unit of work. A
-median passage measured at **473 s** on a 31B model, and a corpus has
-thousands of passages.
+It is the stage with the most rows and the most expensive unit of work: one
+model call per passage, and a corpus has thousands of passages. See
+[Measurements](Measurements).
 
 Parsing is expensive per document but there are far fewer documents.
 
@@ -34,7 +34,8 @@ Four extract workers against one Ollama instance means four requests queued at
 the model, not four times the throughput. **Scale the model serving too, or
 scaling the workers achieves nothing.**
 
-Watch the **model latency p99** on the Pipeline throughput dashboard. A p99
+Watch the **model latency p99** on the **2 · What each stage is doing**
+dashboard. A p99
 climbing towards `LLM_TIMEOUT_SECONDS` is healthy workers about to start
 looking abandoned.
 
@@ -148,7 +149,7 @@ make spend-by-shape LOG=run.log   # the same, split by model and judgement
 ```
 
 `LOG` is required and names a captured text log. For a run happening now,
-Grafana's **Pipeline throughput** dashboard and Phoenix are where the cost
+Grafana's **2 · What each stage is doing** dashboard and Phoenix are where the cost
 is. See [Observability](Observability#cost).
 
 ## Next

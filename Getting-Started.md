@@ -26,9 +26,8 @@ the top of the Makefile.
 
 ### Hardware
 
-The model is the bottleneck. A median passage measured at **473 seconds** on
-a 31B model. Parsing is the other expensive stage: on two CPU cores a 56-page
-document has taken over 990 seconds.
+The model is the bottleneck, and parsing is the other expensive stage. What
+one real run cost, stage by stage, is in [Measurements](Measurements).
 
 `question-worker` is given 6 GB because it loads a 2.2 GB embedding model.
 Budget disk for the `models` volume and for the backend image, which is
@@ -134,8 +133,8 @@ Asking azure/gpt-5.4 one question...
 Every check runs and the failures are counted rather than stopping at the
 first, because somebody setting this up wants the whole list.
 
-`EMBEDDING_MODEL` is **not** baked in. One image serves the API and all five
-workers, and its weights are 2.2 GB that four of those processes never load —
+`EMBEDDING_MODEL` is **not** baked in. One image serves the API and all six
+workers, and its weights are 2.2 GB that most of those processes never load —
 and that every CI build would carry. It is fetched on first use instead, into
 the `models` volume.
 

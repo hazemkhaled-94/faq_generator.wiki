@@ -115,8 +115,8 @@ rather than failing.
 
 ### Some topics are document apparatus, not subjects
 
-**Measured:** three of twelve German topics — table headers, figure captions,
-financial-statement scaffolding — held about **19%** of the German corpus.
+Some topics come out made of table headers, figure captions and front-matter
+scaffolding — real repeated text that is not subject matter.
 
 **Anticipated rather than surprising.** It is what `include_in_coverage` is
 for, and the Topics page puts the table share and facts-per-passage beside the
@@ -187,8 +187,9 @@ question**, and re-chunking if its window differs.
 
 ### The model is the bottleneck
 
-A median passage measured at **473 s** on a 31B model. Scaling workers without
-scaling the model serving achieves nothing.
+Extraction and question generation are one model call per unit of work, and
+together they are most of a run — see [Measurements](Measurements). Scaling
+workers without scaling the model serving achieves nothing.
 
 ### Nothing backs itself up
 

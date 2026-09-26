@@ -48,6 +48,7 @@
 - [Orchestration](Orchestration)
 
 **Quality**
+- [Measurements](Measurements)
 - [Testing](Testing)
 - [Review Workflow](Review-Workflow)
 - [Evaluation Harness](Evaluation-Harness)

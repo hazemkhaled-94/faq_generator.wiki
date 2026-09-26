@@ -169,19 +169,14 @@ The split is **by what can go wrong where**:
 
 ## Coverage
 
-| Package | Statement coverage |
-|---|---|
-| `backend/extraction` | 99% — everything but the `--watch` loop |
-| `backend/topic_modelling` | 99% (538 of 539) |
-| `backend/preprocessing` | 99% |
-| `backend/ingestion` | 99% |
+The figures are in [Measurements](Measurements).
 
 ```bash
 make test-coverage
 ```
 
-> These figures are **snapshots**. Nothing asserts them, so re-measure rather
-> than trusting the number.
+> They are **snapshots**. Nothing asserts them, so re-measure rather than
+> trusting the number.
 
 ## What is deliberately not tested
 

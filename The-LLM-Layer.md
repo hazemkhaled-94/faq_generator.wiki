@@ -99,8 +99,8 @@ checks the first one's work. See
 
 The two are separate because **some credentials exist only where a person
 is** — an interactive cloud login, a key in a login keychain — and a
-container holds none of them. Inheriting the host's model is how a stale
-container spent **2,019 restarts** failing to authenticate.
+container holds none of them. A container that inherits a hosted model
+restarts on every authentication failure, indefinitely.
 
 So the containers call a model they can authenticate to, the host calls the
 one it can, and both drain the same queues at once: claiming is
@@ -167,11 +167,12 @@ make spend LOG=run.log SINCE=2026-09-19   # one day of it
 make spend-by-shape LOG=run.log           # split by model and judgement
 ```
 
-**The model is the bottleneck, not the pipeline:** a median passage measured
-at **473 s** on a 31B model.
+**The model is the bottleneck, not the pipeline.** [Measurements](Measurements)
+carries the last run's per-stage latency and spend.
 
 The panel worth watching during a long run is the **model latency p99** on the
-Pipeline throughput dashboard. A p99 climbing towards `LLM_TIMEOUT_SECONDS` is
+**2 · What each stage is doing** dashboard. A p99 climbing towards
+`LLM_TIMEOUT_SECONDS` is
 healthy workers about to start looking abandoned.
 
 ### Saving calls before they happen
@@ -202,14 +203,14 @@ A **table** is read by a deterministic cell reader with **no model involved**.
 | `LLM_BASE_URL` | `.env` | `http://localhost:11434` | Where that model is served |
 | `LLM_STRUCTURED_MODE` | `backend.env` | `JSON_SCHEMA` | How a typed answer is asked for |
 | `LLM_TEMPERATURE` | `backend.env` | 0 | Zero, so a re-run is comparable |
-| `LLM_TIMEOUT_SECONDS` | `backend.env` | 300 | How long one call may take. Sized off 9,334 priced calls whose slowest was 15.5 s. **Raise it for a larger model** |
+| `LLM_TIMEOUT_SECONDS` | `backend.env` | 300 | How long one call may take. Size it against the slowest call in [Measurements](Measurements). **Raise it for a larger model** |
 | `LLM_MAX_ATTEMPTS` | `backend.env` | 3 | Attempts per call |
 | `LLM_NUM_CTX` | `backend.env` | unset | Context window to ask for |
 | `LLM_REASONING_EFFORT` | `backend.env` | unset | For a model that has the knob |
 | `OLLAMA_BASE_URL` | `.env` | `http://localhost:11434` | Where a self-hosted model is served, for a stage overriding onto one |
 | `EXTRACTION_MODEL`, `QUESTIONS_MODEL` | `backend.env` | unset | Per-stage model |
-| `TOPIC_MODEL` | `backend.env` | `ollama_chat/gemma4:12b` | The same, for topic naming |
-| `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `backend.env` | `ollama_chat/gemma4:12b` | One judgement on a smaller model |
+| `TOPIC_MODEL` | `backend.env` | `ollama_chat/muse-glimmer:30b-mlx` | The same, for topic naming |
+| `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `backend.env` | `ollama_chat/muse-glimmer:30b-mlx` | One judgement on a smaller model |
 | `QUESTIONS_VERIFIER_MODEL` | `.env` | unset | The second model |
 
 ## Tools

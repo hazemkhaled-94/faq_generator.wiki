@@ -243,10 +243,9 @@ rather than dropped.
 `make questions-reverify` carrying a change made further up the pipeline
 through to the questions resting on it.
 
-The length bounds are per form and **measured rather than guessed**: a floor
-of 15 on values refused **41%** of one corpus's accepted answers — `70%`,
-`2025` and `Bafin` among them, which are the most unambiguously scoreable
-answers there are.
+The length bounds are per form. The `value` floor is 1: any higher refuses
+the most unambiguously scoreable answers there are — `70%`, `2025`, a single
+proper noun.
 
 ### `compound`, and the gate that was deleted
 
@@ -396,9 +395,10 @@ thread multiplies what a topic costs.
 Accepting a question says **it** is sound. It says nothing about what the
 **set** looks like, and the two are different problems.
 
-Every gate can do its job and still leave a set that is **45% unanswerable and
-96.5% easy**, because what survives a filter is whatever the material happened
-to offer. That is what one measured run came out as.
+Every gate can do its job and still leave a set skewed to one band or one
+kind, because what survives a filter is whatever the material happened to
+offer. [Measurements](Measurements) shows the last run's pool beside its
+release.
 
 So the run **overgenerates** and the composition is chosen afterwards:
 

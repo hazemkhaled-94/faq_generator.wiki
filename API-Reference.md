@@ -11,8 +11,7 @@ It **reads back** what the stages produced, and it **moves rows on and off a
 stage's queue**. It never runs a stage.
 
 > There is no `run` route, and that is not an omission — a conversion running
-> inside the process that serves JSON held it for **sixteen minutes** at a
-> stretch.
+> inside the process that serves JSON holds that request until it finishes.
 
 The work happens in the stage's worker container, off the queue this API
 writes to. See [The Queue Model](The-Queue-Model).

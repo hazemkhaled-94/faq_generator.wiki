@@ -129,7 +129,7 @@ Three deliberate exclusions sit inside that:
 |---|---|
 | **Web addresses** | Markdown renders a link as `[text](url)` and the tokenizer offers every path segment as a word. One repeated link put `publikationen`, `fokus`, `im` and `en` among the most widespread terms in a corpus |
 | **Non-alphabetic or single-character lemmas** | A lemmatiser handed a word from another language returns the placeholder `--` |
-| **Lower-case nouns in a `NLP_CAPITALISED_NOUNS` language** | The German pipeline tags the English `the`, `and` and `of` as proper nouns, **and they reached the top terms of two of the twelve German topics** |
+| **Lower-case nouns in a `NLP_CAPITALISED_NOUNS` language** | The German pipeline tags the English `the`, `and` and `of` as proper nouns, **and they otherwise reach the top terms of a German topic** |
 
 ### Language detection
 

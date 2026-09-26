@@ -288,9 +288,9 @@ make questions-reclaim             # every one the stage holds
 
 `reclaim` is the gap between `retry`, which takes the failed, and `rerun`,
 which skips what a worker holds. An interrupted topic is `in_progress` and
-neither touches it, so until this existed the only thing that moved one was
-the lease — **67 days** at 120 questions a topic. **Narrow it while a
-worker may be up**; see
+neither touches it. A killed worker now loses its rows to the heartbeat sweep
+in five minutes, so this verb is for when five minutes is too long to wait.
+**Narrow it while a worker may be up**; see
 [The Queue Model](The-Queue-Model#reclaim-the-sixth-and-why-it-has-no-route).
 
 ## Documents
@@ -401,8 +401,8 @@ A Phoenix project is created by whatever sends the first span to it and
 removed by nothing. While a project meant a run somebody asked for that was
 fine — but `run_id` mints a uuid **per process**, a `--watch` worker is a
 process per restart, and a credential that has expired restarts it every
-minute. This deployment reached **five hundred projects, 497 of them
-holding one span**: the model call a preflight made before giving up.
+minute — one project per restart, each holding the single span its preflight
+filed before giving up.
 
 Two changes stop it growing — an unnamed run appends to its stage's own
 project, and the exporter is not installed until the preflight passes — and
@@ -457,7 +457,7 @@ drain wrote to a terminal — `make questions | tee run.log` — not the shipped
 JSON, which is a path inside the containers and a format this does not read.
 
 For a run that is happening *now*, neither of these: Grafana's **Pipeline
-throughput** dashboard sums `llm.cost_usd` off Elasticsearch and Phoenix
+each stage is doing** dashboard sums `llm.cost_usd` off Elasticsearch and Phoenix
 holds the same figures per span. What these two have is a finished run, on a
 machine with no stack up.
 

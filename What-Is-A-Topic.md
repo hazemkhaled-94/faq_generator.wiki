@@ -69,27 +69,20 @@ prevent.
 ## Why factorisation rather than LDA
 
 LDA is defined over **counts** — words drawn from a multinomial. A tf-idf
-weighted input contradicts its own likelihood, and measured on one corpus,
-feeding it one was worse than feeding it counts (c_v 0.514 against 0.522).
+weighted input contradicts its own likelihood.
 
 Factorisation carries no such assumption, and weighting the input is what
-stops one dominant vocabulary spreading across every topic. Measured on 501
-German passages at twelve topics:
-
-| | unweighted | tf-idf |
-|---|---|---|
-| term overlap between topics | 32% | **11%** |
-| coherence | 0.52 | **0.66** |
+stops one dominant vocabulary spreading across every topic: unweighted, the
+topics overlap heavily in their terms and read as one subject seen several
+ways.
 
 The weights it returns are normalised, so a membership still reads as a share.
 
 ## Why a passage rather than a sentence
 
-Measured too. A sentence averages **5.7 content tokens** — too few to express
-a mixture of topics at all — and 6% of sentences hold none of the vocabulary.
-
-German, twelve topics: c_v **0.522 per passage** against **0.396 per
-sentence**.
+A sentence carries too few content tokens to express a mixture of topics at
+all, and some hold none of the vocabulary. A passage does, and it is also the
+unit a fact cites.
 
 ## What a topic carries
 
@@ -192,11 +185,10 @@ Properties of the input, not defects in the service. Read off a real fit.
   factorisation can share across topics. This is why English topics separate
   more cleanly on the same corpus. A decompounder in chunking would be the
   fix.
-- **Some German topics are document apparatus rather than subjects.** Three of
-  twelve — table headers, figure captions, financial-statement scaffolding —
-  held about **19%** of the German corpus. Anticipated rather than surprising:
-  it is what `include_in_coverage` is for, and it means a refit needs a few
-  minutes of review.
+- **Some topics are document apparatus rather than subjects** — table
+  headers, figure captions, front-matter scaffolding. Anticipated rather than
+  surprising: it is what `include_in_coverage` is for, and it means a refit
+  needs a few minutes of review.
 - **The English model is in good shape** on the same corpus: twelve nameable
   subjects, evenly sized between 5.5% and 11.4%, none of them apparatus.
 

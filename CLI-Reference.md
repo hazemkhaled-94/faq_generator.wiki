@@ -149,7 +149,7 @@ PYTHONPATH=backend poetry run python -m extraction.run --status
 
 ## `--watch`, and what the worker containers run
 
-`--watch` is what the five worker containers run:
+`--watch` is what the six worker containers run:
 
 ```
 drain the queue  →  sleep WORKER_POLL_SECONDS  →  drain again

@@ -98,8 +98,9 @@ Yes, and that is the assumption. `pyproject.toml` explicitly pins PyTorch's
 **CPU** index for Linux — without it, PyPI's Linux wheel brings the whole CUDA
 runtime for nothing.
 
-It will be **slow**: a median passage at 473 s on a 31B model, and ~990 s to
-parse a 56-page document on two cores.
+It will be **slow**: a locally served model is one to two orders slower per
+call than a hosted one, and parsing on CPU is minutes per document. See
+[Measurements](Measurements).
 
 ## How long does a run take?
 
@@ -147,16 +148,14 @@ share no characters.
 ## Why NMF and not LDA?
 
 LDA is defined over **counts**. A tf-idf weighted input contradicts its own
-likelihood, and measured on a real corpus, feeding it one was worse than
-feeding it counts (c_v 0.514 vs 0.522).
-
-Weighting is what stops one dominant vocabulary spreading across every topic:
-term overlap fell from 32% to 11%, coherence rose from 0.52 to 0.66.
+likelihood. Factorisation carries no such assumption, and weighting is what
+stops one dominant vocabulary spreading across every topic — unweighted, the
+topics overlap heavily in their terms.
 
 ## Why did I get topics about table headers?
 
-**Anticipated.** On one real corpus, three of twelve German topics were
-document apparatus holding about 19%.
+**Anticipated.** A corpus's front matter — table headers, figure captions,
+contents pages — is real repeated text, so some topics are made of it.
 
 That is what `include_in_coverage` is for. The Topics page puts the table
 share and facts-per-passage beside the checkbox to spot them by, and the
@@ -167,8 +166,9 @@ exclusion is **carried across a refit** with the label.
 ## Why is my whole question set easy?
 
 That is the normal outcome, not a fault. Every gate can do its job and still
-leave a set that is **45% unanswerable and 96.5% easy**, because what survives
-a filter is whatever the material happened to offer.
+leave a set skewed to one band, because what survives a filter is whatever the
+material happened to offer. [Measurements](Measurements) shows the last run's
+pool beside its balanced release.
 
 ```bash
 make questions-balance

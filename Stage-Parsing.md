@@ -4,10 +4,10 @@ Turns the uploaded PDF into a structured document: headings in a hierarchy,
 tables as cell grids, text in reading order.
 
 **This is the expensive stage.** Converting a PDF means running layout and
-table-structure models over every page; on two CPU cores a 56-page document
-has taken over **990 seconds**. So it runs in a worker, one document at a
-time, claimed off a queue — never in the process serving JSON, where a
-conversion once held a request for sixteen minutes.
+table-structure models over every page, and on CPU that is minutes per
+document. So it runs in a worker, one document at a time, claimed off a queue
+— never in the process serving JSON, where a conversion would hold a request
+until it finished.
 
 ## The order of operations is the thing worth knowing
 

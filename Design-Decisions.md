@@ -77,9 +77,9 @@ Keeping them apart is what makes a re-judgement possible at all.
 
 ## The atomic cap
 
-**Measured:** read without a cap, this corpus gave **18.4 atomic facts a
-passage**, and an author list became fifty facts of the form *X wrote the
-original edition*.
+Read without a cap, a passage yields as many atomic facts as it has
+sentences — an author list becomes one fact per author — and the digests are
+lost among them.
 
 `EXTRACTION_MIN_OTHER_SHARE` is a floor on the non-atomic share, which works
 out to a cap on the atomic ones. The facts asserting a number, a date or a
@@ -92,15 +92,9 @@ name are **kept first**.
 **Why:** LDA is defined over **counts** — words drawn from a multinomial. A
 tf-idf weighted input contradicts its own likelihood.
 
-**Measured:** feeding LDA a tf-idf input was worse than feeding it counts
-(c_v 0.514 against 0.522).
-
-**And weighting matters.** On 501 German passages at twelve topics:
-
-| | unweighted | tf-idf |
-|---|---|---|
-| term overlap between topics | 32% | **11%** |
-| coherence | 0.52 | **0.66** |
+Weighting the input is also what stops one dominant vocabulary spreading
+across every topic: unweighted, the topics overlap heavily in their terms and
+read as one subject seen four ways.
 
 ---
 
@@ -117,41 +111,34 @@ present in both languages is two topics.
 
 ## A passage, not a sentence, is the document
 
-**Measured:** a sentence averages **5.7 content tokens** — too few to express
-a mixture of topics at all — and 6% of sentences hold none of the vocabulary.
-
-German, twelve topics: **c_v 0.522 per passage against 0.396 per sentence**.
+A sentence carries too few content tokens to express a mixture of topics at
+all, and some hold none of the vocabulary. A passage does, and it is also the
+unit a fact cites.
 
 ---
 
-## Twelve topics
+## How many topics follows the corpus
 
-**Measured** over 501 German and 240 English passages, three seeds each:
+`TOPIC_PASSAGES_PER_TOPIC` decides the count and `TOPIC_NUM_TOPICS` is only a
+ceiling over it. One fit runs per language and two languages are rarely the
+same size, so a fixed count gives real subjects on the larger side and slivers
+of a few passages on the smaller — and slivers produce almost no questions.
 
-| k | de coherence | biggest topic | en coherence | biggest topic |
-|---|---|---|---|---|
-| 8 | 0.704 | 71% | 0.561 | 44% |
-| **12** | 0.656 | 46% | 0.553 | 37% |
-| 16 | 0.599 | 40% | 0.591 | 29% |
-| 20 | 0.613 | 30% | 0.582 | 26% |
+**Tune it against two readings, not one.** Coherence alone always prefers
+fewer topics, because broad topics share terms trivially and a handful of them
+can put most of a corpus in one, which is no partition at all. Read it beside
+the largest topic's share of its language and beside inter-topic overlap.
 
-**Coherence alone always prefers fewer topics**, because broad topics share
-terms trivially — at four, one German topic held 71% of the corpus, which is
-no partition at all.
-
-Read beside that share and beside inter-topic overlap, twelve is the best
-German point.
+What the last run fitted is in [Measurements](Measurements).
 
 ---
 
 ## `TOPIC_NO_ABOVE=0.5`, and lowering it does not help
 
-**Measured** by sweeping 0.02 to 1.0:
-
 - **Below 0.5** the widespread *real* terms go first, which **promotes the
   noise into the top terms** rather than removing it.
-- **At 0.02** coherence collapses and 120 passages fall out of every topic.
-- **Above 0.5** nothing changes, because no term reaches half the corpus.
+- **Low enough**, coherence collapses and passages fall out of every topic.
+- **Above 0.5** nothing changes on a corpus where no term reaches half of it.
 
 ---
 
@@ -172,9 +159,9 @@ construction, so a new document's novel terms would be silently dropped, and
 prompt demanded *"a short noun phrase … never anything with a verb in it"* and
 one structural gate enforced it on **every** answer.
 
-**Measured** against six realistic answers, **five were refused as
-malformed** — why, how, what-happens-if and which-things were not badly
-written, they were **unwritable**.
+Against realistic answers it refused most of them as malformed — why, how,
+what-happens-if and which-things answers were not badly written, they were
+**unwritable**.
 
 Now the verb rule applies to a `value` alone, an `explanation` is refused for
 carrying *no* verb, and each form has its own bounds.
@@ -216,38 +203,27 @@ the next passage **whole**. On a corpus whose median passage carries ten
 validated facts and whose cap was six, **every sample was exactly one
 passage.**
 
-Measured over 24 topics, 214 samples:
-
-| | before | after |
-|---|---|---|
-| multi-passage | 5 (2%) | **183 (50%)** |
-| cross-document | 3 (1%) | **122 (33%)** |
-| multi-topic | 2 (1%) | **52 (14%)** |
-
-`QUESTIONS_BRIDGE_SHARE` asked for a bridge on 35% of samples and **landed
-two**, for the same reason. The multi-topic scope existed and was
-**unreachable**.
+Before it, a sample flushed a group and then added the next passage whole, so
+almost every sample was one passage and almost no question was cross-document
+or multi-topic. Asking for a bridge by share did not help: the multi-topic
+scope existed and was **unreachable**.
 
 ---
 
 ## The writer's citation is the truth, not the sample's
 
-**Measured:** facts paired only because they came from different documents had
-nothing to do with each other. The writer answered one and ignored the rest,
-and the row was stored with a `cross_document` label **earned by a fact the
-question never used — 91 of the first 140 rows.**
+Facts paired only because they came from different documents have nothing to
+do with each other. The writer answers one and ignores the rest, and the row
+was stored with a `cross_document` label **earned by a fact the question never
+used**.
 
 ---
 
 ## The verifier must be a different model
 
-**Measured:** with `QUESTIONS_VERIFIER_MODEL` unset, one run rejected
-
-> *"According to the ECB and NCAs, who can conduct the due diligence check for
-> an outsourcing arrangement?"*
-
-for naming nothing. **Three of four rejections in that topic were false
-positives.**
+A model marking its own work recovers what it just wrote, so the gate passes
+everything and measures nothing. Unset, the writer verifies itself and the
+worker warns about it on every start.
 
 So the factory **turns the opinion gates off** when no second model is named,
 and logs the verdict instead. Recoverability stays on, because it is checkable
@@ -261,13 +237,10 @@ measured is the dataset, not a retriever.
 
 ## `wrong_type` was deleted
 
-**Measured:** the verifier was asked whether a question was the kind it had
-been planned as, and answered `true` for a bare
-*"Wie viele Anlassprüfungen wurden 2025 durchgeführt?"* written into a
-`reason` slot.
-
-**It fired zero times over 71 questions** while the kind was plainly wrong on
-six of the 27 accepted.
+The verifier was asked whether a question was the kind it had been planned
+as, and answered `true` for a bare counting question written into a `reason`
+slot. **It never fired** while the kind was plainly wrong on part of what it
+accepted.
 
 **A yes-or-no judgement from a model this size is worth nothing.** What
 survives is structural: a kind declares an answer form, and `wrong_form` reads
@@ -295,17 +268,19 @@ What separates a good one from a bad one is whether the answer is
 
 ## The length floor was refusing the best answers
 
-**Measured:** a floor of 15 characters on values refused **41%** of the
-answers this corpus had accepted — `70%`, `2025` and `Bafin` among them, which
-are **the most unambiguously scoreable answers there are**.
+A floor of any length on a `value` answer refuses the most unambiguously
+scoreable answers there are — `70%`, `2025`, a single proper noun. The
+`value` floor is 1 for that reason; the shape is checked instead of the
+length.
 
 ---
 
 ## The release is drawn after the run, not during it
 
-**Measured:** every gate can do its job and still leave a set that is **45%
-unanswerable and 96.5% easy**, because what survives a filter is whatever the
-material happened to offer.
+Every gate can do its job and still leave a set skewed to one band or one
+kind, because what survives a filter is whatever the material happened to
+offer. What the last run's pool looked like beside its release is in
+[Measurements](Measurements).
 
 So the run overgenerates and the composition is chosen afterwards.
 
@@ -318,8 +293,8 @@ generally needs.
 
 ## The API never does the work
 
-**Measured:** a conversion running inside the process that serves JSON held a
-request for **sixteen minutes**.
+A conversion running inside the process that serves JSON holds that request
+until it finishes, which for a real document is minutes.
 
 There is no `run` route. The API reads and writes queues; workers do the work.
 
@@ -342,7 +317,7 @@ The watch loop, the lease sweep and `FOR UPDATE SKIP LOCKED` are the execution
 model **and they work**.
 
 Moving the stages into ops would have thrown all three away in exchange for
-putting a **473-second model call inside an op**.
+putting a **long model call inside an op**.
 
 The orchestrator is additive, runs in a 372 MB image, and is given **no
 database credential** — a process that cannot reach the tables cannot grow a
@@ -385,17 +360,17 @@ answers well.
 
 ## `enforce_same_font` is off in Docling
 
-**Measured:** left on, a text cell is cut wherever the font changes, and an
-f-ligature is set in a font of its own — **397 splits on one 73-page
-document**, none with the flag off.
+Left on, a text cell is cut wherever the font changes, and an f-ligature is
+set in a font of its own — hundreds of spurious splits in a single document,
+none with the flag off.
 
 ---
 
 ## Language is detected per passage
 
-**Measured:** 45 of this corpus's passages are German inside an
-English-labelled file. **A document-wide label read every one of them with the
-wrong pipeline.**
+A corpus holds passages in one language inside a file labelled the other — a
+summary, a quoted clause, a bilingual appendix. **A document-wide label reads
+every one of them with the wrong pipeline.**
 
 ---
 
@@ -418,8 +393,8 @@ was meant to back up** — discarding whole tables that were within it.
 
 ## A `row_header` cell does not make a header row
 
-**Measured:** reading it as a header left **82% of this corpus's cells with
-nothing quotable.**
+Reading it as a header leaves most of a table's cells with no row label, and
+so with nothing quotable.
 
 It marks the stub in the first column of an ordinary data row.
 
@@ -430,7 +405,7 @@ It marks the stub in the first column of an ordinary data row.
 **Logs say what happened once; the tables say what is true now.**
 
 A row a worker died holding **logged nothing** and is still counted in
-Pipeline state. That is the difference that matters when a stage has gone
+dashboard 1. That is the difference that matters when a stage has gone
 quiet.
 
 ---

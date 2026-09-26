@@ -126,15 +126,15 @@ are consumed in order, so two identical rows take two different lines.
 - Header rows are kept whether matched or not, and carry no line.
 - A `row_header` cell does **not** make its row a header row. It marks the
   stub in the first column of an ordinary data row; reading it as a header
-  left 82% of one corpus's cells with nothing quotable.
+  leaves most of a table's cells with no row label, and so nothing quotable.
 
 The chunker labels a passage `table` if **any** item in it is one, and
 `CHUNKING_MERGE_PEERS` puts a table together with the prose around it — so a
 passage can be both, and is then read twice: the cell reader for the grid, the
 model for the rest.
 
-Measured over one corpus, **161 of 188 table passages carry text outside their
-grids**, about 145,000 characters of it.
+Most table passages carry text outside their grids, which is why both readers
+run over one.
 
 ## Re-reading without re-chunking
 

@@ -157,10 +157,10 @@ UI is lost on the next restart.**
 
 | Dashboard | Reads | Shows |
 |---|---|---|
-| **Pipeline state** | `Pipeline` | Queue depth per stage, failures with reasons, fact acceptance by rejection code, question acceptance by gate, topics and their coverage |
-| **Pipeline throughput** | `Logs` | Units finished per interval, model latency at p50/p95/p99, facts and questions accepted against refused, which queue verb was asked for over HTTP |
-| **Pipeline logs** | `Logs` | Lines per level, what failed and where, every line |
-| **Run** | all three | **One run on one page**: what it produced, what it cost, where the questions went, what the calls were for, its Phoenix projects, the gate verdicts recorded there, and every line it wrote |
+| **1 · Where the corpus is now** | `Pipeline` | Queue depth per stage, failures with reasons, fact acceptance by rejection code, question acceptance by gate, topics and their coverage |
+| **2 · What each stage is doing** | `Logs` | Units finished per interval, model latency at p50/p95/p99, facts and questions accepted against refused, which queue verb was asked for over HTTP |
+| **3 · One run, end to end** | all three | **One run on one page**: what it produced, what it cost, where the questions went, what the calls were for, its Phoenix projects, the gate verdicts recorded there, and every line it wrote |
+| **4 · Every line every process wrote** | `Logs` | Lines per level, what failed and where, every line |
 
 | Datasource | Points at |
 |---|---|
@@ -173,12 +173,12 @@ UI is lost on the next restart.**
 **Logs say what happened once; the tables say what is true now.**
 
 A row a worker died holding **logged nothing** and is still counted in
-Pipeline state. That is the difference that matters when a stage has gone
+dashboard 1. That is the difference that matters when a stage has gone
 quiet.
 
-**Run crosses that split deliberately**, and it is why `Phoenix` exists as
-a datasource. A run is `questions.run_id` on the application side and a
-project named `<stage>-<run id>` on the other; the gate counts are rows and
+**Dashboard 3 crosses that split deliberately**, and it is why `Phoenix`
+exists as a datasource. A run is `questions.run_id` on the application side
+and a project named `<position>-<stage>-<run id>` on the other; the gate counts are rows and
 the calls, tokens, latency and spend are in the spans. `grafana_reader` is
 granted on both databases — Phoenix owns its own schema, so the default
 privilege there is declared for the Phoenix role, or a table a later
@@ -210,7 +210,7 @@ inside a container, and the pattern these read is the text one a terminal
 saw — `make questions | tee run.log`.
 
 For a run that is happening **now**, neither of these. Grafana's **Pipeline
-throughput** dashboard sums `llm.cost_usd` off Elasticsearch, and Phoenix
+each stage is doing** dashboard sums `llm.cost_usd` off Elasticsearch, and Phoenix
 holds the same figures per span. What these two have is a finished run, on
 a machine with no stack up.
 

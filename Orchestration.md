@@ -97,8 +97,7 @@ Deliberate.
 
 The watch loop, the lease sweep and `FOR UPDATE SKIP LOCKED` are the execution
 model **and they work**. Moving the stages into Dagster ops would have thrown
-all three away in exchange for putting a **473-second model call inside an
-op**.
+all three away in exchange for putting a **long model call inside an op**.
 
 ## It cannot reach the database
 

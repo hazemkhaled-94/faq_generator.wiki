@@ -190,7 +190,7 @@ make questions-balance          # draw the balanced release
 | `QUESTIONS_RELEASE_DIFFICULTY` | `easy:1,medium:1,hard:1` | How a release spreads over the bands |
 | `QUESTIONS_MODEL` | unset | A different writer. Unset means `LLM_MODEL` |
 | `QUESTIONS_VERIFIER_MODEL` | unset | The second model. **Naming the writer's own, or none, turns off the gates only an independent model may apply**; the worker warns on every start |
-| `QUESTIONS_PHRASING_MODEL` | `ollama_chat/gemma4:12b` | The model asked what a question's wording amounts to, where a rule has not settled it. Never sees a passage, so it can be far smaller than the verifier. Unset calls `QUESTIONS_VERIFIER_MODEL` |
+| `QUESTIONS_PHRASING_MODEL` | `ollama_chat/muse-glimmer:30b-mlx` | The model asked what a question's wording amounts to, where a rule has not settled it. Never sees a passage, so it can be far smaller than the verifier. Unset calls `QUESTIONS_VERIFIER_MODEL` |
 
 Six more are the **platform's** rather than this stage's, because one model
 serves every stage that wants one: `EMBEDDING_MODEL` and

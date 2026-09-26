@@ -39,7 +39,7 @@ Split by **what the value is**, not by which service reads it.
 
 | File | In git | Holds |
 |---|---|---|
-| `configs/env/backend.env` | yes | How the pipeline behaves: the parsing, chunking, extraction, topic and question settings the API and the six workers read |
+| `configs/env/backend.env` | yes | How the pipeline behaves: the parsing, chunking, extraction, topic, question and assessment settings the API and the six workers read |
 | `configs/env/elasticsearch.env` | yes | The node's certificate paths, security flags and heap. One node serves both Argilla and the logs |
 | `configs/env/seaweedfs-filer.env` | yes | Which metadata store the filer uses |
 | `configs/env/orchestration.env` | yes | How patiently Dagster watches a stage it started |
@@ -103,7 +103,7 @@ Each configures its own settings and no others.
 | `topics` | Topics | The fit: how many topics, how many passes, the vocabulary bounds |
 | `questions` | Questions | The plan, the deal, the gates, the release |
 | `assessment` | Assessment | Whether the judge runs, who judges, which artefacts and how many |
-| `platform` | System health | The model, the tokenizer and the language pipelines the seven share |
+| `platform` | System health | The model, the tokenizer and the language pipelines the rest share |
 
 ## The full reference
 
@@ -113,10 +113,10 @@ Each configures its own settings and no others.
 |---|---|---|---|
 | `LLM_MODEL` | `.env` | `ollama_chat/gemma4:31b` | LiteLLM model id; **the prefix picks the provider** |
 | `LLM_BASE_URL` | `.env` | `http://localhost:11434` | Where that model is served |
-| `LLM_CONTAINER_MODEL` | `.env` | — | **Required by compose.** The model the *containers* call, which is not always the host's. A container holds no interactive cloud credential, and inheriting `LLM_MODEL` is how a stale container spent 2,019 restarts failing to authenticate. Set it to the same value if one model serves both |
+| `LLM_CONTAINER_MODEL` | `.env` | — | **Required by compose.** The model the *containers* call, which is not always the host's. A container holds no interactive cloud credential, and one that inherits a hosted `LLM_MODEL` restarts on every authentication failure. Set it to the same value if one model serves both |
 | `QUESTIONS_VERIFIER_CONTAINER_MODEL` | `.env` | unset | The verifier as the containers reach it. It follows the line above, because a verifier the containers cannot reach is a run of **ungated** questions |
 | `OLLAMA_CONTAINER_URL` | `.env` | `http://host.docker.internal:11434` | Ollama's address as a container sees it. **Required by compose** and not overridable per stage — there is nowhere else a container may send a prompt. It also reaches Phoenix as `OLLAMA_BASE_URL`, which is what gives the playground a model it can use without an API key |
-| `LLM_TIMEOUT_SECONDS` | `backend.env` | 300 | How long one call may take. **The extraction lease is derived from it.** Sized off 9,334 priced calls whose slowest was 15.5 s; it was 900, for a 31B whose median passage took 473 s. **Raise it for a model that size** — everything below is derived from it |
+| `LLM_TIMEOUT_SECONDS` | `backend.env` | 300 | How long one call may take. **The extraction lease is derived from it.** Size it against the slowest call in [Measurements](Measurements); a locally served model needs far more than a hosted one. **Everything below is derived from it** |
 | `LLM_MAX_ATTEMPTS` | `backend.env` | 3 | Attempts per call. The lease is derived from this too |
 | `LLM_TEMPERATURE` | `backend.env` | 0 | Zero, so a re-run is comparable to the last one |
 | `LLM_STRUCTURED_MODE` | `backend.env` | `JSON_SCHEMA` | How a typed answer is asked for |
@@ -124,8 +124,8 @@ Each configures its own settings and no others.
 | `LLM_REASONING_EFFORT` | `backend.env` | unset | For a model that has the knob |
 | `OLLAMA_BASE_URL` | `.env` | `http://localhost:11434` | Where a **self-hosted** model is served, for the case where one stage names `ollama_chat/…` while the shared model is somewhere else. **The address follows the provider**: a stage overriding only the model would otherwise send an Ollama request to Azure |
 | `EXTRACTION_MODEL`, `QUESTIONS_MODEL` | `backend.env` | unset | One stage calling a different model. **The model only** — a stage that could set its own timeout would be a stage whose lease nobody could derive |
-| `TOPIC_MODEL` | `backend.env` | `ollama_chat/gemma4:12b` | The same, for topic naming — a short prompt over a term list, which does not need the writer's model |
-| `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `backend.env` | `ollama_chat/gemma4:12b` | One **judgement** on a smaller model rather than one stage. Neither reads a passage the way the stage's own model does. `make spend-by-shape` is what each costs |
+| `TOPIC_MODEL` | `backend.env` | `ollama_chat/muse-glimmer:30b-mlx` | The same, for topic naming — a short prompt over a term list, which does not need the writer's model |
+| `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `backend.env` | `ollama_chat/muse-glimmer:30b-mlx` | One **judgement** on a smaller model rather than one stage. Neither reads a passage the way the stage's own model does. `make spend-by-shape` is what each costs |
 | `QUESTIONS_VERIFIER_MODEL` | `.env` | unset | The second model. **Naming the writer's own, or none, turns off the gates only an independent model may apply** |
 
 ### Platform — the encoders
@@ -195,7 +195,7 @@ Plus `EMBEDDING_MODEL` and `EMBEDDING_MAX_TOKENS`.
 | `EXTRACTION_BRIDGES_PER_TOPIC` | 12 | Groups per topic. × topic count = model calls a bridge run makes |
 | `EXTRACTION_BRIDGE_PASSAGES` | 2 | Passages per group. **Must be at least 2** |
 | `EXTRACTION_MODEL` | unset | A different reader from the rest. Unset means `LLM_MODEL` |
-| `EXTRACTION_DIGEST_MODEL` | `ollama_chat/gemma4:12b` | The model the digest call goes to |
+| `EXTRACTION_DIGEST_MODEL` | `ollama_chat/muse-glimmer:30b-mlx` | The model the digest call goes to |
 
 ### Topics
 

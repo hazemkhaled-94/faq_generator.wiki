@@ -223,41 +223,28 @@ force. There is no partial refit to reach for.
 | `TOPIC_NO_ABOVE` | 0.5 | Drop a term in more than this share. In `(0, 1]` |
 | `TOPIC_LABEL_MIN_FACT_SHARE` | 0.15 | Below this share of the corpus's validated facts, a topic keeps its terms and is never sent to a model to be named |
 | `TOPIC_LANGUAGE_NAMES` | `de:German,en:English` | ISO code to name, for the naming prompt |
-| `TOPIC_MODEL` | `ollama_chat/gemma4:12b` | The model that names a topic. Naming is a short prompt over a term list and a handful of excerpts, so it does not need the writer's model. With no model at all, topics are fitted but not named |
+| `TOPIC_MODEL` | `ollama_chat/muse-glimmer:30b-mlx` | The model that names a topic. Naming is a short prompt over a term list and a handful of excerpts, so it does not need the writer's model. With no model at all, topics are fitted but not named |
 
-### How each default was measured
+### Where each default comes from
 
-**`TOPIC_PASSAGES_PER_TOPIC=40`, and why the count is derived.** One fit
-runs per language and two languages are rarely the same size. This corpus
-carries 1434 passages in one and 51 in the other; twelve topics over each
-gave twelve subjects on one side and **twelve slivers of four passages** on
-the other, and those slivers produced thirteen questions between them.
+**`TOPIC_PASSAGES_PER_TOPIC`, and why the count is derived.** One fit runs
+per language and two languages are rarely the same size. A fixed count over
+both gives real subjects on the larger side and **slivers of a few passages**
+on the smaller, and slivers produce almost no questions.
 
 What a topic is worth asking about is how much material sits under it, not
 how many topics were asked for — so the count follows the corpus and
-`TOPIC_NUM_TOPICS` becomes a ceiling. 40 keeps a topic at roughly the size
-twelve gave the larger language before, while letting the number of them
-rise with the material.
+`TOPIC_NUM_TOPICS` becomes a ceiling.
 
 A topic is also the unit question generation claims, so this and
 `QUESTIONS_PER_TOPIC` multiply out to how many questions a run can write.
+What the last run fitted is in [Measurements](Measurements).
 
-**The measurement the fixed count came from**, over 501 German and 240
-English passages, three seeds each — still the reason a topic is sized the
-way it is:
-
-| k | de coherence | biggest topic | en coherence | biggest topic |
-|---|---|---|---|---|
-| 8 | 0.704 | 71% | 0.561 | 44% |
-| **12** | 0.656 | 46% | 0.553 | 37% |
-| 16 | 0.599 | 40% | 0.591 | 29% |
-| 20 | 0.613 | 30% | 0.582 | 26% |
-
-Coherence alone always prefers fewer topics, because broad topics share terms
-trivially — at four, one German topic held **71%** of the corpus, which is no
-partition at all. Read beside that share and beside inter-topic overlap,
-twelve was the best German point on that corpus: the lowest overlap (11%) and
-the most stable across seeds. Re-measure if the corpus grows a lot.
+**Tune the count against two readings, not one.** Coherence alone always
+prefers fewer topics, because broad topics share terms trivially and a handful
+of them can put most of a corpus in one, which is no partition at all. Read it
+beside the largest topic's share of its language and beside inter-topic
+overlap.
 
 **`TOPIC_RANDOM_STATE=42`.** The same corpus and settings must give the same
 topics, or a reference dataset's topic weighting moves under its own feet

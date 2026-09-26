@@ -136,8 +136,8 @@ reads as no claim at all.
 
 ### The topics are table headers and figure captions
 
-**Anticipated rather than surprising.** On one real corpus, three of twelve
-German topics were document apparatus holding about 19%.
+**Anticipated rather than surprising.** A corpus's front matter is real
+repeated text, so some topics are made of it.
 
 That is what `include_in_coverage` is for. The Topics page puts the table
 share and facts-per-passage beside the checkbox to spot them by, and the
@@ -146,8 +146,8 @@ exclusion is carried across a refit with the label.
 ### A German topic is full of English function words
 
 Title-cased English headings defeat the capitalisation rule — every word is
-capitalised, so nothing is dropped. **9.3% of one German corpus went to an
-English topic.**
+capitalised, so nothing is dropped, and English function words reach the
+German vocabulary.
 
 A known limit with a strict `xfail` reproducing it. Fixing it needs a signal
 other than case.
@@ -155,8 +155,8 @@ other than case.
 ### Every question is easy, or nearly all are unanswerable
 
 **That is what the balanced release is for.** Every gate can do its job and
-still leave a set that is 45% unanswerable and 96.5% easy, because what
-survives a filter is whatever the material happened to offer.
+still leave a set skewed to one band, because what survives a filter is
+whatever the material happened to offer.
 
 ```bash
 make questions-balance
