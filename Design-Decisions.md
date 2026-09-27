@@ -2,9 +2,9 @@
 
 The decisions that shaped this pipeline, and the measurement behind each.
 
-Most were arrived at by measuring something that did not work. The numbers
-below were taken on a real corpus — 501 German and 240 English passages across
-a few hundred documents.
+Most were arrived at by measuring something that did not work, on a real
+corpus. [Measurements](Measurements) is the only page that holds run figures;
+anything quoted here that is one links there.
 
 ---
 
