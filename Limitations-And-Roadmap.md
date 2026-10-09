@@ -1,7 +1,8 @@
 # Limitations And Roadmap
 
 Everything here is **known, recorded and deliberate**. Most are properties of
-the approach rather than defects, and several have a measurement attached.
+the approach rather than defects. Defects in what a run produced are in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
 
 ## Not implemented
 
@@ -46,17 +47,14 @@ a language that list names**, because an answer with no pipeline behind it is
 a passage nothing can read.
 
 A French passage in a German corpus is read as German or English, whichever it
-scores higher as. Adding French means adding its spaCy pipeline to the image.
+scores higher as. Adding French is the short list of edits in
+[`backend/nlp/`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/README.md#adding-a-language).
 
 ### Title-cased foreign text reaches the German vocabulary
 
 German is in `NLP_CAPITALISED_NOUNS`, so a lower-case noun is treated as
 foreign and dropped — but **a title-cased English heading defeats that**,
 because every word is capitalised.
-
-**Measured:** one real German topic came out as
-`market, due, concentration, financial, with, serious, incidents,
-consequences, of` — **9.3% of the German corpus spent on an English topic.**
 
 A strict `xfail` reproduces it. **Fixing it needs a signal other than case**,
 because every German noun is capitalised. It is not fixable in topic
@@ -101,11 +99,6 @@ Two lines of labels with nothing invented will pass. **The parser cannot read
 a fragment**, so there is nothing stricter available that does not refuse good
 outlines.
 
-### A digest of a very short passage is refused for length
-
-Between one and two claims' worth of text there is a band where a summary
-cannot be 40% shorter and still be a sentence.
-
 ### The bridge pass depends on topic modelling
 
 With no fit it finds no groups and writes nothing. It says so in the log
@@ -145,19 +138,20 @@ two topics. The cost of fitting per language.
 ### No gate for "the question is its own fact rearranged"
 
 **A finding, not an omission.** Two formulations were written and measured
-against 61 real rows; both refused questions as good as a benchmark question
+against real rows; both refused questions as good as a benchmark question
 gets.
 
 For a single atomic fact, **a good question *is* the fact minus its answer**.
 What separates a good one from a bad one is whether the answer is determinate
 — and that is not lexical either.
 
-### Three gates are opinions, and need a second model
+### Two gates are opinions, and need a second model
 
-`unanchored` and `leaks_source` are judgements. With
-`QUESTIONS_VERIFIER_MODEL` unset they are **turned off rather than trusted**,
-and the verdict is logged instead — one measured run had three of four
-rejections in a topic be false positives.
+`unanchored` and `leaks_source` are judgements, asked of
+`QUESTIONS_PHRASING_MODEL`. When that is the writer's own model — which it
+is with it and `QUESTIONS_VERIFIER_MODEL` unset — they are **turned off
+rather than trusted**, and not asked at all. The rule half of `leaks_source`
+still fires.
 
 Recoverability stays on regardless, because it is checkable against the
 passage.
@@ -168,28 +162,23 @@ passage.
 change, and a column filled in afterwards would say a row was judged when
 nothing had judged it.
 
-### Re-extracting one document can silently falsify a difficulty
-
-A cross-document question that loses one of two citations is **not deleted**,
-and its stored difficulty stops being true. `make questions-reverify` is what
-finds it — but it has to be run.
-
 ## Platform limits
 
 ### `EMBEDDING_MODEL` cannot be changed without a migration
 
-`questions.embedding` is `vector(1024)`. The worker refuses a model of another
-width at start-up rather than letting the database refuse it one row at a time
-with nothing saying why.
+The embedding columns on `passages`, `facts`, `questions` and `topics` are
+`vector(1024)`. The worker refuses a model of another width at start-up rather
+than letting the database refuse it one row at a time with nothing saying why.
 
-Changing it means altering that column, **re-embedding every stored
-question**, and re-chunking if its window differs.
+Changing it means altering those columns, **re-embedding every stored
+passage, fact and question**, and re-chunking if its window differs.
 
 ### The model is the bottleneck
 
-Extraction and question generation are one model call per unit of work, and
-together they are most of a run — see [Measurements](Measurements). Scaling
-workers without scaling the model serving achieves nothing.
+Extraction and question generation are model calls, and question generation
+takes most of a run's wall clock and spend — see [Measurements](Measurements).
+A locally served model is one to two orders slower per call than a hosted
+one. Scaling workers without scaling the model serving achieves nothing.
 
 ### Nothing backs itself up
 
@@ -206,21 +195,18 @@ pipelines are required, not preferred.
 ### Retention is off until asked
 
 **Until `make logs-retention` has run once, nothing is deleted.** That is the
-state the stack ships in.
+state the stack ships in. It ages what Elasticsearch holds; the log files are
+`make logs-prune`'s.
 
 ### `init.sh` runs once
 
 `configs/postgres/init.sh` only runs on the first boot of an empty volume.
 Every change to it needs re-running by hand on an existing stack.
 
-### A Grafana dashboard edited in the UI is lost on restart
+### A Grafana dashboard edited in the UI is lost when its JSON changes
 
-Provisioning is one-way. Edit the JSON.
-
-### There is no `make help`
-
-88 targets and no discovery path from the terminal. See
-[Make Reference](Make-Reference).
+The edit is kept until the provisioned file changes, which overwrites it.
+Write a kept edit back to the JSON.
 
 ## Known upgrade paths
 
@@ -232,7 +218,7 @@ upgrade.
 | Worker poll loop | One cheap query per worker per interval | `LISTEN`/`NOTIFY` on the status column |
 | Label carry-over | Greedy; a label can land on the second-best topic | Solve as an assignment problem |
 | `pyLDAvis.js_PCoA` | `np.linalg.eig` on a symmetric matrix returns complex values | `eigh` |
-| Relevance log-of-zero | Silenced | — |
+| Relevance log-of-zero | Every divide-by-zero inside `pyLDAvis.prepare` is silenced, not only that one | Floor the topic-term matrix at an epsilon before the call |
 
 ## Not planned
 
@@ -257,5 +243,5 @@ rather than on a regression.
 
 ---
 
-*Assembled from the "Known edges" and "Known limits" sections of the service
-READMEs.*
+*Assembled from the "Limits" sections of the service READMEs and of
+[`README.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/README.md#limitations).*

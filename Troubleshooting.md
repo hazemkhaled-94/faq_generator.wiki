@@ -12,12 +12,14 @@ Symptoms, and what they usually are.
 | A panel grouping by `stage` finds nothing | A field missing from `append_fields` in `filebeat.yml` |
 | An edit to `filebeat.yml` changed nothing | `setup.template.overwrite` is false |
 | Grafana cannot read the database | `init.sh` has not run on this volume |
+| The run dashboard's Phoenix panels cannot read their tables | The grants `make up` makes have not run. `make grafana-grants` |
+| `make assess` prints one line and stops | `ASSESSMENT_ENABLED` is not true in `.env` |
 | Streamlit refuses a file the API would accept | `server.maxUploadSize` below `MAX_FILE_SIZE_MB` |
-| The frontend will not start, naming a variable | It is in `.env` but not in `compose.yaml` |
+| The frontend will not start, naming a variable | It is in its env file but not in the `streamlit` service's `environment` |
 | Argilla refuses the key | `ARGILLA_API_KEY`, not `ARGILLA_PASSWORD` |
-| p99 climbing towards `LLM_TIMEOUT_SECONDS` | Healthy workers about to look abandoned |
+| p99 climbing towards `LLM_TIMEOUT_SECONDS` | Calls about to time out, be tried again and fail their rows. Raise the timeout |
 | A scanned PDF is refused | OCR is not enabled |
-| A worker will not start, naming a variable | A setting missing from both files |
+| A worker will not start, naming a variable | A setting missing from its file |
 | Every conversion fails instantly | `DOCLING_ARTIFACTS_PATH` set to an empty value |
 
 ---
@@ -43,14 +45,16 @@ up has none until `make up` creates one — the queue fills, `/status` reports
 it, and it reads exactly like a broken worker.
 
 ```bash
+export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
 podman compose ps                 # is it there?
 make up                           # create what is missing
 podman compose logs extract-worker
 ```
 
 If the container **is** there, check it is not stuck at start-up on a missing
-setting — a worker with a variable missing from both files **stops at start-up
-naming itself.**
+setting — a worker with a variable missing from its file **stops at start-up
+naming itself** — or waiting for a model that does not answer, which it says
+in its log.
 
 ### Nothing started after the previous stage finished
 
@@ -61,7 +65,8 @@ stage finishing leaves a row `new`, and `new` is a status no worker looks at.
 make extract-start    # move them to pending
 ```
 
-See [The Queue Model](The-Queue-Model).
+`make pipeline` and **Run the pipeline** start each stage in turn and wait
+for it. See [The Queue Model](The-Queue-Model).
 
 ---
 
@@ -87,9 +92,10 @@ The copy that parsed keeps the text. The copy that failed stays at
 
 ### It failed on confidence
 
-Its **lower-bound** confidence was under `PARSING_MIN_CONFIDENCE`. Measured
-lower bounds on one real corpus run 0.72–0.94, so 0.5 refuses a genuinely
-broken conversion and nothing merely untidy.
+Its **lower-bound** confidence was under `PARSING_MIN_CONFIDENCE` — the lower
+bound rather than the mean, because it says how bad the worst of the document
+is. What one run's documents measured is in
+[Measurements](Measurements#parsing).
 
 The error carries the measurement.
 
@@ -164,12 +170,12 @@ make questions-balance
 
 ### The verifier rejects good questions
 
-Check whether `QUESTIONS_VERIFIER_MODEL` is set. **With it unset the writer
-marks its own work** — one measured run had three of four rejections in a
-topic be false positives.
+Check whether `QUESTIONS_VERIFIER_MODEL` is set — in the containers,
+`QUESTIONS_VERIFIER_CONTAINER_MODEL`. **With it unset the writer marks its
+own work.**
 
-The factory turns those gates off when no second model is named, **and the
-worker warns on every start.**
+The factory turns the opinion gates off when no second model is named, **and
+the worker warns on every start.**
 
 ---
 
@@ -200,8 +206,13 @@ Without it Filebeat sees a template of that name and leaves it alone.
 first boot of an empty volume.**
 
 ```bash
+export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
 podman compose exec postgres bash /docker-entrypoint-initdb.d/init.sh
 ```
+
+Its `SELECT` on the five Phoenix tables the run dashboard queries is granted
+by `make up`, once Phoenix has made them; `make grafana-grants` grants them on
+its own, for a stack started some other way.
 
 ---
 
@@ -209,16 +220,19 @@ podman compose exec postgres bash /docker-entrypoint-initdb.d/init.sh
 
 ### A worker stops at start-up naming a variable
 
-There are **no defaults in code**. A variable missing from both the file and
-the override stops the service naming itself.
+There are **no defaults in code**. A variable missing from the file that
+declares it stops the service naming itself; an override row does not stand
+in for it.
 
-Add it to `configs/env/backend.env` or `.env`.
+Add it back to its file: `configs/env/backend.env` for how the pipeline
+behaves, `configs/env/deployment.env` for a port or an address, `.env` for a
+secret or a model.
 
 ### The frontend will not start, naming `BACKEND_URL` or `PAGE_SIZE`
 
-Being in `.env` **alone is not enough** — the variable also has to be listed
-in the `streamlit` service's `environment` in `compose.yaml`. The error says
-so, because it has caught people.
+Being in its env file **alone is not enough** — the variable also has to be
+listed in the `streamlit` service's `environment` in `compose.yaml`. For
+`PAGE_SIZE` the error says so, because it has caught people.
 
 ### `make <target> VAR=value` ran with the file's value
 
@@ -243,20 +257,28 @@ is what rebuilds it. See [Operations](Operations#applying-a-configuration-change
 
 ### Rate limits fail rows
 
-Raising `LLM_MAX_ATTEMPTS` **does not help a 429**. The backoff here cannot
-see `Retry-After`, so rate limits are handled a layer down by the provider's
-own SDK.
+**A rate limit spends an attempt.** The client waits as long as its
+`Retry-After` asks and counts it against `LLM_MAX_ATTEMPTS` like any other
+failure, so a row fails once the attempts run out. Raising
+`LLM_MAX_ATTEMPTS` gives a 429 more tries. See
+[The LLM Layer](The-LLM-Layer#a-rate-limit-waits-as-long-as-its-retry-after-asks).
 
 ### p99 is climbing towards the timeout
 
-Healthy workers are about to start looking abandoned. The extraction lease is
-derived from `LLM_TIMEOUT_SECONDS` × `LLM_MAX_ATTEMPTS` — raising the timeout
-**raises the lease with it**, which is the intent.
+A stage is about to fail rows. A call that runs past `LLM_TIMEOUT_SECONDS`
+is tried again, up to `LLM_MAX_ATTEMPTS` times, and then fails its row.
+Raise the timeout. The lease is not involved: it is one for every stage, and
+a live worker refreshes its claim every `HEARTBEAT_SECONDS`, however long a
+call takes — see
+[The Queue Model](The-Queue-Model#leases-and-why-every-failure-is-recoverable).
 
 ### An unknown model id
 
-Fails at the **first call**, not at start-up. Nothing validates the id against
-the provider before work is claimed.
+Stops the stage **before it claims anything**. A worker asks each model it
+calls one question first: a host drain refuses to start and says why, and a
+watching worker backs off and waits until the model answers. `make doctor`
+makes the same call. See
+[The LLM Layer](The-LLM-Layer#a-worker-proves-the-model-before-it-claims-anything).
 
 ---
 
@@ -311,4 +333,6 @@ the point.
 
 ---
 
-*Assembled from the "Known edges" sections of the service READMEs.*
+*Assembled from the symptom table in
+[`docs/operations.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#things-that-go-wrong)
+and the "Limits" sections of the service READMEs.*

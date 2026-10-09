@@ -9,10 +9,10 @@ From a clone to a corpus of questions.
 | Python | 3.12 or 3.13 |
 | [Poetry](https://python-poetry.org/docs/#installation) | 2.0 or later |
 | [Podman](https://podman.io/docs/installation) or Docker | with Compose |
-| A served LLM | Ollama locally, or any provider LiteLLM supports |
+| [Ollama](https://ollama.com/download) | **Required**: the containers' model is an Ollama one. A host command may call any provider LiteLLM supports |
 
 Python is capped below 3.14 because gensim builds against CPython internals
-removed there and has no wheel for it. Both container images are
+removed there and has no wheel for it. Every image built here is
 `python:3.13-slim`.
 
 The Makefile invokes `podman compose`. For Docker:
@@ -26,12 +26,13 @@ the top of the Makefile.
 
 ### Hardware
 
-The model is the bottleneck, and parsing is the other expensive stage. What
-one real run cost, stage by stage, is in [Measurements](Measurements).
+The model is the bottleneck. What one real run cost, stage by stage, is in
+[Measurements](Measurements).
 
-`question-worker` is given 6 GB because it loads a 2.2 GB embedding model.
-Budget disk for the `models` volume and for the backend image, which is
-3.02 GB.
+`question-worker` is given 6 GB because it loads two encoders,
+`EMBEDDING_MODEL` and `NLI_MODEL`, each about 2.2 GB of weights. Budget
+about 15 GB of disk for the images, the model weights and the volumes, and
+16 GB of RAM.
 
 ## Install
 
@@ -42,19 +43,20 @@ make setup
 ```
 
 `setup` writes the two files a clone does not come with — `.env` for the
-credentials, ports and addresses, and `configs/env/provider.env` for
-whatever credentials your model provider wants — and **generates a password
-for every `change_me_*` placeholder**, including the two with constraints.
+credentials and which model this deployment calls, and
+`configs/env/provider.env` for whatever credentials your model provider
+wants — and **generates a password for every `change_me_*` placeholder**,
+including the two with constraints.
 
 It is safe to run twice: it replaces placeholders and nothing else, so a
 file already edited by hand keeps what it says. It gives one secret per
-distinct placeholder and substitutes it everywhere that placeholder appears,
-which is what keeps `APP_DB_PASSWORD` and the password inside `DATABASE_URL`
-the same string.
+distinct placeholder and substitutes it everywhere that placeholder appears.
+`DATABASE_URL` is derived from `APP_DB_PASSWORD` rather than written, so
+there is no second copy to keep in step.
 
-**How the pipeline behaves** is in `configs/env/backend.env`, which comes
-with the clone — see [Configuration Reference](Configuration-Reference) for
-the split.
+**How the pipeline behaves** is in `configs/env/backend.env`, and the ports
+and addresses are in `configs/env/deployment.env`; both come with the clone —
+see [Configuration Reference](Configuration-Reference) for the split.
 
 ### Two generated values worth knowing where to find
 
@@ -86,16 +88,26 @@ LLM_CONTAINER_MODEL=ollama_chat/gemma4:12b
 
 They are separate because some credentials exist only where a person is —
 an interactive cloud login, a key in a login keychain — and a container
-holds none of them. Set both to the same value if one model serves both.
+holds none of them. `LLM_CONTAINER_MODEL` has to name a model Ollama
+serves: `make doctor` refuses any other, and a container never inherits
+`LLM_MODEL`. Set both to the same value if one model serves both, and pull
+it before the first run:
+
+```bash
+ollama pull gemma4:12b
+```
 
 **Strongly recommended:** name a second model as the verifier.
 
 ```ini
 QUESTIONS_VERIFIER_MODEL=ollama_chat/qwen3:14b
+QUESTIONS_VERIFIER_CONTAINER_MODEL=ollama_chat/qwen3:14b
 ```
 
-Without it the writer marks its own work, and three of the gates are turned
-off rather than trusted. The worker warns on every start. See
+The containers read the second, which does not inherit the first. Without
+one the writer marks its own work: `unanchored` and the judged half of
+`leaks_source` are not asked at all, and the entailment pass is off. The
+worker warns on every start. See
 [What Is A Question](What-Is-A-Question#the-round-trip).
 
 ### Install the dependencies
@@ -105,8 +117,8 @@ make install
 ```
 
 This installs the Python dependencies and downloads the spaCy pipelines named
-in `NLP_MODELS`, retrying three times. They are also baked into the backend
-image, because the runtime has no network.
+in `NLP_MODELS`, trying each up to three times. They are also baked into the
+backend image, because the runtime has no network.
 
 ### Then check it before a run finds out
 
@@ -122,12 +134,16 @@ thing to discover any of those is the first passage of a real run, hours in.
 ```text
   ok       podman
   ok       poetry
+  ok       configs/env/provider.env
   ok       .env
+  ok       configs/env/deployment.env
+  -        compose reads both: make passes them, a bare podman compose needs
+             export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
   ok       no placeholder passwords
   ok       PHOENIX_ADMIN_SECRET
-  ok       LLM_BASE_URL is not host-local
+  ok       containers call <LLM_CONTAINER_MODEL> at <OLLAMA_CONTAINER_URL>
 
-Asking azure/gpt-5.4 one question...
+Asking <LLM_MODEL> one question, as the host calls it...
 ```
 
 Every check runs and the failures are counted rather than stopping at the
@@ -165,19 +181,23 @@ make services    # which containers are up, and where to open each
 make open        # the same, and open the application
 ```
 
-Those ask the API rather than reading a list, so they cannot fall behind
-what compose runs. Full description in
-[Services And Ports](Services-And-Ports).
+Those ask the API, which probes its catalogue of containers live, so they
+and the System health page cannot disagree about what is running. Every
+published port binds to 127.0.0.1, so each URL above answers on this machine
+only, and the API answers only the host names in `API_ALLOWED_HOSTS`. Full
+description in [Services And Ports](Services-And-Ports).
 
 ## Your first corpus
 
 ### Through the UI
 
 Upload a PDF on the **Upload** page, then go to **Documents** and press
-**Start all**.
+**Run the pipeline**. It runs every stage but the topic fit, in the container
+workers. Once that run ends, press **Fit all** on the **Topics** page, then
+**Run the pipeline** again for the questions.
 
-**Nothing runs until it is asked to.** Each page runs exactly one stage, and
-the corpus moves one page at a time in this order:
+**Nothing runs until it is asked to.** Each page also runs its own stage
+alone, and the corpus moves through the pages in this order:
 
 ```
 Upload  →  Documents  →  Passages  →  Facts  →  Topics  →  Questions
@@ -193,6 +213,23 @@ See [Frontend Guide](Frontend-Guide).
 ### From a terminal
 
 ```bash
+make all                                 # every stage but the topic fit, in the workers
+# once that run ends: Fit all on the Topics page, or POST /topics/discover
+make pipeline                            # now with questions about those topics
+make questions-balance                   # once that run ends: draw the balanced release
+make questions-export OUT=exam.xlsx FILTER="--released"
+```
+
+`all` brings the stack up and launches Dagster's corpus job, which starts
+each stage and waits for it to drain before the next; the container workers
+do the draining, and it is they that build the dataset. It never fits the
+topics: a fit replaces every topic, so it is asked for on its own.
+`make pipeline` is the same job on a stack already up, and
+`POST /pipeline/run` the same over HTTP.
+
+Stage by stage, on the host, for developing a stage:
+
+```bash
 make parse-start     && make parse     # queue every new document, then drain
 make chunk-start     && make chunk
 make extract-start   && make extract
@@ -203,12 +240,15 @@ make questions-balance                 # draw the balanced release
 
 Each `-start` moves rows onto the queue; each bare target drains that queue
 **in the foreground on your host**, against the same database the containers
-use. That is what you want while developing. See
-[Make Reference](Make-Reference).
+use. A drain refuses while that stage's container worker is running, and
+prints the command that stops it. Host parse, chunk and extract runs are kept
+off the dataset. `make corpus` runs every stage but the topic fit this way,
+in order. See [Make Reference](Make-Reference).
 
 ### Watch it
 
 ```bash
+make pipeline-status # every stage in one call
 make logs           # everything
 make extract-status # passages by state, and facts held
 make spend LOG=run.log   # what a captured run's model calls cost
@@ -225,6 +265,8 @@ make spend LOG=run.log   # what a captured run's model calls cost
 | `questions` | Questions with answers, cited facts and a derived difficulty |
 
 Read them on the pages, through [the API](API-Reference), or in Adminer.
+`make questions-export` writes the questions as a workbook of four sheets —
+Questions, Citations, Assessment and Summary — with a Released column.
 
 The rejected rows are kept on purpose: the share that failed is the only
 honest measure of how well the models did.

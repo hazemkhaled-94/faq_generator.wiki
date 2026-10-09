@@ -9,8 +9,11 @@ that each cite one sentence of their source, and turned into questions with
 known answers. Questions that deliberately have no answer in the corpus are
 included, to test whether a chatbot recognises the limits of its knowledge.
 
-The pipeline runs entirely on local infrastructure. **No document content
-leaves the deployment.**
+Everything but a hosted model runs on infrastructure you control. **No
+document content leaves the deployment**, except to whichever model provider
+you configure — and with a locally served model, not even that. The
+architecture supports local serving through Ollama; the run on
+[Measurements](Measurements) used hosted models.
 
 ---
 
@@ -32,7 +35,8 @@ leaves the deployment.**
 ## The pipeline
 
 A document moves through six stages, in this order. **Nothing starts by
-itself** — each stage is a queue, and somebody or something has to ask.
+itself** — each stage after ingestion is a queue, and somebody or something
+has to ask.
 
 ```
 upload ──▶ parse ──▶ chunk ──▶ extract ──▶ fit topics ──▶ write questions
@@ -62,8 +66,9 @@ upload ──▶ parse ──▶ chunk ──▶ extract ──▶ fit topics �
 
 **A citation is an index, not a quote.** Every sentence of every passage is
 numbered. A fact says "sentence 4" and the span is resolved from stored
-offsets, so a citation cannot be approximately right. There are **no
-similarity thresholds** anywhere in extraction or chunking.
+offsets, so a citation cannot be approximately right. **No citation check
+reads a similarity**: chunking has no threshold at all, and extraction's one
+is the `duplicate` refusal.
 
 **Nothing that fails is thrown away.** A fact that fails a check and a
 question that fails a gate are both stored with the reason. The rate at which

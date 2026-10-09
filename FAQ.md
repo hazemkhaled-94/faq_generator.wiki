@@ -12,11 +12,14 @@ know instead of inventing something.
 
 ## Does my data leave the machine?
 
-**No, if you serve the model locally.** The pipeline runs entirely on local
-infrastructure — PostgreSQL, SeaweedFS, Elasticsearch, all in containers.
+**No, if you serve the model locally.** Everything but a hosted model runs on
+infrastructure you control — PostgreSQL, SeaweedFS, Elasticsearch, all in
+containers. The architecture supports local serving through Ollama; the run
+on [Measurements](Measurements) used hosted models.
 
-The one thing that reaches outside is the **served model**, if you point
-`LLM_MODEL` at a hosted provider. With Ollama or vLLM locally, nothing leaves.
+The one thing that reaches outside is the **served model**, if you point a
+model setting at a hosted provider. With a locally served model, nothing
+leaves.
 
 `EMBEDDING_MODEL` always runs locally, in the worker, whatever `LLM_MODEL`
 names.
@@ -36,9 +39,10 @@ to a manual, a contract, a policy or a report.
 
 ## Which languages?
 
-German and English, named in `NLP_MODELS`. Adding one means adding its spaCy
-pipeline to the image — **the detector may only answer with a language that
-list names.**
+German and English, named in `NLP_MODELS`. Adding one is a short list of
+edits, its spaCy pipeline and a handful of word lists — see
+[`backend/nlp/`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/README.md#adding-a-language).
+**The detector may only answer with a language that list names.**
 
 ## Why does nothing start after I upload?
 
@@ -49,9 +53,10 @@ sets another stage going.**
 make parse-start    # move them to pending
 ```
 
-Or press Start on the Documents page, or switch on the
-[orchestrator](Orchestration). A stack that starts running the pipeline the
-moment it comes up is one nobody chose.
+Or press **Run the pipeline** on the Documents page, run `make all`, or switch
+on the [orchestrator](Orchestration)'s arrivals sensor with `make auto`. A
+stack that starts running the pipeline the moment it comes up is one nobody
+chose.
 
 ## Why is a fact "one claim"?
 
@@ -71,26 +76,30 @@ models did.** It belongs in the data, not in a log.
 It is also why the number to read for a release is the **yield** — how much of
 the accepted pool made it in — rather than the share of rows accepted.
 
-## Why is there no similarity threshold anywhere?
+## Why does no citation check read a similarity?
 
 Because **a citation is an index, not a quote**. A fact says "sentence 4" and
 the span is resolved from stored offsets, so a citation is either exact or
 names a sentence that does not exist.
 
-Every check is structural, read off a spaCy parse. Nothing is tuned by a
-cut-off somebody has to pick.
+Every fact check is structural, read off a spaCy parse. The one similarity
+threshold in extraction is the `duplicate` refusal,
+`EXTRACTION_DUPLICATE_COSINE`; question generation has its own for
+duplicates, `QUESTIONS_DUPLICATE_COSINE`.
 
 ## Do I really need a second model for the verifier?
 
 **Yes, if you want the opinion gates.**
 
 A model marking its own work recovers what it just wrote, and the gate then
-passes everything. One measured run with no second model had **three of four
-rejections in a topic be false positives.**
+passes everything.
 
-So the factory **turns those gates off** rather than trusting them, and warns
-on every start. Recoverability stays on regardless, because it is checkable
-against the passage rather than a matter of taste.
+So the factory **turns the opinion gates off** — `unanchored` and the judged
+half of `leaks_source` — rather than trusting them, and warns on every start.
+Recoverability stays on regardless, because it is checkable against the
+passage rather than a matter of taste. The containers read
+`QUESTIONS_VERIFIER_CONTAINER_MODEL`, which does not inherit
+`QUESTIONS_VERIFIER_MODEL`.
 
 ## Can I run it without a GPU?
 
@@ -99,16 +108,16 @@ Yes, and that is the assumption. `pyproject.toml` explicitly pins PyTorch's
 runtime for nothing.
 
 It will be **slow**: a locally served model is one to two orders slower per
-call than a hosted one, and parsing on CPU is minutes per document. See
-[Measurements](Measurements).
+call than a hosted one. See [Measurements](Measurements).
 
 ## How long does a run take?
 
 **Hours, not minutes**, on local hardware.
 
-The cost is dominated by model calls. Question generation is
-`QUESTIONS_PER_TOPIC` × topic count × **two calls** (writer + verifier), plus
-retries, plus threads.
+The cost is dominated by model calls. Question generation is **two calls**
+per candidate (writer + verifier), plus a pair for every thread, plus
+retries — over up to `QUESTIONS_PER_TOPIC` candidates a topic, fewer once
+its facts run out at `QUESTIONS_FACT_SAMPLE` a sample.
 
 ```bash
 make spend LOG=run.log    # what a captured run actually cost
@@ -127,17 +136,18 @@ Later starts read the volume.
 ## Why is the embedding model a volume and not in the image?
 
 One image serves the API and all six workers. **2.2 GB of weights would ship
-into the four processes that never load them** — and into every CI build of
+into the five processes that never load them** — and into every CI build of
 that image.
 
 ## Can I change the embedding model?
 
-**It is a migration, not a setting.** `questions.embedding` is `vector(1024)`,
-and the worker refuses a model of another width at start-up rather than
-letting the database refuse it one row at a time.
+**It is a migration, not a setting.** The embedding columns on `passages`,
+`facts`, `questions` and `topics` are `vector(1024)`, and the worker refuses
+a model of another width at start-up rather than letting the database refuse
+it one row at a time.
 
-Changing it means altering that column, re-embedding every stored question,
-and re-chunking if its window differs.
+Changing it means altering those columns, re-embedding every stored passage,
+fact and question, and re-chunking if its window differs.
 
 ## Why one topic model per language?
 
@@ -216,6 +226,7 @@ Yes — each claims one row with `FOR UPDATE SKIP LOCKED`, so two workers never
 take the same row.
 
 ```bash
+export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
 podman compose up -d --scale extract-worker=4
 ```
 
@@ -229,6 +240,11 @@ model**, not the workers. See [Scaling](Scaling).
 **No.** `orchestration/` is additive — delete it and the pipeline runs exactly
 as before. Both its triggers ship **stopped**.
 
+What goes with it is the waiting between stages: Run the pipeline,
+`POST /pipeline/run`, `make pipeline` and `make all` ask Dagster's corpus job
+to hold it. Without it, each stage is started on its own — its `-start` or
+its Start button — and its container worker drains it.
+
 ## Can I use Docker instead of Podman?
 
 ```bash
@@ -239,13 +255,14 @@ Or set `COMPOSE=docker compose` in your environment.
 
 ## Where do I change a port?
 
-`.env`. Every port is a variable there — never edit `compose.yaml`.
+`configs/env/deployment.env`. Every port is a variable there — never edit
+`compose.yaml`. Each is published on 127.0.0.1 only.
 
 ## Why will the frontend not start?
 
-Most often: a variable is in `.env` but **not listed in the `streamlit`
-service's `environment` in `compose.yaml`.** Being in `.env` alone is not
-enough, and the error says so by name.
+Most often: a variable is in its env file but **not listed in the
+`streamlit` service's `environment` in `compose.yaml`.** Being in the file
+alone is not enough, and for `PAGE_SIZE` the error says so by name.
 
 ## Argilla rejects my key
 
@@ -269,10 +286,11 @@ is false.
 **Forever, until you say otherwise.**
 
 ```bash
-make logs-retention    # 30 days
+make logs-retention    # for LOGS_RETENTION_DAYS
 ```
 
-Run once, against a running stack.
+Run once, against a running stack. That ages what Elasticsearch holds; the
+log files are aged by `make logs-prune`.
 
 ## What should I back up?
 
@@ -281,12 +299,13 @@ but only by paying for every conversion and every model call again.
 
 ## Is there a `make help`?
 
-No. [Make Reference](Make-Reference) is it.
+Yes. `make help`, or a bare `make`, lists every target by group, read off the
+Makefile itself. [Make Reference](Make-Reference) is the long form.
 
 ## Where is the authoritative documentation?
 
 **In the repository, beside the code.** Each service has its own README, and
-three of them are pinned by tests.
+five of them are pinned by tests.
 
 This wiki is written to stand on its own, but **where it and a repository file
 disagree, the file wins** — it is next to the code and is the one a test can

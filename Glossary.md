@@ -24,12 +24,14 @@ two. Produced by a separate pass over topic groups, not by the passage queue.
 
 **Balanced release** — A quota drawn out of everything accepted, written as
 `questions.release_id`. Nothing is deleted; the rows left out stay queryable.
+A released question is always accepted.
 
 **Band** — See *difficulty*.
 
-**Block type** — What kind of thing a passage is: `text`, `table`,
-`list_item`, `formula`, `code`. Routes a passage to an extractor. A passage is
-labelled `table` if **any** item in it is one.
+**Block type** — What kind of thing a passage is: Docling's label for the
+item it was cut from, such as `text`, `table`, `list_item`, `section_header`
+or `code`. Routes a passage to an extractor. A passage is labelled `table` if
+**any** item in it is one.
 
 ---
 
@@ -91,13 +93,15 @@ a check against its source.** Four kinds: `atomic`, `summary`, `outline`,
 **Fit** — One run of topic modelling, over the whole corpus, replacing every
 topic. Always all-or-nothing.
 
-**Fixed (setting)** — Served read-only and marked as the deployment's, because
-it is read before a service could ask a database for anything. The pool sizes
-and the addresses.
+**Fixed (setting)** — Served read-only as the deployment's, and never stored.
+The pool sizes, read before a service could ask a database for anything; the
+addresses and host names; the eight model settings, so the host and the
+containers each keep their own; the three spaCy pipeline settings and
+`WORKER_POLL_SECONDS`.
 
 ---
 
-**Gate** — A check a candidate question must pass. Thirteen of them, applied
+**Gate** — A check a candidate question must pass. Eighteen of them, applied
 cheapest first. **A question that fails one is stored with the gate's name**,
 not dropped.
 
@@ -111,8 +115,10 @@ one of the thirteen forms. **Always a form, never a subject.**
 
 ---
 
-**Lease** — How long a claim may go unfinished before another run sweeps it
-and fails the row. **Derived from what the stage costs**, never guessed.
+**Lease** — How many heartbeats a claim may miss before another run sweeps it
+and fails the row. **One for every stage**, neither configured nor derived: a
+live worker refreshes its claim every `HEARTBEAT_SECONDS` and keeps it however
+long the work runs.
 
 ---
 
@@ -190,8 +196,9 @@ the old value. **Nothing is requeued**; the surface says what went stale and
 names the stage.
 
 **Stage** — One of six: ingestion, parsing, chunking, extraction, topic
-modelling, question generation. Five run off a queue; ingestion is
-synchronous.
+modelling, question generation, with assessment a seventh run after them.
+Each but ingestion runs off a queue, drained by a worker of its own;
+ingestion is synchronous.
 
 **Sweep** — Failing a claim that outlived its lease, so a row a dead worker
 held is recoverable rather than invisible.
@@ -216,8 +223,9 @@ surviving vocabulary, or every weight fell below the floor.
 ---
 
 **Verifier** — The **second** model, which checks that a question's answer is
-in the passages it cites. **Must be different from the writer** — a model
-marking its own work recovers what it just wrote.
+in the passages it cites. **Meant to be different from the writer** — a model
+marking its own work recovers what it just wrote, and the worker warns when
+it is the writer's.
 
 ---
 
@@ -233,21 +241,22 @@ facts.
 | `new` | Arrived. **No worker looks at it** |
 | `pending` | Asked for. The only status a worker claims |
 | `in_progress` | Claimed, with a timestamp |
-| `parsed` / `chunked` / `extracted` / `modelled` / `generated` | Done, per stage |
+| `parsed` / `chunked` / `extracted` / `modelled` / `generated` / `assessed` | Done, per stage |
 | `failed` | With a reason recorded. `retry` moves it back |
 
 ## Fact rejection codes
 
 `evidence_absent` · `copied` · `asserts_nothing` · `not_atomic` ·
 `unsupported_addition` · `unresolved_reference` · `not_condensed` ·
-`not_listed` · `not_bridging` · `over_cap`
+`not_listed` · `not_bridging` · `over_cap` · `duplicate`
 
 ## Question rejection codes
 
-`malformed` · `answer_too_short` · `answer_too_long` · `wrong_form` ·
-`leaks_source` · `off_topic` · `duplicate` · `answerable_after_all` ·
-`compound` · `unanchored` · `not_recoverable` · `answerable_elsewhere` ·
-`source_changed`
+`malformed` · `compound` · `answer_too_short` · `answer_too_long` ·
+`wrong_form` · `off_topic` · `wrong_type` · `restates_question` ·
+`explanation_unusable` · `asks_nothing_new` · `off_thread` · `duplicate` ·
+`answerable_after_all` · `leaks_source` · `unanchored` · `not_recoverable` ·
+`answer_incomplete` · `answerable_elsewhere` · `source_changed`
 
 ## Ingest outcomes
 
