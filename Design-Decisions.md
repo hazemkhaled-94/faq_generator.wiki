@@ -225,12 +225,14 @@ used**.
 ## The verifier must be a different model
 
 A model marking its own work recovers what it just wrote, so the gate passes
-everything and measures nothing. Unset, the writer verifies itself and the
-worker warns about it on every start.
+everything and measures nothing. Unset, with `QUESTIONS_MODEL` unset too, the
+writer verifies itself and the worker warns about it on every start.
 
-So the factory **turns the opinion gates off** when no second model is named,
-and logs the verdict instead. Recoverability stays on, because it is checkable
-against the passage rather than a matter of taste.
+So the factory **turns the entailment pass off** when the verifier is the
+writer, and the opinion gates off when the phrasing model is: that is
+`QUESTIONS_PHRASING_MODEL`, or the verifier where it is unset. Recoverability
+stays on, because it is checkable against the passage rather than a matter of
+taste.
 
 **Three things about the round trip are load-bearing:** a different model, an
 explicit escape hatch, and seeing **only the cited passages** — what is being

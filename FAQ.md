@@ -89,13 +89,16 @@ duplicates, `QUESTIONS_DUPLICATE_COSINE`.
 
 ## Do I really need a second model for the verifier?
 
-**Yes, if you want the opinion gates.**
+**Yes, if you want the entailment pass**, and the opinion gates too while
+`QUESTIONS_PHRASING_MODEL` is unset.
 
 A model marking its own work recovers what it just wrote, and the gate then
 passes everything.
 
-So the factory **turns the opinion gates off** — `unanchored` and the judged
-half of `leaks_source` — rather than trusting them, and warns on every start.
+So the factory **turns the entailment pass off**, and the opinion gates —
+`unanchored` and the judged half of `leaks_source` — whenever their model,
+`QUESTIONS_PHRASING_MODEL` or the verifier where it is unset, is the writer.
+It warns on every start.
 Recoverability stays on regardless, because it is checkable against the
 passage rather than a matter of taste. The containers read
 `QUESTIONS_VERIFIER_CONTAINER_MODEL`, which does not inherit

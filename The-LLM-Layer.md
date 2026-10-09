@@ -266,8 +266,9 @@ restart.
 - **`LLM_TEMPERATURE=0` is not a guarantee of determinism.** A model's answers
   still move between versions and quantisations — which is why
   [`tests/eval/`](Testing) never gates.
-- **`QUESTIONS_VERIFIER_MODEL` unset makes the writer check its own
-  questions rather than failing.** The worker warns on every start.
+- **`QUESTIONS_VERIFIER_MODEL` unset, with `QUESTIONS_MODEL` unset too,
+  makes the writer check its own questions rather than failing.** The worker
+  warns on every start.
 - **An unknown model id fails at the first call, not at start-up.** The only
   way to validate one is to call it, which is why a worker makes that call
   before it claims anything and `make doctor` makes it by hand.

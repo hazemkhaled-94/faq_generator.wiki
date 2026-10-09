@@ -86,7 +86,7 @@ It does three jobs, and they are one setting because **they must agree**:
 
 | | |
 |---|---|
-| [Chunking](Stage-Chunking) | Counts a passage's tokens. `EMBEDDING_MAX_TOKENS` is the window and so the longest passage |
+| [Chunking](Stage-Chunking) | Counts a passage's tokens. `EMBEDDING_MAX_TOKENS` is the window, and the chunker cuts a passage to it less the tokens the embedder adds |
 | [Extraction](Stage-Extraction) | Embeds every passage and fact into `passages.embedding` and `facts.embedding`, which this stage reads to pair passages, to find the corpus's furniture and to probe for `answerable_elsewhere` |
 | The `duplicate` gate | Embeds each question into `questions.embedding`, which the HNSW index serves. `answerable_after_all` reads the same probe |
 

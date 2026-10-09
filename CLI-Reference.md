@@ -64,7 +64,7 @@ python -m assessment.run              --start --only kind=question
 | `topic_modelling.run` | **none** — a fit has no scope to narrow to |
 
 A scope a stage does not accept, and a value its column cannot hold, are both
-refused with a message. The same refusal reaches the API as `unknown_scope`
+refused with a message. Topic modelling takes no scope and ignores `--only`. The same refusal reaches the API as `unknown_scope`
 and `invalid_value`.
 
 ## Stage-specific flags

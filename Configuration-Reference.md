@@ -147,7 +147,7 @@ file and restarting.
 | `EXTRACTION_MODEL`, `QUESTIONS_MODEL` | `backend.env` | One stage calling a different model. **The model only**: the timeout and the attempts are shared. Unset means `LLM_MODEL`. Fixed |
 | `TOPIC_MODEL` | `backend.env` | The same, for topic naming — a short prompt over a term list, which does not need the writer's model. Fixed |
 | `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `backend.env` | One **judgement** on a model of its own rather than one stage. Neither reads a passage the way the stage's own model does. `make spend-by-shape` is what each costs. Fixed |
-| `QUESTIONS_VERIFIER_MODEL` | `.env` | The second model. **Naming the writer's own, or none, turns off the gates only an independent model may apply**. Fixed |
+| `QUESTIONS_VERIFIER_MODEL` | `.env` | The second model. Unset means `LLM_MODEL`. **Where it is the writer's own, the entailment pass is off**, and so are the phrasing judgements while `QUESTIONS_PHRASING_MODEL` is unset. Fixed |
 
 The eight model settings — `LLM_MODEL`, `EXTRACTION_MODEL`,
 `EXTRACTION_DIGEST_MODEL`, `TOPIC_MODEL`, `QUESTIONS_MODEL`,
@@ -164,7 +164,7 @@ why the fact checks and half the question gates cost no model call. See
 | Variable | Where | Purpose |
 |---|---|---|
 | `EMBEDDING_MODEL` | `backend.env` | The one embedding model, **and the tokenizer chunking sizes a passage by**. Changing it is a migration |
-| `EMBEDDING_MAX_TOKENS` | `backend.env` | That model's window, and so the longest passage |
+| `EMBEDDING_MAX_TOKENS` | `backend.env` | That model's window. The chunker cuts a passage to it less the tokens the embedder adds |
 | `NLI_MODEL` | `backend.env` | The entailment encoder, asked whether the cited passages entail an answer recall did not find. Absent asks the verifier instead |
 | `NLI_ENTAILMENT_THRESHOLD` | `backend.env` | How sure it must be before it rescues one |
 | `QA_MODEL` | `backend.env` | An extractive reader asked for the answer span before the verifier is. Absent asks the verifier for every question |
@@ -176,7 +176,7 @@ why the fact checks and half the question gates cost no model call. See
 | Variable | Where | Purpose |
 |---|---|---|
 | `NLP_MODELS` | `backend.env` | The spaCy pipeline per language, **and** the languages the detector may answer with. **Medium, not small**. Fixed |
-| `NLP_DEFAULT_LANGUAGE` | `backend.env` | What a passage too short to judge is read as. Fixed |
+| `NLP_DEFAULT_LANGUAGE` | `backend.env` | Whose pipeline reads a passage whose language neither it nor its document gives, and any language `NLP_MODELS` does not name. Fixed |
 | `NLP_CAPITALISED_NOUNS` | `backend.env` | Languages where capitalisation is not evidence of a proper noun. Fixed |
 | `WORKER_POLL_SECONDS` | `backend.env` | How long a watching worker sleeps between drains. Fixed |
 | `DATABASE_POOL_SIZE` / `_OVERFLOW` | `backend.env` | **Per process.** Fixed: a restart |
@@ -273,7 +273,7 @@ Off by default. It judges and decides nothing — see
 | Variable | Where | Purpose |
 |---|---|---|
 | `ASSESSMENT_ENABLED` | `.env` | Whether the phase runs at all |
-| `ASSESSMENT_JUDGE_MODEL` | `.env` | Who judges, on the host. **Unset means nothing is judged**: a model judging its own work is refused, so `LLM_MODEL` is never asked in its place. Fixed |
+| `ASSESSMENT_JUDGE_MODEL` | `.env` | Who judges, on the host. **Unset means nothing is judged**, and `LLM_MODEL` is never asked in its place. A judge that is `LLM_MODEL` is warned about. Fixed |
 | `ASSESSMENT_JUDGE_CONTAINER_MODEL` | `.env` | Who judges in the containers. It does not inherit: unset there, nothing is judged |
 | `ASSESSMENT_KINDS` | `backend.env` | Which artefacts are judged. `question` alone buys the most — it is the deliverable, and its `qa_correctness` judgement has no counterpart upstream |
 | `ASSESSMENT_SAMPLE` | `backend.env` | How many of each kind one `start` enrols. `0` is all of them, which on a large corpus is a model call per fact |

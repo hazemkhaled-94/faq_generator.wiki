@@ -105,9 +105,10 @@ QUESTIONS_VERIFIER_CONTAINER_MODEL=ollama_chat/qwen3:14b
 ```
 
 The containers read the second, which does not inherit the first. Without
-one the writer marks its own work: `unanchored` and the judged half of
-`leaks_source` are not asked at all, and the entailment pass is off. The
-worker warns on every start. See
+one the writer marks its own work and the entailment pass is off.
+`unanchored` and the judged half of `leaks_source` follow
+`QUESTIONS_PHRASING_MODEL`, or the verifier where it is unset, and are not
+asked when that model is the writer. The worker warns on every start. See
 [What Is A Question](What-Is-A-Question#the-round-trip).
 
 ### Install the dependencies
