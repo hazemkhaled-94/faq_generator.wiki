@@ -21,7 +21,7 @@ claim a topic
    ├─ 1. plan        one slot per question: kind, band, answerable?
    ├─ 2. deal        a sample of facts, shaped by the band asked for
    ├─ 3. write       one writer call per candidate
-   ├─ 4. gate        free checks, then one index probe, then the round trip
+   ├─ 4. gate        free checks, one index probe, the phrasing, the round trip
    └─ 5. store       accepted and refused alike
 ```
 
@@ -37,12 +37,13 @@ One row per **topic**, on `topics.question_status`, with
 `topic_index IS NOT NULL` carried on every operation — without it `start`
 would queue the refit request as though it were a subject.
 
-A topic with `include_in_coverage = false` is skipped.
+A topic with `include_in_coverage = false` is skipped, and so is a fact a
+person rejected in review.
 
-The lease is derived from what a topic actually costs:
-`QUESTIONS_PER_TOPIC` candidates, each a **writer call and a verifier call**.
-Sized any smaller, a run would fail workers only halfway through their first
-topic.
+The queue takes **no lease of its own**. A worker beats on the topic it holds,
+and the one lease every stage shares counts missed beats rather than the
+work, so a topic may take as long as its candidates take; see
+[The Queue Model](The-Queue-Model#leases-and-why-every-failure-is-recoverable).
 
 ## What a run costs
 
@@ -51,13 +52,13 @@ This is the stage to budget for.
 | | |
 |---|---|
 | Base | `QUESTIONS_PER_TOPIC` × topic count × **2 calls** (writer + verifier) |
-| Plus retries | `QUESTIONS_RETRIES` further attempts per refused candidate |
+| Plus retries | `QUESTIONS_RETRIES` further attempts per root candidate a rewrite can help: refused by such a gate, or below its planned band |
 | Plus threads | `QUESTIONS_FOLLOWUP_SHARE` of accepted questions get up to `QUESTIONS_MAX_FOLLOWUPS` turns, each another **pair** of calls |
+| Plus phrasing | up to three short `QUESTIONS_PHRASING_MODEL` calls per candidate reaching the phrasing gates, where no rule settled the wording |
 | Plus `answerable_elsewhere` | one extra verifier call on the unanswerable share only |
 
-At the defaults — 120 per topic, thirteen kinds named, a 0.5 follow-up
-share — this is a large number of model calls, and **how many topics there
-are follows the corpus** rather than being fixed: see
+At the defaults this is a large number of model calls, and **how many topics
+there are follows the corpus** rather than being fixed: see
 `TOPIC_PASSAGES_PER_TOPIC` on
 [Stage: Topic Modelling](Stage-Topic-Modelling#configuration). **Start with
 a smaller `QUESTIONS_PER_TOPIC` while you are tuning prompts.**
@@ -81,22 +82,24 @@ Later starts read the volume and claim immediately. The container is given
 thing that does **not** move when you change providers. It runs locally, in
 the worker, whatever `LLM_MODEL` names.
 
-It does two jobs, and they are one setting because **they must agree**:
+It does three jobs, and they are one setting because **they must agree**:
 
 | | |
 |---|---|
 | [Chunking](Stage-Chunking) | Counts a passage's tokens. `EMBEDDING_MAX_TOKENS` is the window and so the longest passage |
+| [Extraction](Stage-Extraction) | Embeds every passage and fact into `passages.embedding` and `facts.embedding`, which this stage reads to pair passages, to find the corpus's furniture and to probe for `answerable_elsewhere` |
 | The `duplicate` gate | Embeds each question into `questions.embedding`, which the HNSW index serves. `answerable_after_all` reads the same probe |
 
 A passage sized by one tokenizer and embedded by another is silently truncated
 at embed time, and a benchmark built on truncated passages misreports its own
 coverage.
 
-> **Changing it is a migration, not a setting.** `questions.embedding` is
+> **Changing it is a migration, not a setting.** `passages.embedding`,
+> `facts.embedding`, `questions.embedding` and `topics.embedding` are
 > `vector(1024)`, and the worker refuses a model of another width at start-up
 > rather than letting the database refuse it one row at a time with nothing
-> saying why. A different model means altering that column, re-embedding every
-> stored question, and re-chunking if its window differs.
+> saying why. A different model means altering those columns, re-embedding
+> every stored row, and re-chunking if its window differs.
 
 It stays local deliberately: the gate runs once per candidate, which is tens
 of thousands of vectors over a corpus, and a hosted embedding API would bill
@@ -111,35 +114,40 @@ make questions-reverify TOPIC=<id>   # one topic's
 ```
 
 Puts every stored question through the gates that need **no model**: its facts
-still pass their own checks, its evidence is still spread the way its
-difficulty says, it is still well formed, and no earlier question already asks
-it.
+still pass their own checks and no person rejected one, its citations still
+match its stored passage and document scope, it is still well formed, it
+still passes the type rules, and no earlier question already asks it.
 
 **It only ever rejects.** Accepting is a person's decision, and a re-check
-that un-rejected would overturn one on its next run.
+that un-rejected would overturn one on its next run. **No rule gate overrules
+a person's accept either**: a question a person accepted is rejected only when
+a fact it rests on no longer holds.
 
 It is what carries a change made further up the pipeline through to the
-questions resting on it — rejections are recorded as `source_changed`.
+questions resting on it — a fact that changed underneath, or a scope that no
+longer holds, is recorded as `source_changed`; any other gate that now fires
+records its own name.
 
 ### What a refit and a re-extraction do
 
 | | |
 |---|---|
-| **A refit** | Returns every topic to `new` and the questions are written again — but the questions **survive**, and selection skips the facts an accepted question already rests on, so the second run writes only about what the first did not reach |
+| **A refit** | Returns every topic of each language it fits to `new` and the questions are written again — but the questions **survive**, and selection skips the facts an accepted question already rests on, so the second run writes only about what the first did not reach |
 | **`extract-rerun` over the corpus** | `question_facts` cascades from `facts` and a trigger deletes a question once its last citation is gone, so this **takes the questions with it** |
-| **Re-extracting a *single* document** | Quieter and worse. A cross-document question that loses one of two citations is **not** deleted, and its stored difficulty stops being true. `questions-reverify` is what finds that |
+| **Re-extracting a *single* document** | A cross-document question that loses one of its citations and keeps another is **not** deleted: the same trigger rejects it as `source_changed`, a person's acceptance included, and takes it out of the release |
 
 ## Routes and commands
 
 | Route | Answers |
 |---|---|
-| `GET /questions` | One page, filtered by every column a question is classified by |
+| `GET /questions` | One page, filtered by every column a question is classified by. `released=true` narrows it to the release |
 | `GET /questions/{id}` | One question with the facts it was written from |
-| `GET /questions/plan` | What a topic is planned to be asked |
+| `GET /questions/plan` | What the next run is configured to write: the mixes, the shares and the answer bounds |
 | `GET /questions/quality` | How many hold up, which gate stopped the rest, the coverage and the level spread |
+| `GET /questions/export` | The same selection as an `.xlsx` workbook |
 | `PATCH /questions/{id}` | Accept or reject one |
 | `GET /questions/status` | The queue depth |
-| `POST /questions/{action}` | `start`, `stop`, `retry`, `rerun` |
+| `POST /questions/{action}` | `start`, `stop`, `retry`, `rerun`, `reclaim` |
 | `GET\|POST /questions/topic/{id}/…` | Narrowed to one topic |
 
 > `/questions` is the one path that is both a stage and its output. The queue
@@ -156,43 +164,56 @@ make questions-rerun
 make questions-start TOPIC=7    # any of the five, over one topic
 make questions-reverify         # re-check stored questions; no model call
 make questions-balance          # draw the balanced release
+make questions-export           # write what a filter selects to an .xlsx
+make questions-export FILTER="--released"   # the release alone
 ```
+
+`make questions` and `make questions-rerun` refuse while `question-worker`
+runs, and print the command that stops it.
 
 ## Configuration
 
-| Setting | Default | What it does |
-|---|---|---|
-| `QUESTIONS_PER_TOPIC` | 120 | How many to aim for per topic. **This times the topic count is what a run costs**, twice over. Not below the number of kinds with a weight, or a topic never sees some of them |
-| `QUESTIONS_FACT_KINDS` | `atomic,summary,outline,bridge` | Which kinds of fact a question may be written from |
-| `QUESTIONS_FACT_SAMPLE` | 2 | How many facts are offered per call, divided between the passages the sample holds |
-| `QUESTIONS_SAMPLES_PER_PASSAGE` | 3 | How many times one passage is dealt before the stride moves on |
-| `QUESTIONS_TYPE_MIX` | thirteen kinds named, eleven at weight 1 | Which kinds are written and in what proportion. A weight of 0, or a name left out, is **never written** |
-| `QUESTIONS_DIFFICULTY_MIX` | `easy:2,medium:3,hard:3` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
-| `QUESTIONS_ANSWER_CHARS` | `value:1:80,list:3:300,explanation:20:600` | Shortest and longest target answer per form |
-| `QUESTIONS_EXPLANATION_CHARS` | `150:900` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
-| `QUESTIONS_ANSWER_OVERLAP` | 0.6 | How much of a list or explanation must come back for the verifier to have recovered it. **Numbers are always exact** |
-| `QUESTIONS_ANSWER_COVERAGE` | 0.4 | How much of what the verifier found in the passages the target answer must account for. Below it the target is an incomplete key rather than a wrong one. Lists only; `0` turns the reading off |
-| `QUESTIONS_BOILERPLATE_COSINE` | 0.95 | How alike a passage must be to one in **another** document before it is read as the corpus's furniture and never asked about. `0` turns it off, and a corpus of one document excludes nothing |
-| `QUESTIONS_PARTY_DENSITY` | 0.25 | How much of a passage may be the names of people before it is read as a credits page. The furniture the repetition reading cannot see. `0` turns it off |
-| `QUESTIONS_MEETS_FLOOR` | 0 | How much a candidate fact must have in common with the head of its sample before a second passage is offered at all. **Off**: the sweep found no threshold that removes the welds without throwing away sound questions |
-| `QUESTIONS_UNANSWERABLE_SHARE` | 0.30 | What share are **attempted** with no answer in the corpus. Three to four times the share a release should hold, because that is roughly how many survive their own gates. Over-setting is safe — `QUESTIONS_RELEASE_UNANSWERABLE` is a ceiling |
-| `QUESTIONS_OFF_TOPIC_OVERLAP` | 0.3 | Below this share of shared lemmas, an unanswerable question is about nothing the material covers |
-| `QUESTIONS_ELSEWHERE_PASSAGES` | 4 | How many uncited passages the `answerable_elsewhere` probe reads |
-| `QUESTIONS_ENTAILMENT_OVERLAP` | 0.3 | How much of what a question asks **about** must occur in its passages before the entailment encoder may rescue its answer. `0` turns the guard off |
-| `QUESTIONS_FOLLOWUP_SHARE` | 0.5 | What share of the accepted, **answerable roots** get a thread |
-| `QUESTIONS_MAX_FOLLOWUPS` | 2 | How far a thread may run past its root |
-| `QUESTIONS_FOLLOWUP_TYPES` | `condition,reason,comparison` | The kinds the turns take, cycled |
-| `QUESTIONS_RETRIES` | 1 | Further attempts a refused candidate gets. **Every attempt is stored** |
-| `QUESTIONS_LONG_ANSWER_CHARS` | 60 | Where an answer starts counting towards the band. **Not a gate** |
-| `QUESTIONS_DUPLICATE_COSINE` | 0.93 | How alike two questions must be before the later one is thrown away |
-| `QUESTIONS_RELEASE_SIZE` | 0 | How many to draw. `0` is the largest the pool can fill without missing a quota |
-| `QUESTIONS_RELEASE_UNANSWERABLE` | 0.10 | The most of a release that may have no answer. A **ceiling** |
-| `QUESTIONS_RELEASE_DIFFICULTY` | `easy:1,medium:1,hard:1` | How a release spreads over the bands |
-| `QUESTIONS_MODEL` | unset | A different writer. Unset means `LLM_MODEL` |
-| `QUESTIONS_VERIFIER_MODEL` | unset | The second model. **Naming the writer's own, or none, turns off the gates only an independent model may apply**; the worker warns on every start |
-| `QUESTIONS_PHRASING_MODEL` | `ollama_chat/muse-glimmer:30b-mlx` | The model asked what a question's wording amounts to, where a rule has not settled it. Never sees a passage, so it can be far smaller than the verifier. Unset calls `QUESTIONS_VERIFIER_MODEL` |
+The values are in
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env),
+except `QUESTIONS_VERIFIER_MODEL`'s, which is in `.env`. The three model
+settings are fixed: served read-only and never stored, so changing one needs a
+restart.
 
-Six more are the **platform's** rather than this stage's, because one model
+| Setting | What it does |
+|---|---|
+| `QUESTIONS_PER_TOPIC` | How many to aim for per topic. **This times the topic count is what a run costs**, twice over. Not below the number of kinds with a weight, or a topic never sees some of them |
+| `QUESTIONS_FACT_KINDS` | Which kinds of fact a question may be written from |
+| `QUESTIONS_FACT_SAMPLE` | How many facts are offered per call, divided between the passages the sample holds |
+| `QUESTIONS_SAMPLES_PER_PASSAGE` | How many times one passage is dealt before the stride moves on |
+| `QUESTIONS_TYPE_MIX` | Which kinds are planned and in what proportion. A weight of 0, or a name left out, is **never planned**; a follow-up takes its kind from `QUESTIONS_FOLLOWUP_TYPES` instead |
+| `QUESTIONS_DIFFICULTY_MIX` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
+| `QUESTIONS_ANSWER_CHARS` | Shortest and longest target answer per form |
+| `QUESTIONS_EXPLANATION_CHARS` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
+| `QUESTIONS_ANSWER_OVERLAP` | How much of a list or explanation must come back for the verifier to have recovered it. **Numbers are always exact** |
+| `QUESTIONS_ANSWER_COVERAGE` | How much of what the verifier found in the passages the target answer must account for. Below it the target is an incomplete key rather than a wrong one. Lists only; `0` turns the reading off |
+| `QUESTIONS_BOILERPLATE_COSINE` | How alike a passage must be to one in **another** document before it is read as the corpus's furniture and never asked about. `0` turns it off, and a corpus of one document excludes nothing |
+| `QUESTIONS_PARTY_DENSITY` | How much of a passage may be the names of people before it is read as a credits page. The furniture the repetition reading cannot see. `0` turns it off |
+| `QUESTIONS_MEETS_FLOOR` | How much a candidate fact must have in common with the head of its sample before a second passage is offered at all. **Off**: the sweep found no threshold that removes the welds without throwing away sound questions |
+| `QUESTIONS_UNANSWERABLE_SHARE` | What share are **attempted** with no answer in the corpus. Set above the share a release should hold, because their own gates bite. Over-setting is safe — `QUESTIONS_RELEASE_UNANSWERABLE` is a ceiling |
+| `QUESTIONS_OFF_TOPIC_OVERLAP` | Below this share of shared lemmas, an unanswerable question is about nothing the material covers |
+| `QUESTIONS_ELSEWHERE_PASSAGES` | How many uncited passages the `answerable_elsewhere` probe reads |
+| `QUESTIONS_ENTAILMENT_OVERLAP` | How much of what a question asks **about** must occur in its passages before the entailment encoder may rescue its answer. `0` turns the guard off |
+| `QUESTIONS_FOLLOWUP_SHARE` | What share of the accepted, **answerable roots** get a thread |
+| `QUESTIONS_MAX_FOLLOWUPS` | How far a thread may run past its root |
+| `QUESTIONS_FOLLOWUP_TYPES` | The kinds the turns take, cycled |
+| `QUESTIONS_RETRIES` | Further attempts a root question gets when a gate a rewrite can answer refuses it, or it comes out below its planned band. **Every attempt is stored** |
+| `QUESTIONS_LONG_ANSWER_CHARS` | Where an answer starts counting towards the band. **Not a gate** |
+| `QUESTIONS_DUPLICATE_COSINE` | How alike two questions must be before the later one is thrown away |
+| `QUESTIONS_DUPLICATE_FLOOR` | The cosine two unrelated questions score, which a question's stored confidence is measured from. Moves no verdict |
+| `QUESTIONS_RELEASE_SIZE` | How many to draw. `0` is the largest the pool can fill |
+| `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. A **ceiling** |
+| `QUESTIONS_RELEASE_DIFFICULTY` | How a release spreads over the bands |
+| `QUESTIONS_RELEASE_TYPES` | How a release spreads over the kinds. Unset reuses `QUESTIONS_TYPE_MIX` |
+| `QUESTIONS_MODEL` | A different writer. Unset means `LLM_MODEL` |
+| `QUESTIONS_VERIFIER_MODEL` | The second model. Unset means `LLM_MODEL`. **Where it comes out the writer's own, the entailment pass is off, and so are the opinion gates while `QUESTIONS_PHRASING_MODEL` is unset**; the worker warns on every start |
+| `QUESTIONS_PHRASING_MODEL` | The model asked what a question's wording amounts to, where a rule has not settled it. Never sees a passage, so it can be far smaller than the verifier. Unset means the verifier's. Where it comes out the writer's own, the opinion gates are off |
+
+Seven more are the **platform's** rather than this stage's, because one model
 serves every stage that wants one: `EMBEDDING_MODEL` and
 `EMBEDDING_MAX_TOKENS` for the vectors the duplicate and boilerplate
 readings compare, `NLI_MODEL` and `NLI_ENTAILMENT_THRESHOLD` for the
@@ -217,11 +238,14 @@ reader that answers the easy majority before the verifier is called, and
 - **`planned_difficulty` disagreeing with `difficulty` is not a fault.** The
   writer cited fewer facts than it was offered. It is a measurement of the
   plan.
-- **`questions-reverify` only ever rejects.**
-- **Re-extracting one document can silently falsify a question's stored
-  difficulty.** `questions-reverify` is what finds it.
+- **`questions-reverify` only ever rejects**, and no rule gate overrules a
+  person's accept: only a fact that no longer holds does.
+- **Re-extracting one document rejects the cross-document questions resting
+  on it** as `source_changed`, a person's acceptance included.
 - **`QUESTIONS_PER_TOPIC` is what a run costs, twice over.**
-- **With no verifier model, three gates are off rather than trusted.**
+- **With the verifier the writer's own, the entailment pass is off, and so
+  are the opinion gates** unless `QUESTIONS_PHRASING_MODEL` names another
+  model.
 
 ## Next
 

@@ -58,7 +58,7 @@ no such thing as refitting one topic: adding a document does not make one
 topic stale, **it makes all of them stale**.
 
 That is why this stage alone has no per-item controls and no `start`. A fit is
-**asked for**, and one ask replaces the whole model.
+**asked for**, and one ask replaces the model of every language it fits.
 
 Gensim's `Nmf.update()` would allow incremental training and is deliberately
 not used: the vocabulary is fixed at construction, so a new document's novel
@@ -93,6 +93,8 @@ unit a fact cites.
 | `label` | A name, from the model or a person |
 | `labelled_by` | `person`, or the model identifier |
 | `include_in_coverage` | Whether this counts as a subject |
+| `decided_at` | When a person last named it or set its coverage |
+| `embedding` | The mean of its passages' vectors, written by every fit. Nothing reads it |
 | `status`, `error`, `claimed_at` | Topic modelling's queue |
 | `question_status`, … | Question generation's queue |
 | `corpus_passages`, `corpus_vocabulary`, `passages_without_topics` | What the fit was over |
@@ -107,8 +109,11 @@ two topics tied at the same weight yield one row.
 
 ## Naming
 
-Only topics holding **no** label are offered to the model. A name a person
-typed is never overwritten, and neither is one just carried over.
+Only topics holding **no** label are offered to the model, and only those
+whose passages carry enough validated facts — `TOPIC_LABEL_MIN_FACT_SHARE` is
+the floor. A name a person typed is never overwritten, and neither is one just
+carried over. The model is also shown the names already given, and a name it
+repeats is not stored.
 
 The terms alone are a thin prompt — a dozen words can read as several subjects
 at once — so up to four of the topic's strongest passages go in with them,
@@ -124,14 +129,14 @@ skipped entirely.
 
 ### Labels survive a refit
 
-A fit deletes every topic, so a name somebody typed survives only by being
-re-attached. `carry_labels` matches on shared top terms — **Jaccard overlap of
-at least 0.4** — and each previous label is used at most once, on its best
-match.
+A fit deletes every topic of each language it fits, so a name somebody typed
+survives only by being re-attached. `carry_labels` matches on shared top
+terms — **Jaccard overlap of at least 0.4** — and each previous label is used
+at most once, on its best match.
 
 A topic whose terms moved too far **loses its name** rather than keeping it
 wrongly, because a coverage report is read by its names. The
-`include_in_coverage` flag travels with the label.
+`include_in_coverage` flag and `decided_at` travel with the label.
 
 This is a greedy pass, marked `ponytail:` in the code: a label can land on the
 second-best topic when two compete for it. The upgrade is to solve it as an
@@ -147,22 +152,29 @@ A topic with `include_in_coverage = false` is skipped by question generation —
 it is the neutral switch for *"this is not a subject"*.
 
 The Topics page puts the two figures worth reading it off beside the checkbox:
-the share of a topic's passages that are **tables**, and **validated facts per
+how many of a topic's passages are **tables**, and **validated facts per
 passage**.
+
+The later decision wins. `decided_at` records when a person last named a
+topic or set its coverage, and a [review](Review-Workflow) answer given before
+then is not applied. A review answer without a name keeps the topic's name and
+`labelled_by`; one without a coverage answer keeps its coverage.
 
 ## The figure
 
-Each fit draws every language as a [pyLDAvis](https://github.com/bmabey/pyLDAvis)
-page, stored in the `export` bucket under `topics/<language>.html`.
+Each fit draws every language it fits as a [pyLDAvis](https://github.com/bmabey/pyLDAvis)
+page, stored in the `export` bucket under `topics/<language>.html`. The
+factorisation it is drawn from is kept as `topics/<language>.npz` in the
+`models` bucket, and the previous fit's two go to the `archive` bucket first.
 
 Read it in the Topics page's Analysis fold, at
 `GET /topics/visualisation/{language}`, or as a file with
 `make topics-visualise`.
 
 Drawn **during the fit** rather than on demand, because it needs the weight of
-every term in every topic and the database keeps only a topic's top terms. A
-language modelled before a fit that draws has no figure until the next one;
-the route answers 404 and the page says so.
+every term in every topic and the database keeps only a topic's top terms.
+`make topics-render` redraws a page from the stored model without a refit. A
+language with no figure gets a 404 from the route, and the page says so.
 
 The pages are **self-contained** — d3 and the LDAvis script are inlined, so
 nothing is fetched when one is opened. Topics keep the numbers they were
@@ -177,7 +189,7 @@ Properties of the input, not defects in the service. Read off a real fit.
   dropped — but a *title-cased* English heading defeats that, because every
   word is capitalised. One real German topic came out as
   `market, due, concentration, financial, with, serious, incidents,
-  consequences, of`: **9.3% of the German corpus spent on an English topic.**
+  consequences, of`: **part of the German corpus spent on an English topic.**
   A strict `xfail` reproduces it. Fixing it needs a signal other than case.
 - **German compounds fragment the vocabulary.** `Gewerbeimmobilienmärkte` and
   `Terrorismusfinanzierung` are each one term, where English writes
@@ -189,13 +201,15 @@ Properties of the input, not defects in the service. Read off a real fit.
   headers, figure captions, front-matter scaffolding. Anticipated rather than
   surprising: it is what `include_in_coverage` is for, and it means a refit
   needs a few minutes of review.
-- **The English model is in good shape** on the same corpus: twelve nameable
-  subjects, evenly sized between 5.5% and 11.4%, none of them apparatus.
+- **English topics separate more cleanly** on the same corpus, for the reason
+  above. Each language's figures for the measured fit are on
+  [Measurements](Measurements#topic-modelling).
 
 ## What a refit does downstream
 
-A fit replaces every row, so **every topic returns to `new`** on question
-generation's queue and the questions are written again.
+A fit replaces every row of the languages it fits, so **every topic of those
+languages returns to `new`** on question generation's queue and the questions
+are written again.
 
 The questions themselves are **not** a topic's and survive it. Selection skips
 the facts an accepted question already rests on, so the second run writes only

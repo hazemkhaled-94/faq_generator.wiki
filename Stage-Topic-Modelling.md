@@ -15,8 +15,9 @@ Answers one question about a corpus: **what is it about?**
 | **Asking creates the work** | a row with a NULL `topic_index` is the request |
 | **The table is both queue and result** | `topics` holds both |
 
-A fit that succeeds **replaces every row**. A fit that fails leaves the
-working topics in place with the reason beside them.
+A fit that succeeds **replaces the rows of each language it fits**; a
+language it skips keeps its own. A fit that fails leaves the working topics
+in place with the reason beside them.
 
 ## The eleven steps
 
@@ -26,8 +27,8 @@ Takes the oldest row that is **both outstanding and `pending`**, with
 `FOR UPDATE SKIP LOCKED`.
 
 Both conditions are load-bearing: selecting on status alone would let a fitted
-topic that somehow reached `pending` be claimed as a request, **and running it
-would replace the whole table.**
+topic that somehow reached `pending` be claimed as a request, **and a fit
+would run for a row that asked for none.**
 
 `topic-worker` can be scaled, but there is no point: a fit is one row and only
 one worker can hold it.
@@ -84,7 +85,8 @@ under every table.
 
 Each passage becomes a bag of words weighted by **tf-idf**, read off the
 dictionary's own document frequencies and applied lazily as the corpus is
-walked. `Nmf` factorises that into `TOPIC_NUM_TOPICS` components over
+walked. `Nmf` factorises that into as many components as `TOPIC_NUM_TOPICS`
+and `TOPIC_PASSAGES_PER_TOPIC` allow — the first is a ceiling — over
 `TOPIC_PASSES` passes, seeded with `TOPIC_RANDOM_STATE`.
 
 **Memory follows the batch and the vocabulary, not the corpus.**
@@ -110,32 +112,40 @@ One more walk. Everything the rest of the service needs comes out of it:
   as `passages_without_topics`, which is why the page names both settings.
 - **The space.** The term-by-topic matrix, the topic-by-passage matrix, each
   passage's term-occurrence count, the vocabulary and each term's corpus
-  frequency — everything the figure needs, which the database does not keep.
+  frequency — everything the figure needs, which the database does not keep
+  and the `models` bucket does (step 11).
 
 ### 8. Carry the labels over
 
-A fit deletes every topic, so a name somebody typed survives only by being
-re-attached. Matched on shared top terms — **Jaccard overlap of at least
-0.4** — each previous label used at most once, on its best match.
+A fit deletes every topic of each language it fits, so a name somebody typed
+survives only by being re-attached. Matched on shared top terms — **Jaccard
+overlap of at least 0.4** — each previous label used at most once, on its
+best match.
 
 A topic whose terms moved too far **loses its name** rather than keeping it
-wrongly. `include_in_coverage` travels with the label.
+wrongly. `include_in_coverage`, and `decided_at` — when a person last
+decided about the topic — travel with the label.
 
 Greedy, marked `ponytail:`: a label can land on the second-best topic when two
 compete for it. The upgrade is to solve it as an assignment problem.
 
 ### 9. Name the unnamed topics
 
-Only topics holding no label are offered to the model. See
+Only topics holding no label are offered to the model, and only those whose
+passages carry enough validated facts (`TOPIC_LABEL_MIN_FACT_SHARE`). See
 [What Is A Topic](What-Is-A-Topic#naming).
 
 Skipped entirely when no model is configured.
 
-### 10. Replace everything, in one transaction
+### 10. Replace the fitted languages, in one transaction
 
-**One transaction for every language**, because a corpus holding one
-language's new topics beside another's old memberships is a corpus whose
-weights point at the wrong subjects.
+**One transaction for every language it fitted**, because a corpus holding
+one language's new topics beside another's old memberships is a corpus whose
+weights point at the wrong subjects. A language the fit skipped, or fitted to
+no topic, keeps its topics and memberships.
+
+If the request was withdrawn, or swept and claimed again, after this fit
+claimed it, the fit **writes nothing**, keeps no model and draws no figure.
 
 The claimed request row goes with the old topics, which is why the new rows
 are written `modelled` outright rather than the stage finishing the row
@@ -146,20 +156,24 @@ whose row order for an `executemany` is not guaranteed to match the
 parameters — and they are keyed by `(language, topic_index)`, because an index
 identifies a topic only within a language.
 
-**A fit replaces every row, so every topic returns to `new` on question
-generation's queue.** The questions themselves are not a topic's and survive
-it.
+**A fit replaces every row of the languages it fits, so every topic of those
+languages returns to `new` on question generation's queue.** The questions
+themselves are not a topic's and survive it.
 
 ### 11. Draw the figure
 
-One HTML page per language into the `export` bucket.
+Each fitted language's factorisation is kept first, as `topics/<language>.npz`
+in the `models` bucket, so `make topics-render` can redraw a figure without a
+refit. Then one HTML page per language into the `export` bucket. The previous
+fit's model and figure go to the `archive` bucket before this fit's replace
+them.
 
 This runs **after** the topics are written, so every failure here is logged
 and left: **a model with no picture is still a model.** `pyLDAvis` is imported
 inside the function for the same reason, so an image built without the `viz`
 group still fits models.
 
-The old figure is taken away before the new one is drawn, so a language whose
+The old figure is archived before the new one is drawn, so a language whose
 figure fails to render has **none rather than a stale one**; the route answers
 404.
 
@@ -186,44 +200,58 @@ if no language produced a model.**
 | `GET /topics` | Every topic with how much of the corpus it holds |
 | `GET /topics/fit` | The model's state: one entry per language, live counts beside fitted ones |
 | `GET /topics/visualisation/{language}` | One language's figure. 400 `invalid_language`, 404 `no_visualisation` |
-| `PATCH /topics/{id}` | Records a label and a coverage choice |
+| `PATCH /topics/{id}` | Records a label and a coverage choice, and when they were made |
 | `POST /topics/discover` | Queues a fit. 202 |
 | `POST /topics/stop` | Withdraws a queued fit |
 | `POST /topics/retry` | Returns a failed fit to the queue |
-| `DELETE /topics` | Deletes every topic, membership and figure |
+| `DELETE /topics` | Deletes every topic and membership, and moves each language's stored model and figure into the `archive` bucket |
 
 **There is no `POST /topics/start` and no `/topics/rerun`**: asking is what
 creates the work, so a refit and a first fit are the same request.
 
+**Nothing refits on its own.** Neither `make corpus` nor the Dagster corpus
+job asks for a fit. The refit is `make topics-discover` on the host, or
+**Fit all** on the Topics page or `POST /topics/discover`, which
+`topic-worker` drains.
+
 ```bash
-make topics-discover    # ask for a fit, and run it
+make topics-discover    # ask for a fit, and run it here
 make topics             # run any queued fit here, in the foreground
-make topics-status
+make topics-status      # the queue, and how many passages are in no topic
 make topics-visualise   # write each language's page to ./topics/
+make topics-render      # redraw each language's page from its stored model
 make topics-stop
 make topics-retry
 make topics-delete
 ```
 
+`make topics-discover` and `make topics` refuse while `topic-worker` runs, and
+print the command that stops it.
+
 ## Configuration
+
+The values are in
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env),
+and `LLM_MODEL`'s in `.env`. `TOPIC_MODEL` and `LLM_MODEL` are fixed: served
+read-only and never stored, so changing one needs a restart.
 
 Changing any of the first eight **changes what the topics are**, so changing
 one without refitting leaves stored topics describing settings no longer in
 force. There is no partial refit to reach for.
 
-| Setting | Default | What it does |
-|---|---|---|
-| `TOPIC_PASSAGES_PER_TOPIC` | 40 | **How many passages one topic is worth.** Above 0 this turns `TOPIC_NUM_TOPICS` into a ceiling and fits `passages / this` instead, floored at 2. `0` turns it off |
-| `TOPIC_NUM_TOPICS` | 40 | Topics per language, and the ceiling the line above works under. At least 2 |
-| `TOPIC_PASSES` | 10 | Times the factorisation walks the corpus |
-| `TOPIC_RANDOM_STATE` | 42 | Seed. Fixed on purpose |
-| `TOPIC_TOP_TERMS` | 12 | Terms stored as a topic's signature |
-| `TOPIC_MIN_WEIGHT` | 0.05 | Smallest membership weight stored, exclusive. In `(0, 1]` |
-| `TOPIC_NO_BELOW` | 3 | Drop a term in fewer than this many passages |
-| `TOPIC_NO_ABOVE` | 0.5 | Drop a term in more than this share. In `(0, 1]` |
-| `TOPIC_LABEL_MIN_FACT_SHARE` | 0.15 | Below this share of the corpus's validated facts, a topic keeps its terms and is never sent to a model to be named |
-| `TOPIC_LANGUAGE_NAMES` | `de:German,en:English` | ISO code to name, for the naming prompt |
-| `TOPIC_MODEL` | `ollama_chat/muse-glimmer:30b-mlx` | The model that names a topic. Naming is a short prompt over a term list and a handful of excerpts, so it does not need the writer's model. With no model at all, topics are fitted but not named |
+| Setting | What it does |
+|---|---|
+| `TOPIC_PASSAGES_PER_TOPIC` | **How many passages one topic is worth.** Above 0 this turns `TOPIC_NUM_TOPICS` into a ceiling and fits `passages / this` instead, floored at 2. `0` turns it off |
+| `TOPIC_NUM_TOPICS` | Topics per language, and the ceiling the line above works under. At least 2 |
+| `TOPIC_PASSES` | Times the factorisation walks the corpus |
+| `TOPIC_RANDOM_STATE` | Seed. Fixed on purpose |
+| `TOPIC_TOP_TERMS` | Terms stored as a topic's signature |
+| `TOPIC_MIN_WEIGHT` | Smallest membership weight stored, exclusive. In `(0, 1)` |
+| `TOPIC_NO_BELOW` | Drop a term in fewer than this many passages |
+| `TOPIC_NO_ABOVE` | Drop a term in more than this share. In `(0, 1]` |
+| `TOPIC_LABEL_MIN_FACT_SHARE` | Below this share of its passages carrying a validated fact, a topic keeps its terms and is never sent to a model to be named |
+| `TOPIC_LANGUAGE_NAMES` | ISO code to name, for the naming prompt |
+| `TOPIC_MODEL` | The model that names a topic. Naming is a short prompt over a term list and a handful of excerpts, so it does not need the writer's model. Read only when `LLM_MODEL` is set, and `LLM_MODEL` is what it falls back to. Without `LLM_MODEL`, topics are fitted but not named |
 
 ### Where each default comes from
 
@@ -246,18 +274,18 @@ of them can put most of a corpus in one, which is no partition at all. Read it
 beside the largest topic's share of its language and beside inter-topic
 overlap.
 
-**`TOPIC_RANDOM_STATE=42`.** The same corpus and settings must give the same
+**`TOPIC_RANDOM_STATE`.** The same corpus and settings must give the same
 topics, or a reference dataset's topic weighting moves under its own feet
 between releases.
 
-**`TOPIC_MIN_WEIGHT=0.05`.** With no floor, `passage_topics` fills with rows
+**`TOPIC_MIN_WEIGHT`.** With no floor, `passage_topics` fills with rows
 that are almost all noise.
 
-**`TOPIC_NO_ABOVE=0.5`.** Lowering it **does not clean up a noisy fit**. Swept
-from 0.02 to 1.0: below 0.5 the widespread *real* terms go first, which
-promotes the noise into the top terms rather than removing it; at 0.02
-coherence collapses and 120 passages fall out of every topic. Above 0.5
-nothing changes, because no term reaches half the corpus.
+**`TOPIC_NO_ABOVE`.** Lowering it **does not clean up a noisy fit**. Swept
+across its range: below about half the corpus the widespread *real* terms go
+first, which promotes the noise into the top terms rather than removing it,
+and low enough the coherence collapses and passages fall out of every topic.
+Above half nothing changed, because no term reached half the corpus.
 
 ### Not configurable, on purpose
 
@@ -301,13 +329,21 @@ documents. `passage_topics` cascades from both sides, so re-chunking a
 document takes the memberships with it — which is what leaves a model *stale*,
 and what `GET /topics/fit` exists to make visible.
 
+`topics.embedding` is the mean of the vectors of the passages a topic holds,
+normalised to length 1, written in SQL by every fit. Nothing reads it.
+
+`topics.decided_at` is when a person last named a topic or set its coverage,
+on the Topics page or through a review pull. It travels with the label across
+a refit, and a review answer older than it is not applied: the later decision
+wins.
+
 ## Known limits of the output
 
 Read off a real fit, and recorded in
 [What Is A Topic](What-Is-A-Topic#known-limits-of-the-output): title-cased
 foreign text reaching the German vocabulary, German compound fragmentation,
-and three of twelve German topics being document apparatus rather than
-subjects.
+and some German topics being document apparatus rather than subjects. The
+figures of the measured fit are on [Measurements](Measurements#topic-modelling).
 
 ## Next
 
