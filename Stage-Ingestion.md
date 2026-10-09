@@ -34,19 +34,23 @@ anybody tried.
 route calls `IngestService.ingest` and returns its answer.
 
 Nothing it writes starts anything — the document arrives with every stage at
-`new`, and a worker only claims `pending`.
+`new`, and a worker only claims `pending`. Dagster's `arrivals` sensor, once
+switched on, is what asks for a run when documents sit `new`, and it starts
+nothing while `INGESTION_OPEN` is off; see [Orchestration](Orchestration).
 
-## Step 1 — Refuse before reading the body
+## Step 1 — Refuse before reading the file
 
 **In:** the request's `Content-Length`. **Out:** an `ingest_events` row and a
 refusal, or nothing at all.
 
-If the declared length already exceeds `MAX_FILE_SIZE_MB`, the body is never
-read. With no bytes there is no digest and no document to point at.
+If the declared length exceeds `MAX_FILE_SIZE_MB` by more than the multipart
+framing (`_FRAMING` in the upload route), the route never reads the file.
+With no bytes there is no digest and no document to point at.
 
 `Content-Length` covers the whole multipart body rather than the file alone,
-so it is an **upper bound**. A request declaring no length at all is read in
-full and measured afterwards.
+so it is an **upper bound**. Any other request, one declaring no length
+included, has its file read to at most one byte past the limit and measured
+by the check below.
 
 ## Step 2 — Run the checks, cheapest first
 
@@ -79,15 +83,16 @@ A **fixed order**, because the key is content-addressed:
   harmless.
 - A row pointing at a missing object fails every later stage.
 
-If the row cannot be written, the object is taken back out.
+If the row cannot be written, the object is left, harmless as above.
 
 The stored object carries four pieces of S3 user metadata — the digest, the
-original filename, the time, and `PIPELINE_VERSION` — which is enough for the
+original filename, the time, and the pipeline version — which is enough for the
 bucket alone to rebuild the row. **Nothing mutable is included**, because S3
 metadata cannot change without rewriting the object.
 
 The row is written with `page_count`, `char_count` and the media type, and
-with every stage status at `new`.
+with every stage status at `new`. The upload's `ingest_events` row goes in
+the same transaction, after the object.
 
 ## Step 4 — Delete
 
@@ -95,11 +100,15 @@ Two operations, because they are two different decisions.
 
 | | Removes | Keeps |
 |---|---|---|
-| `delete` | the object in `documents`, the object in `parsed`, and the row — which cascades to passages, facts, topic memberships and questions | the `ingest_events` rows, on `ON DELETE SET NULL` |
+| `delete` | the object in `documents`, the object in `parsed`, and the row — which cascades to passages, facts, topic memberships and questions | the `ingest_events` rows, digest and all: `ingest_events.sha256` is a plain column, not a foreign key |
 | `delete_derived` | only the passages and what cascades from them; returns `chunk_status` to `new` | both objects, so the next run rebuilds passages without paying to parse again |
 
 Nothing is atomic across two stores, so the order is fixed: **objects first,
 row last**.
+
+Neither destroys anything: the rows are copied into `archived_rows` by an
+`AFTER DELETE` trigger and the objects are **moved** to the `archive` bucket.
+See [The Archive](The-Archive).
 
 ## Inputs and outputs
 
@@ -111,7 +120,7 @@ row last**.
 | Table | Holds |
 |---|---|
 | `ingest_events` | every upload attempt, refused ones included: the filename, the size, the outcome, the reason, and the document it became |
-| `documents` | the digest, the media type, the filename, the page and character counts, and every stage's status at `new` |
+| `documents` | the digest, the media type, the page and character counts, and every stage's status at `new`. No filename: the listings read it off the earliest `ingest_events` row |
 
 **Written, in SeaweedFS:**
 
@@ -143,13 +152,20 @@ make delete-derived SHA=<sha256>  # only its passages and facts
 make wipe                         # empty the corpus: documents, then topics
 ```
 
-All are irreversible. `wipe` waits five seconds first.
+Every deletion here is archived, and `make restore-documents SINCE=<time>`
+puts it back until `make archive-purge` runs; see [The Archive](The-Archive).
+`wipe` waits five seconds first, and what it also takes from Phoenix,
+Argilla, the logs and Dagster is final.
 
 ## Configuration
 
+Read from the environment with no defaults in code, overlaid with any stored
+override, on every upload. The values are in
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env).
+
 | Setting | What it does |
 |---|---|
-| `MAX_FILE_SIZE_MB` | Largest upload accepted, by both the `Content-Length` check and the measured size. **Keep in step with `server.maxUploadSize`** in `frontend/.streamlit/config.toml`, or Streamlit refuses the file before the API sees it |
+| `MAX_FILE_SIZE_MB` | Largest upload accepted, by the measured size and, with the framing added, by the `Content-Length` check. **Keep in step with `server.maxUploadSize`** in `frontend/.streamlit/config.toml`, or Streamlit refuses the file before the API sees it |
 | `ALLOWED_MIME_TYPES` | Comma-separated. May only name types this build can detect from leading bytes — currently `application/pdf`. Anything else stops the service at start-up rather than reading as support that does not exist |
 
 Connection settings are not here: `database` and `blob_store` each own their
@@ -193,10 +209,12 @@ raises at start-up saying so.
 - **A duplicate by *content* gets through here.** Different bytes carrying the
   same text pass every check on this side, because nothing knows the text yet.
   [Parsing](Stage-Parsing) refuses them, on `content_sha256`.
-- **`Content-Length` is an upper bound**, so the early size refusal can in
-  principle fire on a file just under the limit.
+- **`Content-Length` is an upper bound.** It covers the whole multipart body,
+  so the early refusal allows for the framing and the measured size holds
+  the file to the limit exactly.
 - **An upload that fails on the object store writes no `ingest_events` row.**
-  Only refusals are recorded; an unreachable bucket is a 500.
+  A stored upload's event is written with its document row, after the
+  object; an unreachable bucket is a 500.
 
 ## Next
 

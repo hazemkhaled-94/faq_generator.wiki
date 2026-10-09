@@ -21,8 +21,9 @@ One worker process, `chunk-worker`, running
 whose `chunk_status` is `pending` with `FOR UPDATE SKIP LOCKED`.
 
 A worker killed mid-document leaves its row `in_progress`; the next run's
-sweep fails any claim older than the lease — **thirty minutes** — with *"the
-worker did not finish"*.
+sweep fails any claim older than the lease every stage shares — see
+[The Queue Model](The-Queue-Model#leases-and-why-every-failure-is-recoverable)
+— with *"the worker did not finish"*.
 
 Nothing this stage does starts extraction. The passages arrive with
 `extract_status = 'new'`.
@@ -31,7 +32,9 @@ Nothing this stage does starts extraction. The passages arrive with
 
 Docling's `HybridChunker`, sized by the tokenizer of `EMBEDDING_MODEL` rather
 than by its own English default, with `CHUNKING_MERGE_PEERS` deciding whether
-undersized neighbours sharing a heading are combined.
+undersized neighbours sharing a heading are combined. The budget it cuts to
+is `EMBEDDING_MAX_TOKENS` less what the embedder adds, its prefix and special
+tokens, so an embedded passage still fits the window.
 
 It splits on the document's **structure first** and only then merges or
 divides by token count, so a passage keeps the heading trail it sat under.
@@ -65,7 +68,9 @@ The table handling is the fiddliest part of the stage and is spelled out in
 ## Step 4 — Read the linguistic surface
 
 Detects each passage's language **on its own text**, falling back to the
-document's when the passage is too short to judge.
+document's when the passage is too short to judge. A table passage takes the
+document's language without detection: its rendering is padding and terms
+rather than prose.
 
 Per passage rather than per document because these documents carry an English
 summary of a German report and a language switcher in every link, so a
@@ -74,7 +79,8 @@ document-wide label sends half the passages to the wrong pipeline.
 Then one spaCy batch per language, producing:
 
 - the **numbered units** a fact may cite — sentences for prose, each with its
-  finite-verb count; the rendered rows for a table
+  finite-verb count; the rendered lines for a table, a line of prose among
+  them carrying the finite-verb count of the sentences on it
 - the **content lemmas**, which are the vocabulary the topic model is fitted
   over
 
@@ -101,6 +107,8 @@ make chunk-revocabulary SHA=<sha>  # one document
 ```
 
 Replaces `passages.language` and `passages.lemmas` in place. Nothing else.
+Unlike a chunking run, it detects a table passage's language on its own text
+too, so it can rewrite one a chunking run gave its document's.
 
 **Sentence offsets are deliberately left alone.** A fact cites one by index,
 so moving them would point every citation in the corpus at different text.
@@ -115,7 +123,7 @@ the JSON object it names in the `parsed` bucket.
 | Table | Holds |
 |---|---|
 | `passages` | the text, the language, the numbered units, the lemmas, the pages, the heading trail, the block type, the item references, the bounding boxes and the table grids |
-| `documents` | `oversized`, and the `chunk_status` / `chunk_error` / `chunk_claimed_at` triple. **Nothing else** |
+| `documents` | `oversized`, the `chunk_status` / `chunk_error` / `chunk_claimed_at` triple, and the `chunk_trigger` its verbs set. **Nothing else** |
 
 **Written, in SeaweedFS:** nothing.
 
@@ -129,7 +137,7 @@ grids and language), [topic modelling](Stage-Topic-Modelling)
 | Route | What it answers |
 |---|---|
 | `GET /chunking/status` | The queue depth |
-| `POST /chunking/{action}` | `start`, `stop`, `retry`, `rerun` |
+| `POST /chunking/{action}` | `start`, `stop`, `retry`, `rerun`, `reclaim` |
 | `GET\|POST /chunking/document/{sha}/…` | The same, narrowed |
 | `GET /passages` | One page of passages, narrowed by document, block type and a text search |
 | `GET /passages/types` | The block types the corpus holds |
@@ -143,18 +151,26 @@ make chunk-stop
 make chunk-retry
 make chunk-rerun               # DESTRUCTIVE — takes the facts with it
 make chunk-revocabulary        # the side door
-make chunk-rerun SHA=<sha256>  # any of them, narrowed
+make chunk-rerun SHA=<sha256>  # any of them but chunk, narrowed
 ```
 
+`make chunk` takes no `SHA`: it drains the whole queue on the host, for
+developing the stage, and refuses while `chunk-worker` runs. The dataset is
+built by the container workers; see
+[The Queue Model](The-Queue-Model#running-a-drain-on-your-host).
+
 ## Configuration
+
+The values are in
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env).
 
 | Setting | What it does |
 |---|---|
 | `EMBEDDING_MODEL` | The model whose tokenizer sizes a passage, **and** the model that will embed it. One name for both |
-| `EMBEDDING_MAX_TOKENS` | The token budget, and so the longest passage. Keep it equal to the model's context window: larger silently truncates at embed time, smaller wastes the window and fragments tables for nothing |
+| `EMBEDDING_MAX_TOKENS` | The model's context window. The chunker cuts a passage to it **less what the embedder adds**, its prefix and special tokens, so an embedded passage still fits. Keep it equal to the model's context window: larger silently truncates at embed time, smaller wastes the window and fragments tables for nothing |
 | `CHUNKING_MERGE_PEERS` | Whether undersized neighbours sharing a heading are combined. Off leaves one-line passages, which retrieve poorly and carry too little to draw a fact from |
 | `NLP_MODELS` | The spaCy pipeline per language, **and** the list the detector may answer with |
-| `NLP_DEFAULT_LANGUAGE` | For a passage too short to detect, and any language `NLP_MODELS` does not name |
+| `NLP_DEFAULT_LANGUAGE` | The pipeline that reads a passage whose language neither it nor its document gives, and any language `NLP_MODELS` does not name. Must be one of the languages `NLP_MODELS` names |
 | `NLP_CAPITALISED_NOUNS` | Languages that write every noun with a capital |
 
 ### What is not configurable, on purpose
@@ -189,8 +205,9 @@ vocabulary rule, are in [The NLP Layer](The-NLP-Layer).
   and the questions resting on those facts.
 - **`oversized` should always read 0.** Anything above means the chunker's
   split did not happen and those passages will be truncated when embedded.
-- **A passage too short to detect a language for gets `NULL`**, which puts it
-  outside every topic model and outside question generation. That is intended.
+- **A passage too short to detect a language for, in a document with none,
+  gets `NULL`**, which puts it outside every topic model and outside question
+  generation. That is intended.
 - **`revocabulary` does not renumber sentences.** A change to how sentences
   are split reaches the corpus only through a re-chunk.
 

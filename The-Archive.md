@@ -20,33 +20,35 @@ DELETE on any table  ──▶  archive_deleted_row()  ──▶  archived_rows
 ```
 
 An `AFTER DELETE … FOR EACH ROW` trigger on all thirteen of the other tables, one
-shared function. Nothing in the pipeline calls it and nothing reads what it
-writes.
+shared function, both created by the first migration. Nothing in the pipeline
+calls it, and only the restore reads what it writes.
 
 It is a trigger because **the services are not where most of the deleting
 happens.** `make delete SHA=…` removes one row; the foreign keys take its
 passages, their topic memberships and their citations, then the orphan
-trigger on `fact_passages` takes every fact resting on a passage that is
-gone, then the one on `question_facts` takes every question left with no
-fact, then the cascade on `follows_id` takes the follow-ups of those. One
-command, six tables, and **none of it passes through Python that could have
-taken a copy.**
+trigger on `fact_passages` takes every bridge resting on a passage that is
+gone and every other fact left resting on none, then the one on
+`question_facts` takes every question left with no fact, then the cascade on
+`follows_id` takes the follow-ups of those and the cascades on `assessments`
+their judgements. One command, up to nine tables, and **only the first row
+passes through Python.**
 
-Neither does a re-chunk, a re-extraction, a `questions-rerun`, or a
+The same holds for a re-chunk, a re-extraction, a `questions-rerun`, or a
 statement somebody types into Adminer. What a row *was* is known in exactly
 one place: the moment PostgreSQL removes it.
 
 The objects are the other half. The removal paths **move** them into the
-`archive` bucket rather than dropping them, keyed `{origin}/{key}` — so a
-key still says which bucket it came out of. See
-[Object Storage](Object-Storage).
+`archive` bucket rather than dropping them, keyed `{origin}/{key}@{UTC time}`
+— so a key still says which bucket it came out of, and a second deletion of
+the same key keeps a second copy. A copy taken before the stamp is keyed
+`{origin}/{key}`. See [Object Storage](Object-Storage).
 
 | Deletion | What it archives |
 |---|---|
 | `make delete SHA=` | The document's rows and everything cascading from them; its file and its parsed form |
 | `make delete-derived SHA=` | Its passages, and by cascade its facts and questions |
 | `make wipe` | All of that for every document, plus the upload history and the topics |
-| `make topics-delete` | Every topic and membership, and the pyLDAvis figures |
+| `make topics-delete` | Every topic and membership, the stored factorisations and the pyLDAvis figures |
 | A re-chunk, a re-extraction, a rerun | Whatever the new run replaced |
 | Anything typed into psql or Adminer | The same, because it is not the caller that decides |
 
@@ -62,39 +64,51 @@ would have to carry it too.
 The live tables still lose the row, so **nothing that already works reads
 differently**, and `archived_rows` is a table nothing joins to.
 
-The cost is that there is no undo. Restoring is a person's job, and the
-payload is shaped for it — `jsonb_populate_record` takes a row back, in
-foreign-key order, primary keys included:
+The cost is that there is no undo, only a restore:
 
-```sql
-INSERT INTO questions
-SELECT * FROM jsonb_populate_record(NULL::questions, payload)
-FROM archived_rows
-WHERE table_name = 'questions' AND archived_at > now() - interval '1 day';
+```bash
+make restore-documents                         # the deletions held, by minute
+make restore-documents SINCE=2026-10-07T09:14  # everything archived from then on
 ```
 
+It puts every row archived at or after `SINCE` back with
+`jsonb_populate_record`, in foreign-key order, primary keys included, and
+copies the files, parsed forms, figures and models of the documents and
+topics among them back out of the bucket. It is a copy: the archive keeps
+what it held.
+
+- **A row whose key a live row holds is skipped**, and so is an object
+  already in its bucket. A second run restores nothing.
+- **A row or an object archived twice comes back as its newest copy.** The
+  newest object is the one the store wrote last, whatever `SINCE` says.
+- **A row whose parent is gone restores nothing at all.** The rows go back
+  in one transaction.
+- **`SINCE` is required.** The archive also holds every row a rerun
+  replaced, and restoring those would put them beside their replacements.
+
 **The `embedding` comes back NULL.** It is the one column not kept: a vector
-renders as about 13 kB of text a row, ten times everything else a fact holds
-— 90 MB against 8.6 MB over the corpus this was measured on — and it is
-recomputed from the text it belongs to. `make extract-embed` and the
-question embedder put it back.
+renders as about 13 kB of text a row, ten times everything else a fact holds,
+and it is recomputed from the text it belongs to. `make extract-embed` puts
+the passages' and the facts' back; nothing writes a stored question's again.
 
 The key is dropped from the jsonb rather than the column named per table.
 `jsonb - text` on a row without that key is the row unchanged, so one
-function serves the four tables carrying a vector and the six that do not.
+function serves the four tables carrying a vector and the nine that do not.
 
 ---
 
 ## What a purge measures age by
 
-Each half measures it **by the clock that wrote it**: `archived_at` against
-the database's `now()`, an object's age against its own `LastModified`.
-
-A host computing one cutoff for both would purge by however far its clock
-has drifted from theirs, which on a container runtime is minutes.
+**The database's clock, read once.** The purge reads `now()` less the age
+from the database and cuts both halves at that moment: `archived_at` and an
+object's `LastModified` alike. The host running the purge is not asked.
 
 `TABLE=` is about rows and leaves the bucket alone — an archived upload
 belongs to no table. `DAYS=` and `ALL=1` take the objects too.
+
+`DAYS=` refuses an age below zero, and `DAYS=0` is everything held until
+now. `DAYS=` and `ALL=1` each warn and pause first, and `ALL=1` beside
+`TABLE=` or `DAYS=` is refused.
 
 ---
 
@@ -113,15 +127,14 @@ nothing is purged until somebody purges it. That is the same bargain
 
 ## What is *not* archived
 
-`TRUNCATE` fires no row trigger. Two things in this project use it, and
-neither leaves a copy:
+`TRUNCATE` fires no row trigger, and the test fixtures empty tables with it.
+Two commands go further and take `archived_rows` itself, so neither leaves a
+copy:
 
 ```bash
 make down-volumes     # the containers' data, all of it
-make schema-reset     # every table, rebuilt from the revisions
+make schema-reset     # every table dropped, rebuilt from the revisions
 ```
-
-The test fixtures empty tables the same way.
 
 ---
 
@@ -130,8 +143,14 @@ The test fixtures empty tables the same way.
 - **Nothing is ever purged automatically.** The archive grows until
   `make archive-purge` runs.
 - **`TRUNCATE` archives nothing.** See above.
-- **The embedding does not come back.** A restored row carries NULL until
-  the stage that writes it runs again.
+- **The embedding does not come back.** Restored passages and facts carry
+  NULL until `make extract-embed`; a restored question keeps NULL.
+- **A restore after `make delete-derived` leaves the document marked `new`
+  for chunking.** That was an update, which nothing archives, so the next
+  `chunk-start` re-chunks the restored passages.
+- **A column added `NOT NULL` since a row was archived rolls the whole
+  restore back.** The older payload has no value for it, and it is filled
+  with NULL rather than the column's default.
 - **A purge is not itself archived.** Otherwise it would write one row for
   every row it took.
 - **`make delete` twice is not a way to purge.** The second deletion has no

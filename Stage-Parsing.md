@@ -16,7 +16,9 @@ values out of it, because a bug in the reading should not mean paying for the
 conversion twice.
 
 Two of the refusals therefore fire **after** the object exists, and leave a
-converted form with no row pointing at it.
+new document's converted form with no row pointing at it. A re-parse is
+written only after them, so a refused one leaves the earlier converted
+document, which the standing passages were cut from, in place.
 
 ## Nothing it does starts the next stage
 
@@ -33,8 +35,13 @@ One worker process, `parse-worker`, running
 whose `parse_status` is `pending` with `FOR UPDATE SKIP LOCKED`.
 
 A worker killed mid-document leaves its row `in_progress` with a timestamp.
-The next run's sweep fails any claim older than the lease — **four times
-`PARSING_TIMEOUT_SECONDS`** — with *"the worker did not finish"*.
+The next run's sweep fails any claim older than the lease every stage shares
+— see [The Queue Model](The-Queue-Model#leases-and-why-every-failure-is-recoverable)
+— with *"the worker did not finish"*.
+
+The worker sits on the internal `parsing` network, which holds only
+Postgres, the S3 gateway and Phoenix, with the Hugging Face hub offline:
+Docling's weights are read from the `models` volume, never fetched.
 
 ## Step 1 — Dispatch on the media type
 
@@ -58,12 +65,15 @@ later.
 
 ## Step 3 — Convert
 
-Docling, with heading hierarchy and table structure both on and OCR off.
+Docling, built to accept PDF and no other input format, with heading
+hierarchy and table structure both on and OCR off.
 
 Any failure becomes a `ConversionFailed` carrying the exception's type and
-message, and the call is bounded by `PARSING_TIMEOUT_SECONDS` — **Docling has
-no timeout of its own**, so one pathological file would occupy a worker
-indefinitely.
+message. `PARSING_TIMEOUT_SECONDS` is passed to Docling as its own document
+timeout. When it runs out, or a page cannot be parsed, Docling returns only
+the finished pages **without raising**; a conversion that did not end in
+success is failed with Docling's errors rather than stored as the whole
+document.
 
 ## Step 4 — Repair the text
 
@@ -71,9 +81,9 @@ Before anything reads it, every string is rewritten:
 
 - compose to **NFC**
 - **rejoin words the page broke across two lines** — both the soft-hyphen
-  spelling and a real hyphen before a lower-case continuation, *unless a
-  coordinating conjunction follows*, because `Zoll- und Steuerrecht` is not a
-  broken word
+  spelling and a real hyphen before a lower-case continuation, *unless a word
+  that completes a hanging hyphen follows* (`und`, `als`, `noch`, `bis`,
+  `vs.` and their kin), because `Zoll- und Steuerrecht` is not a broken word
 - drop control and zero-width characters
 - fold every other kind of space to U+0020
 
@@ -87,8 +97,9 @@ inventing a quote.
 ## Step 5 — Store the converted document
 
 The converter's own exported dictionary, into the `parsed` bucket, keyed by
-the source digest. Re-parsing **overwrites** rather than accumulating
-versions.
+the source digest, carrying the digest and the Docling version that
+converted it as its metadata. Re-parsing **overwrites** rather than
+accumulating versions, but only once Step 7 has passed.
 
 This is what chunking reads: **re-chunking never re-parses.**
 
@@ -118,9 +129,10 @@ text, and is only knowable here.
 the copy that parsed keeps the text and every later copy fails against that
 one.
 
-Both run after Step 5, so a document failing either leaves a converted form in
-the `parsed` bucket with no row pointing at it. It is collected when the
-document is deleted.
+Both run after Step 5, so a new document failing either leaves a converted
+form in the `parsed` bucket with no row pointing at it. It is collected when
+the document is deleted. A re-parse failing either leaves the earlier
+converted form untouched.
 
 ## Inputs and outputs
 
@@ -128,8 +140,10 @@ document is deleted.
 the object it names in the `documents` bucket.
 
 **Written, in PostgreSQL:** on `documents` — `title`, `language`,
-`content_sha256`, `parse_confidence`, `parse_confidence_low`, and the
-`parse_status` / `parse_error` / `parse_claimed_at` triple. **Nothing else.**
+`content_sha256`, `parse_confidence`, `parse_confidence_low`, the run, trace
+and span that parsed it (`parse_run_id`, `parse_trace_id`, `parse_span_id`),
+the `parse_status` / `parse_error` / `parse_claimed_at` triple, and the
+`parse_trigger` its verbs set. **Nothing else.**
 
 **Written, in SeaweedFS:**
 
@@ -145,7 +159,7 @@ and never the original PDF.
 | Route | What it answers |
 |---|---|
 | `GET /parsing/status` | The queue depth, and whether a worker is on it |
-| `POST /parsing/{action}` | `start`, `stop`, `retry`, `rerun` |
+| `POST /parsing/{action}` | `start`, `stop`, `retry`, `rerun`, `reclaim` |
 | `GET\|POST /parsing/document/{sha}/…` | The same, narrowed to one document |
 
 ```bash
@@ -155,18 +169,27 @@ make parse-status
 make parse-stop
 make parse-retry
 make parse-rerun
-make parse-start SHA=<sha256> # any of them, narrowed
+make parse-start SHA=<sha256> # any of them but parse, narrowed
 ```
 
+`make parse` takes no `SHA`: it drains the whole queue on the host, for
+developing the stage, and refuses while `parse-worker` runs. The dataset is
+built by the container workers, on the image's library lock, and each parsed
+object records the Docling version that converted it; see
+[The Queue Model](The-Queue-Model#running-a-drain-on-your-host).
+
 ## Configuration
+
+The values are in
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env).
 
 | Setting | What it does |
 |---|---|
 | `PARSING_OCR_CHAR_THRESHOLD` | Characters per page below which a document is treated as scanned and refused. Also the switch OCR will read when it is added |
-| `PARSING_MIN_CONFIDENCE` | Lowest lower-bound confidence a conversion may carry. Measured over one corpus the lower bounds run **0.72 to 0.94**, so 0.5 refuses a genuinely broken conversion and nothing merely untidy |
+| `PARSING_MIN_CONFIDENCE` | Lowest lower-bound confidence a conversion may carry and be kept, in [0, 1]. The lower bounds the measured run saw are on [Measurements](Measurements#parsing) |
 | `PARSING_TABLE_MODE` | TableFormer mode: `fast` or `accurate`. Anything else is refused when the pipeline is constructed |
 | `PARSING_HEADING_HIERARCHY` | Whether the converter rebuilds the heading tree. Off, every section header comes back at level one. Turning it on also turns on `generate_parsed_pages`, which the hierarchy reads font style from |
-| `PARSING_TIMEOUT_SECONDS` | Longest one conversion may run. Must sit well above an ordinary document on the slowest hardware it will run on. **The parsing lease is four times this** |
+| `PARSING_TIMEOUT_SECONDS` | Longest one conversion may run, passed to Docling as its document timeout. Must sit well above an ordinary document on the slowest hardware it will run on. A conversion that runs out fails |
 | `DOCLING_ARTIFACTS_PATH` | Where Docling's model weights are. Read by Docling itself, so it must be a real path **or absent** — an empty value resolves to the working directory and every conversion fails |
 
 ## Tools
@@ -185,16 +208,16 @@ reporting the font style heading levels are ranked by and the word cells table
 structure is matched against.
 
 **`enforce_same_font` is turned off.** Left on, a text cell is cut wherever
-the font changes, and an f-ligature is set in a font of its own: **397 splits
-on one 73-page document**, none with the flag off.
+the font changes, and an f-ligature is set in a font of its own, so a word
+carrying one arrives split around a bare `f`.
 
 ## Known edges
 
 - **A re-parse does not re-chunk.** `parse_status` returning to `parsed`
   leaves the old passages in place. After re-parsing, redo chunking.
-- **A failed parse can leave an object in the `parsed` bucket.** The converted
-  document is stored before the confidence and duplicate-text checks run. It
-  is collected when the document is deleted.
+- **A failed parse can leave an object in the `parsed` bucket.** A new
+  document's converted form is stored before the confidence and
+  duplicate-text checks run. It is collected when the document is deleted.
 - **A duplicate by content costs a stored file and a failed row.** The
   document stays at `parse_status = failed`, with its object in both buckets,
   until somebody deletes it.

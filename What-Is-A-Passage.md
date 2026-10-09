@@ -29,18 +29,21 @@ the checks need no rule of their own.
 
 | Column | Holds |
 |---|---|
+| `id`, `doc_sha256` | Its own key, and the document it was cut from |
 | `text` | The string every offset indexes into, tables rendered as Markdown |
 | `sentences` | The numbered units, each with its character offsets and its finite-verb count |
 | `lemmas` | Content lemmas — nouns, proper nouns, adjectives — the topic vocabulary |
-| `language` | Detected **per passage**, not inherited from the document |
+| `language` | Detected **per passage**; a table, or a passage too short to judge, takes its document's |
 | `ordinal` | Its position in the document, from 1, contiguous |
 | `section_path` | The heading trail it sat under |
 | `block_type` | `text`, `table`, `list_item`, `formula`, `code`… |
 | `page_from`, `page_to` | The pages it spans |
 | `bbox` | One bounding box per page, normalised to a top-left origin |
-| `table_cells` | The cell grid, with header flags, positions and spans |
+| `table_cells` | The cell grid, with header flags, positions and spans, and the rendered line each data cell sits on |
 | `doc_item_refs` | The non-fuzzy route back to the converted document |
-| `extract_status` | Extraction's queue column |
+| `embedding` | Its vector, written by extraction rather than by chunking; NULL until then |
+| `extract_status` | Extraction's queue column, with its error, claim time and trigger |
+| `run_id`, `trace_id`, `span_id` | The run, trace and span that chunked it |
 
 ## How it is cut
 
@@ -64,6 +67,9 @@ the model that will embed it. A passage sized by one tokenizer and embedded by
 another is **silently truncated at embed time**, and a benchmark built on
 truncated passages misreports its own coverage.
 
+The budget is `EMBEDDING_MAX_TOKENS` less what the embedder adds, its prefix
+and special tokens, so an embedded passage still fits the window.
+
 `documents.oversized` counts passages above the budget. **It should always
 read 0** — the chunker splits on the same budget it is counted against, so
 anything above means the split did not happen.
@@ -77,12 +83,18 @@ back up, discarding whole tables that were within it.
 
 Detected on the **passage**, not inherited from its document.
 
-45 of one real corpus's passages are German inside an English-labelled file —
-an English summary of a German report, plus a language switcher in every link.
-A document-wide label read every one of them with the wrong pipeline.
+A document can carry an English summary of a German report, plus a language
+switcher in every link, and a document-wide label reads those passages with
+the wrong pipeline. How many passages sit in a document of the other
+language is on [Measurements](Measurements#chunking).
+
+A table passage takes its document's language without detection: its
+rendering is padding and terms rather than prose. `make chunk-revocabulary`
+detects it on its own text.
 
 A passage too short to judge — under 40 characters of prose once web addresses
-are stripped — gets `NULL`. That puts it **outside every topic model and
+are stripped — takes its document's language, and gets `NULL` only when the
+document has none either. That puts it **outside every topic model and
 outside question generation**, which is intended: the topic model is fitted
 per language.
 
@@ -118,7 +130,8 @@ and the spans.
 Each data row of the grid is paired with the rendered line that shows it,
 matched **by position** — every one of a row's values must sit at its own
 column index, or a table of repeated counts matches nearly every row. Lines
-are consumed in order, so two identical rows take two different lines.
+are consumed in order, so two identical rows take two different lines, and a
+line one table took is no other table's in the same passage.
 
 - A data row this passage **does not render** is dropped: it belongs to
   another piece of a table the chunker split, and keeping it would let the
@@ -131,7 +144,13 @@ are consumed in order, so two identical rows take two different lines.
 The chunker labels a passage `table` if **any** item in it is one, and
 `CHUNKING_MERGE_PEERS` puts a table together with the prose around it — so a
 passage can be both, and is then read twice: the cell reader for the grid, the
-model for the rest.
+model for the rest. In a newly chunked table passage, a line of that prose
+carries the finite-verb count of the sentences on it; a rendered row carries
+0.
+
+Otherwise a merged passage takes its first item's label, passing over `code`
+and `document_index` items: it is labelled one of those only when every item
+it was cut from is.
 
 Most table passages carry text outside their grids, which is why both readers
 run over one.
