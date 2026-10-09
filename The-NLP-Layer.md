@@ -47,13 +47,13 @@ entailment/not_entailment. Assuming an order silently inverts every verdict
 on half the models anybody would configure — mDeBERTa-xnli and bart-mnli
 are ordered opposite ways round.
 
-The two-way heads are wanted rather than tolerated.
-`bge-m3-zeroshot-v2.0` reads **8,192 tokens** where
-`mDeBERTa-v3-base-xnli` reads 512, and a premise here is a passage already
-sized to `EMBEDDING_MAX_TOKENS` — so the three-way model would truncate
-exactly the text the judgement rests on. What a two-way head cannot do is
-tell "says something different" from "does not address it", and both are
-refusals here, so it costs this caller nothing.
+Two-way heads are read beside three-way ones, and the shipped
+`bge-m3-zeroshot-v2.0` is two-way. Entailment reads at most its tokenizer's
+**`model_max_length`** — 512 for that model, as for `mDeBERTa-v3-base-xnli` —
+so `ENCODER_MAX_TOKENS` does not apply to it unless set below that. A premise
+here is a passage already sized to `EMBEDDING_MAX_TOKENS`. What a two-way head
+cannot do is tell "says something different" from "does not address it", and
+both are refusals here, so it costs this caller nothing.
 
 What an encoder returns is a **probability**, which is the other reason to
 prefer it to a served model answering true or false: a boolean carries no
@@ -80,11 +80,11 @@ The span decode is written out rather than left to
 
 `EMBEDDING_MAX_TOKENS` is the ceiling a deployment asks for the embedder, and
 `ENCODER_MAX_TOKENS` the one it asks for the other two. Each is a **ceiling**,
-not a length handed to a model. The encoders disagree about what is possible —
-`bge-m3-zeroshot-v2.0` reads 8,192 and `xlm-roberta-large-squad2` reads 512
-— so each is held to its own window, read off the tokenizer. Raising
-`ENCODER_MAX_TOKENS` for the first would otherwise hand the second a length
-its position embeddings do not have.
+not a length handed to a model: each encoder is held to the window its
+tokenizer declares as `model_max_length`. Entailment therefore reads at most
+512 tokens with the shipped `bge-m3-zeroshot-v2.0`, and `ENCODER_MAX_TOKENS`
+does not apply to it unless set below that; `xlm-roberta-large-squad2`
+declares 512 as well.
 
 ## What it produces
 

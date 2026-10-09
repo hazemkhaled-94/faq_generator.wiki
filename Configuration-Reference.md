@@ -169,7 +169,7 @@ why the fact checks and half the question gates cost no model call. See
 | `NLI_ENTAILMENT_THRESHOLD` | `backend.env` | How sure it must be before it rescues one |
 | `QA_MODEL` | `backend.env` | An extractive reader asked for the answer span before the verifier is. Absent asks the verifier for every question |
 | `QA_ANSWER_CONFIDENCE` | `backend.env` | How sure that reader must be before its span is taken and no model is called |
-| `ENCODER_MAX_TOKENS` | `backend.env` | The longest pair either encoder reads. A **ceiling** a deployment asks for: a checkpoint that cannot read that far is held to its own window |
+| `ENCODER_MAX_TOKENS` | `backend.env` | The longest pair either encoder reads. A **ceiling** a deployment asks for: a checkpoint is held to its tokenizer's `model_max_length`, so entailment reads at most 512 tokens with the shipped model and this does not apply to it unless set below that |
 
 ### Platform — the rest
 

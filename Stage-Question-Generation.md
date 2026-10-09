@@ -219,7 +219,9 @@ serves every stage that wants one: `EMBEDDING_MODEL` and
 readings compare, `NLI_MODEL` and `NLI_ENTAILMENT_THRESHOLD` for the
 entailment pass, `QA_MODEL` and `QA_ANSWER_CONFIDENCE` for the extractive
 reader that answers the easy majority before the verifier is called, and
-`ENCODER_MAX_TOKENS` for how long a pair either of them reads. See
+`ENCODER_MAX_TOKENS` as the ceiling on a pair either of them reads. Entailment
+reads at most its tokenizer's `model_max_length`, 512 for the shipped model,
+so that setting does not apply to it unless set below 512. See
 [The NLP Layer](The-NLP-Layer#the-encoders).
 
 ## Tools
