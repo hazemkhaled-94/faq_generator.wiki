@@ -90,7 +90,7 @@ language is on [Measurements](Measurements#chunking).
 
 A table passage takes its document's language without detection: its
 rendering is padding and terms rather than prose. `make chunk-revocabulary`
-detects it on its own text.
+gives it its document's language too.
 
 A passage too short to judge — under 40 characters of prose once web addresses
 are stripped — takes its document's language, and gets `NULL` only when the

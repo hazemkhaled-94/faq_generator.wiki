@@ -107,8 +107,8 @@ make chunk-revocabulary SHA=<sha>  # one document
 ```
 
 Replaces `passages.language` and `passages.lemmas` in place. Nothing else.
-Unlike a chunking run, it detects a table passage's language on its own text
-too, so it can rewrite one a chunking run gave its document's.
+As in a chunking run, a table passage takes its document's language without
+detection.
 
 **Sentence offsets are deliberately left alone.** A fact cites one by index,
 so moving them would point every citation in the corpus at different text.
