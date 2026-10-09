@@ -180,7 +180,7 @@ it is merged.**
 
 The diff says what. Each revision after the initial one says what it
 changes and what was wrong before it — see
-[Database Schema](Database-Schema#the-thirteen-revisions).
+[Database Schema](Database-Schema#the-fourteen-revisions).
 
 ## Adding a route
 

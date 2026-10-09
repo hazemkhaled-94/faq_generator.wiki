@@ -264,7 +264,7 @@ A revision's docstring says **why**, not what — the diff says what.
 head the code carries: until they match, `/status` says so and no queue
 claims anything.
 
-### The thirteen revisions
+### The fourteen revisions
 
 Oldest first:
 
@@ -283,6 +283,7 @@ Oldest first:
 | `20261008_1840_oversized_names_the_real_budget.py` | Comment only: `documents.oversized` |
 | `20261009_1000_settings_version_comments.py` | Comments only: `settings_version` on `facts`, `topics` and `assessments`, and `questions.prompt_version` |
 | `20261009_1200_column_comments_after_the_fixes.py` | Comments only: `prompts.version`, `prompts.digest`, `facts.prompt_version`, `topics.embedding` |
+| `20261009_2000_refit_and_reader_comments.py` | Comments only: `topics.question_status`, `assessments.topic_id`, `prompts.service`, and the `service_settings` table |
 
 ## Connections
 
