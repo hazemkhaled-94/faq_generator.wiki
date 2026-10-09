@@ -212,8 +212,8 @@ in its stage's shared project, and the Phoenix panels show nothing for it.
 
 `grafana_reader` is granted on both databases. On Phoenix's it reads only the
 five tables the run dashboard queries — `projects`, `traces`, `spans`,
-`span_costs` and `span_annotations` — granted by `make up` once Phoenix has
-made them. `make grafana-grants` grants them alone.
+`span_costs` and `span_annotations` — granted by `make up` and `make dev` once
+Phoenix has made them. `make grafana-grants` grants them alone.
 
 `tests/static/test_dashboards.py` checks each panel against the datasource and
 the fields that serve it, so a renamed column fails a pull request rather than

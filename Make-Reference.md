@@ -25,7 +25,7 @@ is safe to run twice.
 | `make setup` | Write `.env` and `configs/env/provider.env`, and generate a password for every placeholder |
 | `make install` | The Python dependencies and the spaCy pipelines |
 | `make doctor` | Check the tools and the configuration, then **ask the model one question** |
-| `make dev` | Certificates, every service, and the schema |
+| `make dev` | Certificates, every service, the schema and the Grafana grants |
 
 `setup` is safe to run twice: it replaces `change_me_*` placeholders and
 nothing else, so a file already edited by hand keeps what it says. It gives
@@ -109,7 +109,7 @@ which needs a build and a run compose has no equivalent of.
 
 | Target | Does |
 |---|---|
-| `make dev` | Generate certificates, start every service, wait for PostgreSQL, create the schema. **The one command a first run needs** |
+| `make dev` | Generate certificates, start every service, wait for PostgreSQL, create the schema, then the grants `make up` makes. **The one command a first run needs** |
 | `make install` | Install the dependencies and download the spaCy pipelines `NLP_MODELS` names, trying each up to three times |
 | `make up` | Start services, then grant Grafana's reader the five Phoenix tables the run dashboard queries, once Phoenix has made them |
 | `make grafana-grants` | Those grants alone. Safe to run again |
@@ -530,9 +530,9 @@ check per stage, which survives the terminal closing.
 
 ## Known edges
 
-- **`make dev` is `install` + `certs` + `compose up` + `schema`.** It does not
-  run the Grafana grants `make up` does. A first run pulls several images and
-  takes a few minutes.
+- **`make dev` is `install` + `certs` + `compose up` + `schema` +
+  `grafana-grants`.** A first run pulls several images and takes a few
+  minutes.
 - **`make down-volumes` and `make wipe` are both irreversible** and delete
   different things: the first takes the volumes, the second takes the rows.
   Only the second is archived.

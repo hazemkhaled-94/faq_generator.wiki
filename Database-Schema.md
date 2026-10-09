@@ -302,8 +302,8 @@ people paste SQL into, and the application role can `DROP`.**
 
 It is granted on two databases, the application's and Phoenix's, which the
 Run dashboard reads together. On Phoenix's it reads only the five tables
-that dashboard queries, granted by `make up` through `make grafana-grants`
-once Phoenix has made them.
+that dashboard queries, granted by `make up` and `make dev` through
+`make grafana-grants` once Phoenix has made them.
 
 The role is created by `configs/postgres/init.sh`, which **only runs on the
 first boot of an empty volume**. On a stack that already has one:

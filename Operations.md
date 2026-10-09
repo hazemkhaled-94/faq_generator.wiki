@@ -199,8 +199,8 @@ podman compose exec postgres bash /docker-entrypoint-initdb.d/init.sh
 ```
 
 Its `SELECT` on the five Phoenix tables the run dashboard queries is granted
-by `make up`, once Phoenix has made them. `make grafana-grants` grants them
-on its own, for a stack started some other way.
+by `make up` and `make dev`, once Phoenix has made them. `make grafana-grants`
+grants them on its own, for a stack started some other way.
 
 Grafana encrypts the secrets it stores with `GRAFANA_SECRET_KEY`, from
 `.env`, and compose refuses to start it without one. Changing the key is a
