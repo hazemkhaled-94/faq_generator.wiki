@@ -207,9 +207,10 @@ rediscovered on its own, and a new document does not make one topic stale —
 **it makes all of them stale**. There is no single topic to start, stop or
 refit, and no scope to narrow to.
 
-**Asking is what creates the work**: `POST /topics/discover`, the Start button
-on the Topics page, or `make topics-discover` writes a row with a NULL
-`topic_index`. A fit that succeeds replaces every row; a fit that fails leaves
+**Asking is what creates the work**: `POST /topics/discover`, **Fit all** on
+the Topics page, or `make topics-discover` writes a row with a NULL
+`topic_index`. A fit that succeeds replaces the rows of every language it
+fits; a fit that fails leaves
 the working topics in place with the reason beside them.
 
 ## The worker loop

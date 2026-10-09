@@ -223,7 +223,8 @@ make questions-export OUT=exam.xlsx FILTER="--released"
 `all` brings the stack up and launches Dagster's corpus job, which starts
 each stage and waits for it to drain before the next; the container workers
 do the draining, and it is they that build the dataset. It never fits the
-topics: a fit replaces every topic, so it is asked for on its own.
+topics: a fit replaces the topics of every language it fits, so it is asked
+for on its own.
 `make pipeline` is the same job on a stack already up, and
 `POST /pipeline/run` the same over HTTP.
 

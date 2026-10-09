@@ -31,8 +31,8 @@ make questions-balance
 
 `make all` brings the stack up and launches Dagster's corpus job, which
 starts each stage and waits for it to drain; the container workers do the
-draining. It never fits the topics: a fit replaces every topic, so it is
-asked for on its own. Or switch on the [orchestrator](Orchestration) and let
+draining. It never fits the topics: a fit replaces the topics of every
+language it fits, so it is asked for on its own. Or switch on the [orchestrator](Orchestration) and let
 it decide.
 
 The bare stage targets (`make parse`, `make extract`, …) and `make corpus`
