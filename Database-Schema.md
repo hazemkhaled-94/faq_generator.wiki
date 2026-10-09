@@ -25,7 +25,7 @@ ingest_events ──▶ documents ──▶ passages ──▶ facts ──▶ q
 | `fact_passages` | Which passages a fact rests on, and the span it cited in each | extraction |
 | `topics` | Both a fitted topic **and** a request to refit | [Topic modelling](Stage-Topic-Modelling), [question generation](Stage-Question-Generation) |
 | `passage_topics` | How much of each topic a passage holds | topic modelling |
-| `questions` | The question, its answer, its derived difficulty, its thread, its embedding | question generation |
+| `questions` | The question, its answer, its derived difficulty, its thread, its embedding, its release and the models that wrote and checked it | question generation |
 | `question_facts` | Which facts each question cites | question generation |
 | `service_settings` | The settings a deployment changed | the API, the CLI, the UI |
 | `assessments` | What an independent judge made of one artefact, and the queue the phase claims over. Reaches its artefact through exactly one of three foreign keys, each cascading | [the assessment phase](The-Assessment-Phase) |
@@ -47,12 +47,14 @@ Primary key is `sha256` — the digest of the bytes, not a surrogate id.
 | `title`, `language` | `str?` | parsing |
 | `content_sha256` | `str?` | parsing — the **text** digest, for a duplicate by content |
 | `parse_confidence`, `parse_confidence_low` | `float?` | parsing |
-| `parse_status`, `parse_error`, `parse_claimed_at` | | parsing's queue |
-| `chunk_status`, `chunk_error`, `chunk_claimed_at` | | chunking's queue |
+| `parse_status`, `parse_error`, `parse_claimed_at`, `parse_trigger` | | parsing's queue |
+| `parse_run_id`, `parse_trace_id`, `parse_span_id` | `str?` | parsing — the run and the trace it parsed in |
+| `chunk_status`, `chunk_error`, `chunk_claimed_at`, `chunk_trigger` | | chunking's queue |
 | `oversized` | `int?` | chunking — **expected to be 0** |
 
-Two stages own different columns of this one row, and **neither reads the
-other's**. That is the whole contract between them.
+Two stages own different columns of this one row. Chunking reads
+`parse_status` to know which documents may be queued; **parsing never reads
+`chunk_status`**.
 
 ### `passages`
 
@@ -68,7 +70,9 @@ other's**. That is the whole contract between them.
 | `doc_item_refs` | `list[str]` | The non-fuzzy route back to the converted document |
 | `bbox` | `list[dict]` | One per page spanned, top-left origin |
 | `table_cells` | `list[dict]` | The grid, with header flags, positions, spans |
-| `extract_status`, `extract_error`, `extract_claimed_at` | | extraction's queue |
+| `embedding` | `vector(1024)?` | What a nearest-passage search reads. Written by extraction, not chunking |
+| `run_id`, `trace_id`, `span_id` | `str?` | The run and the trace it was chunked in |
+| `extract_status`, `extract_error`, `extract_claimed_at`, `extract_trigger` | | extraction's queue |
 
 ### `facts`
 
@@ -83,10 +87,13 @@ other's**. That is the whole contract between them.
 | `statement_predicates`, `evidence_predicates` | Finite-verb counts the checks read |
 | `units_statement`, `units_added` | **`units_added` empty is what says nothing was invented** |
 | `unresolved_references` | Pronouns a reader could not resolve |
+| `gate_scores`, `confidence` | Each measuring check's reading and margin, and the smallest margin. NULL when no measuring check read it |
 | `reviewed_verdict`, `reviewed_at` | A person's decision. **Its own column** |
+| `embedding` | `vector(1024)`, for the dedup gate, served by an HNSW index |
 | `extraction_model`, `prompt_version`, `extraction_temperature` | Model provenance |
 | `spacy_model`, `spacy_version` | Parser provenance — **the parser decides the verdict** |
 | `settings_version` | What configuration produced it |
+| `run_id`, `trace_id`, `span_id`, `created_at` | Which run wrote it, the trace it was checked in, and when |
 
 `reviewed_verdict` is separate from `validated` on purpose: that one is the
 checker's, and `extract-revalidate` rewrites it from scratch, so a human
@@ -99,7 +106,7 @@ gone with nothing saying it had been.
 |---|---|
 | `fact_id`, `passage_id`, `position` | The link, in the order the model was shown them |
 | `sentence_ids` | `list[int]` — what the checks work from |
-| `evidence_start`, `evidence_end` | `int?` — NULL when the citation resolved to nothing |
+| `evidence_start`, `evidence_end` | `int?` — NULL exactly when `sentence_ids` is, so a citation naming its sentences carries both bounds |
 
 **The invariant:** for every row whose citation was recorded,
 
@@ -118,10 +125,13 @@ bridge**.
 | `top_terms` | The readable identity, **and** the only signature a label is matched on across a refit |
 | `label`, `labelled_by` | A name, and whether a `person` or a model gave it |
 | `include_in_coverage` | Whether this counts as a subject. **A human decision with no rule behind it** |
-| `status`, `error`, `claimed_at` | Topic modelling's queue |
-| `question_status`, `question_error`, `question_claimed_at` | Question generation's queue |
+| `decided_at` | When a person last named the topic or set its coverage. A review pull compares an answer's time with this, so an older answer does not overwrite a newer rename |
+| `embedding` | The mean of its passages' vectors. Written by every fit; **nothing reads it** |
+| `status`, `error`, `claimed_at`, `trigger` | Topic modelling's queue |
+| `question_status`, `question_error`, `question_claimed_at`, `question_trigger` | Question generation's queue |
 | `requested_at`, `fitted_at` | |
 | `corpus_passages`, `corpus_vocabulary`, `passages_without_topics` | What the fit was over |
+| `settings_version`, `run_id`, `trace_id`, `span_id` | The configuration, the run and the trace it was fitted in |
 
 `topics` has **no foreign key to anything** — a topic spans passages in many
 documents.
@@ -131,6 +141,7 @@ documents.
 | Column | Holds |
 |---|---|
 | `question_text`, `target_answer`, `answer_chars` | |
+| `answer_explanation` | The same answer said at length. NULL on an unanswerable question |
 | `answerable` | Whether it was written to have an answer |
 | `question_type`, `answer_form`, `cognitive_level` | Declared by the kind |
 | `difficulty` | **Derived** from the five points |
@@ -139,50 +150,67 @@ documents.
 | `follows_id`, `thread_position` | The follow-up thread |
 | `language` | |
 | `embedding` | `vector(1024)`, served by an HNSW index |
-| `status`, `rejected_reason`, `status_changed_at` | Accepted, rejected, and which gate |
-| `release_id` | Which balanced release drew it. NULL for the rest |
-| `holdout_set_id` | Reserved |
-| `settings_version` | |
+| `status`, `rejected_reason`, `status_changed_at` | Draft, accepted or rejected, and which gate |
+| `gates_ran`, `gates_abstained`, `attempt` | Every gate that read it, every gate that could not answer, and which attempt at its slot wrote it |
+| `gate_scores`, `confidence` | Each measuring gate's reading and margin, and the smallest margin |
+| `reviewed_verdict`, `reviewed_at` | A person's decision, beside the gate's |
+| `release_id` | Which balanced release drew it. NULL for the rest. **Only an accepted question carries one** |
+| `writer_model`, `verifier_model`, `phrasing_model` | The models that wrote it, verified it and judged its phrasing. NULL for a question written before they were recorded |
+| `settings_version`, `prompt_version` | The configuration and the prompt it was written under |
+| `run_id`, `trace_id`, `span_id`, `created_at` | Which run wrote it, the trace its gates ran in, and when |
 
 ## The two extensions
 
 | Extension | For |
 |---|---|
-| `vector` | `questions.embedding`, and the HNSW index the dedup gate probes |
-| `pg_trgm` | The substring search behind every page's `q` box |
+| `vector` | The embedding column on `passages`, `facts`, `topics` and `questions`, and the HNSW indexes the dedup gates probe |
+| `pg_trgm` | The trigram indexes behind the substring search on `passages.text`, `facts.statement` and `facts.evidence_text`; every other `q` box matches with no trigram index |
 
 Installed by the initial revision **and** by `configs/postgres/init.sh`.
 `tests/static/test_schema_extensions.py` checks the two agree, so a database
 built by either route is the same database.
 
-## Cascades, and the one trigger
+## Cascades and triggers
 
 Deleting a document takes everything derived from it: its passages, their
-topic memberships, the facts on them, and — **through a trigger** — the
-questions resting on those facts.
+topic memberships, and — **through two triggers** — the facts on them and the
+questions resting on those facts. The assessments of whatever goes cascade
+with it.
 
 ### Why a trigger, not a cascade
 
 A question rests on **several** facts. `ON DELETE CASCADE` from `facts` would
 take the question when its **first** citation went, rather than its last.
 
-The trigger deletes a question once its **last** citation is gone, and no
-sooner.
+The trigger on `question_facts` deletes a question once its **last** fact is
+gone, and no sooner. A question that loses a fact and keeps another is
+rejected as `source_changed` instead, and leaves the release.
 
-A second trigger deletes a **fact** once **any** passage it rests on is gone —
-the spans are the whole of what a fact rests on, so losing one is losing part
-of the claim.
+A second trigger, on `fact_passages`, deletes a **bridge** once **any** passage
+it rests on is gone — its spans are the whole of what it rests on, so losing
+one is losing part of the claim. Any other fact goes only with its **last**
+passage.
 
-`ingest_events.document_sha256` is `ON DELETE SET NULL`, so the record that an
-upload happened **outlives the document**.
+Both triggers lock the fact or the question before deciding, so two
+deletions at once leave neither a fact with no citation nor a question with
+no fact.
+
+`ingest_events.sha256` is a plain column, not a foreign key, so the record
+that an upload happened **outlives the document** and keeps its digest.
+
+### Nothing is deleted without a copy
+
+The thirteen other tables each carry an `AFTER DELETE` trigger that writes the
+row into `archived_rows`, without its embedding — see [The Archive](The-Archive).
 
 ### What a deletion does *not* take
 
 `topics`. A fit is over the corpus rather than over a file, so deleting every
 document leaves the topics standing, describing passages that are gone.
 
-Nothing is broken by that — the next fit replaces every row — but it is why
-`make wipe` runs both in order.
+Nothing is broken by that — the next fit replaces the topics and memberships
+of each language it fits, and a language it skips keeps its own — but it is
+why `make wipe` runs both in order.
 
 ## Constraints worth knowing
 
@@ -193,6 +221,8 @@ Nothing is broken by that — the next fit replaces every row — but it is why
 | CHECKs on `facts` | The kind, the method, the rejection code and the verdict, **so a hand-run `UPDATE` cannot write a row the service would never write** |
 | CHECKs mirroring two fact checks | `unsupported_addition` and `unresolved_reference` are constraints **as well as** checks, so a bug in the checker cannot store a fact that contradicts them |
 | `(language, topic_index)` unique | NULLs do not collide, so any number of refit requests can coexist |
+| `questions_released_is_accepted` | A question in a release is `accepted` |
+| `fact_passages_citation_complete` | A citation that names its sentences carries both evidence bounds, and one that names none carries neither |
 
 ## Column comments
 
@@ -215,9 +245,11 @@ make schema-stamp                          # adopt a database that already holds
 ```
 
 **Read the generated revision before applying it.** Autogenerate compares
-tables, columns, indexes and constraints; it does **not** see a trigger, a
-data backfill, or anything that has to happen in a particular order. Both such
-cases in this history are written by hand.
+tables, columns, indexes, foreign keys and column comments; it does **not**
+see a CHECK constraint's body, a trigger, a data backfill, an extension, or
+anything that has to happen in a particular order. The three trigger
+functions, the fifteen triggers and the two extensions in the initial
+revision are written by hand for that reason.
 
 Every revision is reversible, and
 `tests/integration/database/test_migration_rollback.py` applies and takes back
@@ -228,15 +260,34 @@ does not work is caught before it is merged, not during an incident.**
 
 A revision's docstring says **why**, not what — the diff says what.
 
-The one that removed `wrong_type` records the measurement that killed it: the
-gate fired zero times over 71 questions while the kind was plainly wrong on
-six of the 27 accepted. **That is the only place that finding is written down
-where it cannot drift.**
+`/status` and every queue compare the revision the database records with the
+head the code carries: until they match, `/status` says so and no queue
+claims anything.
+
+### The thirteen revisions
+
+Oldest first:
+
+| File | Changes |
+|---|---|
+| `20260927_1913_initial_schema.py` | Every table, index, constraint and column comment, the two extensions, the three trigger functions and the fifteen triggers |
+| `20261001_1730_fact_keeps_its_other_citations.py` | A bridge goes with any citation it loses; any other fact only with its last |
+| `20261008_1700_released_question_is_accepted.py` | A CHECK: a question in the release is `accepted` |
+| `20261008_1710_question_losing_a_fact_is_rejected.py` | A question that loses one of its facts is rejected as `source_changed` and leaves the release; one left with none is deleted |
+| `20261008_1720_upload_keeps_its_digest.py` | `ingest_events.sha256` is a plain column, no longer a foreign key to `documents` |
+| `20261008_1730_topic_records_its_decision.py` | Adds `topics.decided_at` |
+| `20261008_1800_question_names_its_models.py` | Adds `questions.writer_model`, `verifier_model` and `phrasing_model` |
+| `20261008_1810_orphan_triggers_lock_the_parent.py` | Both orphan triggers lock the fact or the question before deciding |
+| `20261008_1820_citation_carries_both_bounds.py` | A citation that names its sentences must carry both evidence bounds |
+| `20261008_1830_column_comments_say_what_is_there.py` | Comments only: `fact_passages.passage_id`, `assessment_metrics.metric`, `questions.question_type`, `questions.settings_version` |
+| `20261008_1840_oversized_names_the_real_budget.py` | Comment only: `documents.oversized` |
+| `20261009_1000_settings_version_comments.py` | Comments only: `settings_version` on `facts`, `topics` and `assessments`, and `questions.prompt_version` |
+| `20261009_1200_column_comments_after_the_fixes.py` | Comments only: `prompts.version`, `prompts.digest`, `facts.prompt_version`, `topics.embedding` |
 
 ## Connections
 
-Each process opens its **own** pool, sized by `DATABASE_POOL_SIZE` (5) and
-`DATABASE_POOL_OVERFLOW` (5). The total across the API and every worker has to
+Each process opens its **own** pool, sized by `DATABASE_POOL_SIZE` and
+`DATABASE_POOL_OVERFLOW`. The total across the API and every worker has to
 stay under PostgreSQL's `max_connections`.
 
 Both are read before a service could ask a database for anything, so they are
@@ -247,6 +298,11 @@ the deployment's: served read-only through `/settings/platform` and marked
 
 `grafana_reader` holds `SELECT` and nothing else. **A dashboard is a place
 people paste SQL into, and the application role can `DROP`.**
+
+It is granted on two databases, the application's and Phoenix's, which the
+Run dashboard reads together. On Phoenix's it reads only the five tables
+that dashboard queries, granted by `make up` through `make grafana-grants`
+once Phoenix has made them.
 
 The role is created by `configs/postgres/init.sh`, which **only runs on the
 first boot of an empty volume**. On a stack that already has one:

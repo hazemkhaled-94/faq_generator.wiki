@@ -10,14 +10,17 @@ either of them holds.
 It **reads back** what the stages produced, and it **moves rows on and off a
 stage's queue**. It never runs a stage.
 
-> There is no `run` route, and that is not an omission — a conversion running
-> inside the process that serves JSON holds that request until it finishes.
+> No route does a stage's work, and that is not an omission — a conversion
+> running inside the process that serves JSON holds that request until it
+> finishes. `POST /pipeline/run` runs nothing either: it asks the
+> orchestrator for a run and answers at once.
 
 The work happens in the stage's worker container, off the queue this API
 writes to. See [The Queue Model](The-Queue-Model).
 
 The process **loads no model, no converter and no inference library**.
-`tests/static/test_api_stays_light.py` pins that.
+`tests/static/test_api_stays_light.py` pins that. It exports no span and
+holds no Phoenix secret.
 
 ## The complete surface
 
@@ -46,7 +49,7 @@ The process **loads no model, no converter and no inference library**.
 |---|---|---|
 | `GET` | `/facts` | Facts, accepted and rejected alike, with what they cite |
 | `GET` | `/facts/quality` | How many hold up, how far passages were decomposed, why the rest were rejected |
-| `GET` | `/facts/{fact_id}/passages` | The passages one fact rests on, and the span it cited in each |
+| `GET` | `/facts/{fact_id}/passages` | The ids of the passages one fact rests on, in the order the model saw them |
 
 ### Topics
 
@@ -68,9 +71,9 @@ The process **loads no model, no converter and no inference library**.
 |---|---|---|
 | `GET` | `/questions` | Questions, accepted and rejected alike, with what each cites |
 | `GET` | `/questions/{id}` | One question with the facts it was written from |
-| `GET` | `/questions/plan` | What a topic is planned to be asked, before anything is written |
+| `GET` | `/questions/plan` | What generation is configured to write per topic, deployment-wide: the type and band mix, the shares and the answer bounds |
 | `GET` | `/questions/quality` | How many hold up, which gate stopped the rest, coverage, level spread |
-| `GET` | `/questions/export` | The questions a filter selects, as an `.xlsx`. **No default scope** — a filter is required |
+| `GET` | `/questions/export` | The questions a filter selects, as an `.xlsx`. **No default scope** — a request naming no filter gets every question, the rejected ones included |
 | `PATCH` | `/questions/{id}` | Accept or reject one question |
 
 ### Assessment
@@ -83,7 +86,7 @@ the stages produced and **decides nothing**.
 | `GET` | `/assessment` | What an LLM judge made of each fact, topic and question |
 | `GET` | `/assessment/plan` | Whether the phase is on, who judges, and what each kind is asked |
 | `GET` | `/assessment/quality` | How much was judged, how each metric did, and where the judge and the pipeline disagree |
-| `POST` | `/assessment/enrol` | Create the rows without queuing any — the dry run, before a model call is paid for |
+| `POST` | `/assessment/enrol` | Create the rows `new`, queuing none, so `/assessment/status` says what `start` would cost before a model call is paid for. **Not a dry run**: the rows are written |
 
 Plus the queue surface every stage shares, under `/assessment`. It has one
 route no other stage needs: nothing upstream creates an assessment, so
@@ -111,17 +114,22 @@ source and recorded by the stage that sends it. See
 | Method | Path | Answers |
 |---|---|---|
 | `GET` | `/settings/{service}` | Each setting's value, what the files say it would be, its type, its bounds, and whether somebody changed it |
-| `PATCH` | `/settings/{service}` | Change it. A `null` value returns one setting to what the files say |
+| `PATCH` | `/settings/{service}` | Change it. A `null` value returns one setting to what the files say. A `fixed` setting is refused |
 
 Services: `ingestion`, `parsing`, `chunking`, `extraction`, `topics`,
-`questions`, `platform`.
+`questions`, `assessment`, `platform`.
+
+A `fixed` setting is the deployment's: served read-only, never stored, and
+refused `fixed_setting` by a write. The eight model names, `LLM_BASE_URL`,
+`OLLAMA_BASE_URL`, the three NLP settings, `WORKER_POLL_SECONDS`, the two pool
+sizes, `SERVICE_URLS` and `API_ALLOWED_HOSTS` are fixed.
 
 ### The platform
 
 | Method | Path | Answers |
 |---|---|---|
 | `GET` | `/health` | That the process is up, for the container healthcheck |
-| `GET` | `/status` | Every component behind the API, and what each service holds |
+| `GET` | `/status` | Every component behind the API, and what each service holds. The database reads healthy only at the code's migration head |
 | `GET` | `/services` | Every container the deployment runs, whether it is listening, and where to open it |
 
 `/status` and `/services` sit beside each other rather than one inside the
@@ -141,7 +149,8 @@ ports. A service nobody published simply gets no link. It is what
 [`make services`](Make-Reference#the-short-list) and the **System health**
 page both call — see [Services And Ports](Services-And-Ports).
 
-`GET /docs` is FastAPI's own OpenAPI page. Nothing else is served.
+FastAPI serves its own pages beside these: `GET /docs`, `GET /redoc`,
+`GET /openapi.json` and `GET /docs/oauth2-redirect`.
 
 ## The corpus as one thing
 
@@ -149,8 +158,8 @@ Two controls no stage route can have, because neither is about one stage.
 
 ```
 GET  /pipeline              every stage's queue, the run in flight, what is automated
-POST /pipeline/run          take the whole corpus through, in order
-POST /pipeline/start        queue everything ready to be worked, in every stage
+POST /pipeline/run          take the corpus through every stage but the topic fit, in order
+POST /pipeline/start        queue everything ready to be worked: parsing, chunking, extraction, questions
 POST /pipeline/stop         take back everything queued, and stop the run behind it
 POST /pipeline/retry        return every stage's failures to the queue
 GET  /pipeline/runs         the recent runs
@@ -162,30 +171,33 @@ PUT  /pipeline/automation   switch that on or off
 needs a parsed document — and sequencing means waiting for one to drain
 before starting the next. A request cannot hold that wait: extraction over
 a real corpus is hours. So `run` asks the [orchestrator](Orchestration),
-whose whole job is deciding when a stage should run, and returns the run's
-id at once. **It is the only route on this surface that talks to anything
-outside the backend.**
+whose whole job is deciding when a stage should run, to launch its `corpus`
+job, and returns the run's id at once. `GET /pipeline`, `stop`, `runs` and
+both `automation` routes talk to the orchestrator too; **`start` and `retry`
+never do.**
 
 **`start` is the same idea without the waiting.** It queues one wave — as
 far as the corpus can go right now — and is what a deployment with no
 orchestrator uses. It leaves topic modelling and the assessment phase
-alone: a fit replaces every topic and the judge costs model calls a
-deployment opts into, so both are asked for rather than swept into a
-fan-out.
+alone: a fit replaces the topics of every language it fits and the judge
+costs model calls a deployment opts into, so both are asked for rather than
+swept into a fan-out.
 
-**Everything degrades except `run`.** `DAGSTER_URL` unset, or a webserver
-that is down, answers `available: false` on the reads and **503
-`no_orchestrator`** on `run`, while `start`, `stop` and `retry` go on
+**Everything degrades except `run`, the run list and the automation
+switch.** `DAGSTER_URL` unset, or a webserver that is down, answers
+`available: false` on `GET /pipeline` and `GET /pipeline/automation`, and
+**503 `no_orchestrator`** on `run`, `GET /pipeline/runs` and
+`PUT /pipeline/automation`, while `start`, `stop` and `retry` go on
 working — those are queue verbs and the queue is the backend's own. A
 second run is refused **409 `already_running`** rather than racing the
-first through the same queues.
+first through the same queues. The check and the launch hold one advisory
+lock, so two requests cannot both pass it.
 
 ## The queue surface every stage shares
 
 ```
 GET  /{stage}/status                      how much work is waiting
-POST /{stage}/{action}                    start | stop | retry | rerun
-                                          (reclaim is CLI only)
+POST /{stage}/{action}                    start | stop | retry | rerun | reclaim
 GET  /{stage}/{scope}/{value}/status      the same, for one item
 POST /{stage}/{scope}/{value}/{action}    the same verb, against fewer rows
 ```
@@ -199,14 +211,18 @@ Stages: `parsing`, `chunking`, `extraction`, `questions`, `assessment`.
 | `stop` | `pending` → `new` | 202 |
 | `retry` | a failed row → `pending` | 202 |
 | `rerun` | every row → `pending`, skipping what a worker holds | 202 |
+| `reclaim` | an `in_progress` row → `pending`, without waiting out its lease | 202 |
 
-**All four return at once. None of them does the work.**
+**All five return at once. None of them does the work.**
 
-There is a **fifth verb on the command line and deliberately not here**.
-`reclaim` moves an `in_progress` row back to `pending` without waiting out
-its lease, which is safe only when a person knows the worker holding it is
-gone. The API cannot know that, so it does not offer it — see
-[The Queue Model](The-Queue-Model#reclaim-the-sixth-and-why-it-has-no-route).
+`reclaim` is safe only when a person knows the worker holding the row is
+gone, and nothing here can tell a dead claim from a live one. Narrowed to one
+item it is the ordinary way out of a killed worker; over a whole stage it
+asks for `?confirm=true` and is otherwise refused **400 `confirm_required`** —
+see [The Queue Model](The-Queue-Model#reclaim-and-why-it-asks-to-be-narrowed).
+
+Every verb that queues rows names a run: pass `?run=` or one is minted, and
+the answer carries it.
 
 | Stage | Narrows to | Example |
 |---|---|---|
@@ -214,6 +230,7 @@ gone. The API cannot know that, so it does not offer it — see
 | `chunking` | `document` | `POST /chunking/document/{sha256}/rerun` |
 | `extraction` | `document`, `passage` | `POST /extraction/passage/{id}/retry` |
 | `questions` | `topic` | `POST /questions/topic/{id}/rerun` |
+| `assessment` | `kind` | `POST /assessment/kind/question/start` |
 
 Narrowing is a `WHERE` on the stage's own table and nothing more, so a
 narrowed verb and a whole-queue one **cannot disagree** about what they do.
@@ -236,17 +253,21 @@ Each takes the filters its page offers:
 | Path | Filters |
 |---|---|
 | `/documents` | `parse_status` |
-| `/passages` | `block_type` |
-| `/facts` | `kind`, `method` |
-| `/questions` | `status`, `answerable`, `passage_scope`, `document_scope`, `topic_scope`, `difficulty`, `planned_difficulty`, `question_type`, `cognitive_level`, `answer_form`, `follows`, `field` |
+| `/passages` | `block_type`, `field` |
+| `/facts` | `kind`, `method`, `field` |
+| `/questions` | `status`, `answerable`, `passage_scope`, `document_scope`, `topic_scope`, `difficulty`, `planned_difficulty`, `question_type`, `cognitive_level`, `answer_form`, `follows`, `released`, `field` |
+
+`released` narrows `/questions` to the release the last balanced draw chose
+(or, `false`, to everything outside it). `/questions/quality` and
+`/questions/export` take the listing's whole filter, `released` included.
 
 `/topics` takes none and returns every topic at once, because one fit produces
 a list a person can read.
 
 ### Vocabularies are pinned
 
-Each filter is spelled as a `Literal`, so the OpenAPI document lists its
-values and the frontend's pickers cannot drift from what the backend will
+Each filter but `block_type` is spelled as a `Literal`, so the OpenAPI
+document lists its values and the frontend's pickers cannot drift from what the backend will
 accept.
 
 That is two copies of one vocabulary, and
@@ -267,15 +288,43 @@ caller branches on the code rather than on English:
 | Code | Status | Raised when |
 |---|---|---|
 | `invalid_digest` | 400 | The path segment is not a SHA-256 |
-| `invalid_language` | 400 | No such language was fitted |
+| `invalid_language` | 400 | The language is not an ISO 639-1 code |
 | `invalid_value` | 400 | A narrowed verb was given a value its column cannot hold |
+| `confirm_required` | 400 | `reclaim` over a whole stage without `?confirm=true` |
+| `wrong_service` | 400 | A setting belongs to another service |
+| `fixed_setting` | 400 | A setting is the deployment's: served read-only, never stored |
+| `not_a_choice` | 400 | A value is not one the setting takes |
+| `out_of_range` | 400 | A value is outside the setting's bounds |
+| `would_not_load` | 400 | A stage that loads now would not with that value |
 | `unknown_document` | 404 | No document with that digest |
 | `unknown_passage` | 404 | No passage with that id |
+| `unknown_fact` | 404 | No fact with that id, on `/lineage` |
 | `unknown_question` | 404 | No question with that id |
 | `unknown_topic` | 404 | No topic with that id |
 | `unknown_scope` | 404 | A stage was narrowed to a scope it does not accept |
 | `unknown_setting` | 404 | A service has no setting by that name |
-| `no_visualisation` | 404 | That language was fitted before the figure was drawn |
+| `no_visualisation` | 404 | No fit or render has drawn that language's figure |
+| `cross_site_write` | 403 | A request other than GET, HEAD or OPTIONS carries `Sec-Fetch-Site: cross-site` or `same-site`, or an `Origin` that is not the API's own |
+| `already_running` | 409 | `POST /pipeline/run` while a run is going |
+| `version_moved` | 409 | A settings change was sent against a version that is no longer current |
+| `too_large` | 413 | An upload is over the size limit |
+| `unsupported_type` | 415 | An upload is not a readable document of an accepted type |
+| `no_orchestrator` | 503 | `run`, `GET /pipeline/runs` or `PUT /pipeline/automation` with no orchestrator answering |
+| `orchestrator_refused` | 503 | The orchestrator answered `run` with an error |
+
+### Before any route
+
+Two guards answer before a route reads the request:
+
+- A request whose `Host` is not in `API_ALLOWED_HOSTS` is answered **400** by
+  Starlette's `TrustedHostMiddleware`, as plain text rather than a body with
+  a code.
+- A browser write from another site is answered **403 `cross_site_write`**.
+  The frontend's server, the orchestrator, `curl` and the tests send neither
+  header and pass; so does the `/docs` page, whose calls are same-origin.
+
+A read from another site is answered with **no CORS header**, so a page
+elsewhere cannot read what it fetched.
 
 Two things keep their own shape:
 
@@ -343,8 +392,9 @@ and the orchestrator both build paths against this surface.
 - **An unknown action is FastAPI's 422**, not an `ApiError` with a code.
 - **`rerun` skips what a worker holds right now.** It is not a way to
   interrupt a running conversion.
-- **`GET /topics/visualisation/{language}` 404s** for a language fitted before
-  the figure was drawn.
+- **`GET /topics/visualisation/{language}` 404s** for a language no fit or
+  render has drawn. A fit draws the figure and `make topics-render` redraws
+  it; the route never draws.
 - **The API can be reached while no worker exists.** The queue fills and
   nothing drains it, which reads exactly like a broken worker.
 

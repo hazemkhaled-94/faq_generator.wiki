@@ -40,12 +40,16 @@ first call — and without this, that call is the first passage of a real run:
 ```text
   ok       podman
   ok       poetry
+  ok       configs/env/provider.env
   ok       .env
+  ok       configs/env/deployment.env
+  -        compose reads both: make passes them, a bare podman compose needs
+             export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
   ok       no placeholder passwords
   ok       PHOENIX_ADMIN_SECRET
-  ok       LLM_BASE_URL is not host-local
+  ok       containers call <LLM_CONTAINER_MODEL> at <OLLAMA_CONTAINER_URL>
 
-Asking azure/gpt-5.4 one question...
+Asking <LLM_MODEL> one question, as the host calls it...
 ```
 
 Every check runs and the failures are counted rather than stopping at the
@@ -53,17 +57,17 @@ first, because somebody setting this up wants the whole list.
 
 ## The short list
 
-Six targets cover the common paths. Each is several of the ones below in the
+Seven targets cover the common paths. Each is several of the ones below in the
 order somebody runs them, and none can do anything those cannot.
 
 | Target | Does |
 |---|---|
-| `make all` | Bring the stack up, then take the corpus end to end |
-| `make corpus` | Every stage in order, stopping at the first failure. Incremental: a stage with nothing queued costs one call |
+| `make all` | Bring the stack up, wait for Dagster to list the corpus job, and launch it. It only queues: the container workers drain every stage but the topic fit |
+| `make corpus` | Every stage but the topic fit, drained on the host in order, then the release draw and the judge, stopping at the first failure. For developing a stage. Incremental: a stage with nothing queued costs one call. Says how many passages are in no topic |
 | `make pipeline-status` | Where the corpus has got to, every stage in one call |
 | `make services` | Every container, whether it is listening, and where to open it |
 | `make open` | The same, and open the application |
-| `make review` | Push a **sample** of facts, topic labels and questions to Argilla in one go |
+| `make review` | Push a **sample** of facts and of questions, and every topic label, to Argilla in one go |
 | `make pull` | Pull every decision made there back into the database |
 
 `make auto` hands the whole thing to Dagster, so an upload starts a run on
@@ -74,10 +78,12 @@ its own — see [Orchestration](#orchestration) below.
 In the order the containers do:
 
 1. `configs/env/backend.env` — the tuning values
-2. `.env` — the credentials, the ports and the addresses a host reaches
+2. `configs/env/deployment.env` — what the deployment owns
+3. `configs/env/provider.env`, where it exists — the model provider
+4. `.env` — the credentials, the ports and the addresses a host reaches
    services at
 
-**A variable given on the command line beats both:**
+**A variable given on the command line beats them all:**
 
 ```bash
 make topics-discover TOPIC_PASSES=20
@@ -104,9 +110,10 @@ which needs a build and a run compose has no equivalent of.
 | Target | Does |
 |---|---|
 | `make dev` | Generate certificates, start every service, wait for PostgreSQL, create the schema. **The one command a first run needs** |
-| `make install` | Install the dependencies and download the spaCy pipelines `NLP_MODELS` names, retrying three times |
-| `make up` | Start services |
-| `make down` | Stop services, **keep data** |
+| `make install` | Install the dependencies and download the spaCy pipelines `NLP_MODELS` names, trying each up to three times |
+| `make up` | Start services, then grant Grafana's reader the five Phoenix tables the run dashboard queries, once Phoenix has made them |
+| `make grafana-grants` | Those grants alone. Safe to run again |
+| `make down` | Stop services, **keep data**, and remove dangling images |
 | `make down-volumes` | Stop services and **delete all data** |
 | `make certs` | Generate the TLS certificates Elasticsearch needs |
 | `make prune` | Remove dangling container images |
@@ -121,12 +128,13 @@ which needs a build and a run compose has no equivalent of.
 | `make logs-orchestration` | The Dagster webserver and daemon |
 | `make logs-shipper` | The log shipper, **when Grafana shows nothing** |
 | `make logs-retention` | Not a follow: sets how long Elasticsearch keeps them. **Run once**, against a running stack |
-| `make logs-prune` | Not a follow: deletes the files on the `logs` volume that no process has written to |
+| `make logs-prune` | Not a follow: deletes the log files nothing has written to for `LOGS_KEEP_DAYS`, on the `logs` volume and in `./logs` |
+| `make logs-wipe` | Not a follow: deletes every `qa-logs*` data stream and every log file. Stops unless Elasticsearch acknowledges the delete or holds no stream. What `make wipe` runs |
 
 ```bash
-make logs-retention                        # 30 days in Elasticsearch
+make logs-retention                        # LOGS_RETENTION_DAYS in Elasticsearch
 make logs-retention LOGS_RETENTION_DAYS=90
-make logs-prune                            # 30 days of files on the volume
+make logs-prune                            # LOGS_KEEP_DAYS of files
 make logs-prune LOGS_KEEP_DAYS=7
 ```
 
@@ -146,10 +154,11 @@ five of them is five chances to miss one.
 | `make pipeline-stop` | Take back everything queued, in every stage, and stop the run behind it |
 | `make pipeline-retry` | Return every stage's failures to the queue |
 
-There is **no `pipeline-start`**: `make corpus` is the better one for a
+There is **no `pipeline-start`**: `make pipeline` is the better one for a
 terminal, because it starts each stage *and waits for it to drain* before
-the next, which is the whole difficulty. The Run button and `make pipeline`
-ask Dagster to hold that wait instead. See
+the next, which is the whole difficulty. It and the Run button ask Dagster to
+hold that wait while the container workers drain; `make corpus` holds it in
+the shell and drains on the host. See
 [API Reference](API-Reference#the-corpus-as-one-thing).
 
 ## The five verbs every stage answers
@@ -166,6 +175,20 @@ the flags.
 | return failures to the queue | `parse-retry` | `chunk-retry` | `extract-retry` | `questions-retry` | `assess-retry` |
 | queue everything again | `parse-rerun` | `chunk-rerun` | `extract-rerun` | `questions-rerun` | `assess-rerun` |
 
+A drain here — the bare target, every `-rerun` and `topics-discover` —
+**refuses while that stage's container worker is running**, and prints the
+`podman compose … stop <worker>` that stops it. With no container engine
+answering, or the stack down, it drains as before. **The container workers
+build the dataset**: a host drain is for developing a stage, and host parse,
+chunk and extract runs are kept off the dataset.
+
+The fifth route verb, `reclaim`, has a target for questions and assessment
+only: `questions-reclaim` and `assess-reclaim`.
+
+`chunk-start` and `chunk-rerun` queue **only the documents parsing has
+finished**, so a start over a corpus half way through parsing does not fail
+every row whose parsed form is not there yet.
+
 `assess-start` also **enrols**: nothing upstream creates an assessment, so
 it creates the rows and then queues them. See
 [The Assessment Phase](The-Assessment-Phase#the-queue-which-nothing-upstream-fills).
@@ -177,14 +200,14 @@ there is no single topic to start, stop or refit.
 
 | Target | Does |
 |---|---|
-| `make topics-discover` | Ask for a fit over the whole corpus, and run it |
+| `make topics-discover` | Ask for a fit over the whole corpus, and run it. Neither `make corpus` nor the corpus job does |
 | `make topics` | Run any queued fit here, in the foreground |
-| `make topics-status` | The topics held, and any queued fit |
+| `make topics-status` | The topics held, any queued fit, and how many passages are in no topic |
 | `make topics-stop` | Withdraw a queued fit |
 | `make topics-retry` | Return a failed fit to the queue |
 | `make topics-visualise` | Write each language's pyLDAvis page to `./topics/` |
 | `make topics-render` | Draw the figure again from the stored factorisation, without refitting. `CODE=de` for one language |
-| `make topics-delete` | Delete every topic, membership and figure |
+| `make topics-delete` | Delete every topic and membership, any queued fit and the judge's verdicts on the topics. The figures and models go to the archive. Waits 5 seconds first |
 
 ### Narrowing to one item
 
@@ -203,7 +226,7 @@ first one given wins.**
 
 ## Replaying a stage without redoing it
 
-Six operations re-derive what a stage computed, over rows already stored,
+Seven operations re-derive what a stage computed, over rows already stored,
 **without the expensive part**.
 
 | Target | Does | Model call |
@@ -213,7 +236,8 @@ Six operations re-derive what a stage computed, over rows already stored,
 | `make extract-embed` | Writes the vectors onto passages and facts already stored, at the speed of the embedding model. It does **not** apply the dedup gate: a fact accepted before that gate existed was accepted | **no** |
 | `make chunk-revocabulary` | Re-reads every passage's language and vocabulary. Only `language` and `lemmas` change | **no** |
 | `make questions-reverify` | Puts every stored question through the gates that need no model | **no** |
-| `make extract-bridge` | Reads each topic's passage groups for claims spanning passages | yes |
+| `make extract-bridge` | Reads each topic's passage groups for claims spanning passages. Asks the model first and deletes nothing if it does not answer. Refuses while an accepted question cites a bridge it would replace; `FORCE=1` replaces them anyway, and those questions are rejected or deleted with them | yes |
+| `make confidence-recalibrate` | Takes every stored margin again after a change to `QUESTIONS_DUPLICATE_FLOOR` or `EXTRACTION_DUPLICATE_FLOOR`. **No verdict moves** | **no** |
 
 `chunk-revocabulary` and `extract-revalidate` take `SHA`;
 `extract-revalidate`, `extract-recap` and `extract-embed` take `PASSAGE`;
@@ -222,16 +246,19 @@ Six operations re-derive what a stage computed, over rows already stored,
 **Why they exist:** the obvious way to apply a change is the destructive one.
 `extract-rerun` calls the model again over the whole corpus — hours — and
 returns the same statements when only a check changed. `chunk-rerun` deletes
-every passage of a document, and the facts go with it.
+every passage of a document, and the facts go with it. Without `SHA`, or
+`PASSAGE` for extraction, both warn and wait 5 seconds first.
 
 ## The assessment phase
 
-Off unless `ASSESSMENT_ENABLED` is true. It judges and **decides nothing** —
-see [The Assessment Phase](The-Assessment-Phase).
+Off unless `ASSESSMENT_ENABLED` is true, and nothing is judged until
+`ASSESSMENT_JUDGE_MODEL` (or `ASSESSMENT_JUDGE_CONTAINER_MODEL` for the
+containers) names a model: the writer never judges itself. It judges and
+**decides nothing** — see [The Assessment Phase](The-Assessment-Phase).
 
 | Target | Does |
 |---|---|
-| `make assess-enrol` | Create the rows without queuing any. The dry run: how many model calls this would cost |
+| `make assess-enrol` | Create the rows `new` without queuing any, and say how many there are. **Not a dry run**: the rows are written, and no worker claims them until `assess-start` |
 | `make assess-start` | Enrol and queue everything that has no verdict |
 | `make assess` | Drain the judging queue here, in the foreground |
 | `make assess-status` | The queue, and what the judge has said so far |
@@ -254,7 +281,7 @@ calls and tens of thousands.
 
 | Target | Does |
 |---|---|
-| `make questions-balance` | Draw the balanced release out of what was accepted |
+| `make questions-balance` | Draw the balanced release out of what was accepted. Always over every topic: `TOPIC=` does not narrow it, and the module refuses `--only` |
 | `make questions-reverify` | Re-check stored questions; no model is called |
 | `make questions-runs` | Which runs there are, newest first |
 | `make questions-diff` | Two runs side by side, on the gate that stopped each |
@@ -262,6 +289,7 @@ calls and tens of thousands.
 | `make questions-export` | The questions a filter selects, as an `.xlsx`. No default scope |
 
 ```bash
+make questions-export OUT=release.xlsx FILTER="--released"   # what questions-balance drew
 make questions-export FILTER="--status accepted --unanswerable"
 make questions-export FILTER="--no-citations"      # much faster, questions only
 python -m question_generation.export --help        # every filter there is
@@ -290,8 +318,10 @@ make questions-reclaim             # every one the stage holds
 which skips what a worker holds. An interrupted topic is `in_progress` and
 neither touches it. A killed worker now loses its rows to the heartbeat sweep
 in five minutes, so this verb is for when five minutes is too long to wait.
-**Narrow it while a worker may be up**; see
-[The Queue Model](The-Queue-Model#reclaim-the-sixth-and-why-it-has-no-route).
+**Narrow it while a worker may be up**: nothing can tell a dead claim from a
+live one. It has a route as well, which asks for `?confirm=true` over a whole
+stage; see
+[The Queue Model](The-Queue-Model#reclaim-and-why-it-asks-to-be-narrowed).
 
 ## Documents
 
@@ -300,14 +330,19 @@ Documents are ingestion's, not a stage's.
 | Target | Does |
 |---|---|
 | `make documents` | List every document with its parse state |
-| `make delete SHA=<sha256>` | Delete a document and everything derived from it |
-| `make delete-derived SHA=<sha256>` | Delete only its passages and facts |
-| `make wipe` | Empty the corpus: every document, then the topics. Waits 5 seconds first |
+| `make delete SHA=<sha256>` | Delete a document and everything derived from it. A question that also rests on another document stays, rejected as `source_changed` |
+| `make delete-derived SHA=<sha256>` | Delete its passages, and with them their memberships, the facts and questions resting on them alone, follow-ups and assessments |
+| `make wipe` | Every document, the topics, and the four services that describe them. Waits 5 seconds first |
+| `make wipe-all` | The same, then the archive. The one command for "leave nothing" |
+| `make wipe KEEP=golden,runs` | Spare the Phoenix datasets and the Dagster run history |
 
 The first two have a route. `wipe` runs both deletions in order, because
 deleting every document leaves the topics standing — a topic has no foreign
 key to a document. It also drops the upload history, which a single deletion
-deliberately keeps.
+deliberately keeps. It then takes, for good, every Phoenix project but
+`default`, the Phoenix datasets unless `KEEP=golden`, the three Argilla
+review datasets with any answer not yet pulled, the logs, and the Dagster run
+history unless `KEEP=runs`. Any other `KEEP` name is refused.
 
 **None of these is the last word.** Each is the first of two deletions;
 what they leave behind is below.
@@ -321,6 +356,7 @@ dropping them.
 | Target | Does |
 |---|---|
 | `make archive` | What is held, by table, with its age and what it costs |
+| `make restore-documents` | Without `SINCE`, when each deletion happened. With `SINCE=<time>`, put back every row and object archived from then on, topics included. Run it before `archive-purge` |
 | `make archive-purge` | The second deletion. **This one is final** |
 
 ```bash
@@ -345,7 +381,7 @@ make settings-unset SERVICE=topics UNSET="TOPIC_PASSES"
 ```
 
 Services: `ingestion`, `parsing`, `chunking`, `extraction`, `topics`,
-`questions`, `platform`. See
+`questions`, `assessment`, `platform`. A `fixed` setting is refused. See
 [Configuration Reference](Configuration-Reference).
 
 ## Schema
@@ -355,7 +391,7 @@ Services: `ingestion`, `parsing`, `chunking`, `extraction`, `topics`,
 | `make migration m="add the dropped counts"` | Write a revision from the models |
 | `make schema` | Apply everything outstanding |
 | `make schema-status` | Where the database is |
-| `make schema-down` | Take the newest revision back off |
+| `make schema-down` | Take the newest revision back off. From the first revision that drops every table, `archived_rows` included. Waits 5 seconds first |
 | `make schema-reset` | Drop every table and rebuild from the revisions. **Irreversible, and archives nothing** |
 | `make schema-stamp` | Adopt a database that already holds the tables |
 
@@ -368,34 +404,34 @@ order.
 | Target | Does |
 |---|---|
 | `make review-push-facts` / `review-pull-facts` | Send a sample of facts to Argilla; bring the verdicts back |
-| `make review-push-topics` / `review-pull-topics` | The same, for topic labels |
+| `make review-push-topics` / `review-pull-topics` | The same, for every topic label |
 | `make review-push-questions` / `review-pull-questions` | The same, for questions |
 | `make review-status` | How much has been looked at |
+| `make review-delete` | Delete the three review datasets: facts, topic labels and questions. A dataset under another name is left. **Irreversible** — pull first. What `make wipe` runs |
 | `make review-push-questions IDS=…` | Push exactly those question ids instead of a sample |
-| `make review-all` | Every artefact of every kind, each in its own dataset. Argilla then holds the corpus rather than a draw from it — `make review` is the sample |
+| `make review-all` | Every row of every kind still to review, each in its own dataset. Argilla then holds the corpus rather than a draw from it — `make review` is the sample |
 | `make eval-upload` | Put the golden cases in Phoenix |
 | `make eval-score` | Score the served model against them, and record it |
 | `make eval-phrasing` | Score the two phrasing judgements, each against its floor |
-| `make prompts-publish` | Send the recorded prompts to Phoenix, so a span's version opens against one — see [Prompts And Versions](Prompts-And-Versions) |
-| `make second-opinion` | An independent judge over one run, and where it disagrees |
+| `make prompts-publish` | Republish every recorded prompt to Phoenix. A stage publishes what it records when it starts, so this is for a Phoenix wiped while the rows stayed — see [Prompts And Versions](Prompts-And-Versions) |
 
 ```bash
 make eval-score EVAL_RUN_NAME=extraction-prompt-v7
-make second-opinion RUN=<run id> LIMIT=50
-make review-push-questions IDS=12,34,56       # what it printed
+make review-push-questions IDS=12,34,56
 ```
 
-`second-opinion` settles nothing — a model's answers move between two runs
-at the same temperature. What it produces is a queue for a person. The
-[assessment phase](The-Assessment-Phase) is the same idea at corpus scale,
-with somewhere for the verdict to live.
+`IDS` is how the disagreements the Assessment page marks reach a reviewer —
+see [The Assessment Phase](The-Assessment-Phase).
 
 ## Phoenix's projects
 
 | Target | Does |
 |---|---|
 | `make phoenix-projects` | What Phoenix holds, changing nothing |
-| `make phoenix-prune` | Delete the projects in which no work happened. **Irreversible** |
+| `make phoenix-prune` | Delete the projects in which no work happened. **Irreversible**, and asks nothing first: it names at most 25 of the projects it takes, then deletes them |
+| `make phoenix-purge` | Delete **every** project but `default`, whatever it holds, and every dataset. What `make wipe` runs, and what `prune` will not do |
+| `make phoenix-purge KEEP=golden` | The same, but leave the datasets and their experiments |
+| `make dagster-wipe` | Every run Dagster remembers, and the event log under each |
 
 A Phoenix project is created by whatever sends the first span to it and
 removed by nothing. While a project meant a run somebody asked for that was
@@ -409,8 +445,9 @@ project, and the exporter is not installed until the preflight passes — and
 `prune` takes back what the old arrangement left.
 
 `prune` takes a project only when **every span in it is a model call and it
-could read every span**. A project too big to read in one page is left
-alone, because the first fifty spans of a real run are model calls too.
+could read every span**, and never `default`. A project too big to read in
+one page is left alone, because the first fifty spans of a real run are model
+calls too.
 
 ## Tests and checks
 
@@ -456,7 +493,7 @@ token counts and the cost. **`LOG` is required**, and it is the text log a
 drain wrote to a terminal — `make questions | tee run.log` — not the shipped
 JSON, which is a path inside the containers and a format this does not read.
 
-For a run that is happening *now*, neither of these: Grafana's **Pipeline
+For a run that is happening *now*, neither of these: Grafana's **2 · What
 each stage is doing** dashboard sums `llm.cost_usd` off Elasticsearch and Phoenix
 holds the same figures per span. What these two have is a finished run, on a
 machine with no stack up.
@@ -476,7 +513,7 @@ to drain. What these decide is **when**.
 | Target | Does |
 |---|---|
 | `make runs` | The sensor, the schedule and the last five runs |
-| `make pipeline` | Every stage once, as a recorded Dagster run rather than in the foreground |
+| `make pipeline` | Every stage but the topic fit once, as a recorded Dagster run rather than in the foreground |
 | `make auto` | Start the `arrivals` sensor: an upload now starts a run on its own |
 | `make manual` | Stop it again |
 | `make dagster-dev` | Run the code location on the host, against the containerised PostgreSQL and API |
@@ -486,14 +523,16 @@ nobody has asked for, and the graph carries them the rest of the way. It
 ships **stopped**, because a pipeline that starts the moment the stack comes
 up is one nobody chose.
 
-`pipeline` and `make corpus` do the same work. The difference is where it
-runs: `corpus` in this terminal, `pipeline` as a run with a materialisation
-and a check per stage, which survives the terminal closing.
+`pipeline` does the work of `make corpus` without the release draw. The
+difference is where it runs: `corpus` drains on the host in this terminal,
+`pipeline` in the container workers as a run with a materialisation and a
+check per stage, which survives the terminal closing.
 
 ## Known edges
 
-- **`make dev` is `install` + `certs` + `up` + `schema`.** A first run pulls
-  several images and takes a few minutes.
+- **`make dev` is `install` + `certs` + `compose up` + `schema`.** It does not
+  run the Grafana grants `make up` does. A first run pulls several images and
+  takes a few minutes.
 - **`make down-volumes` and `make wipe` are both irreversible** and delete
   different things: the first takes the volumes, the second takes the rows.
   Only the second is archived.

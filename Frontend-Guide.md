@@ -3,11 +3,13 @@
 A Streamlit application at <http://localhost:8501>: **one page per stage, and
 a page runs that stage and no other.**
 
-It holds **one address** — `BACKEND_URL` — and no knowledge of the database,
-the object store, or the services behind the API. Everything it shows, it
-asked the API for.
+It holds **one address it calls** — `BACKEND_URL` — and no knowledge of the
+database, the object store, or the services behind the API. Everything it
+shows, it asked the API for. `PHOENIX_BASE_URL` is a second address and not a
+second exception: nothing here calls it, it is written into a link a browser
+follows.
 
-## The seven pages
+## The eight pages
 
 | Page | Lists | Runs | Over | Configures |
 |---|---|---|---|---|
@@ -17,14 +19,15 @@ asked the API for.
 | **Facts** | facts | extraction | a passage | extraction |
 | **Topics** | topics | topic modelling | the whole corpus | topics |
 | **Questions** | questions | question generation | a topic | questions |
-| **Assessment** | what an LLM judge said about each artefact | the evaluation phase | one kind of artefact | assessment |
+| **Assessment** | what an LLM judge said about each artefact | the evaluation phase | the kinds of artefact ticked | assessment |
 | **System health** | components, and every container with a link to it | nothing | — | the platform all seven share |
 
 **Documents carries one control that is not a stage's**: the **Pipeline**
-panel, which takes the corpus through every stage in order. It is not an
-exception to the rule above, because it reaches no stage — it asks the
-[orchestrator](Orchestration) to decide that the pipeline should run, which
-is the same decision `make corpus` and the nightly schedule make.
+panel, which takes the corpus through every stage but the topic fit, in
+order. It is not an exception to the rule above, because it reaches no stage
+— it asks the [orchestrator](Orchestration) to decide that the pipeline
+should run, which is the same decision `make pipeline` and the nightly
+schedule make. A refit is Fit all on Topics.
 
 That distinction is why a Run button can exist and a "start chunking"
 button cannot: running the corpus means waiting for one stage to drain
@@ -33,9 +36,11 @@ Closing the tab would abandon it half way, so the wait lives in a Dagster
 run. Without an orchestrator, Run is disabled and says why; Start, Stop and
 Retry are queue verbs and go on working over every stage at once.
 
-The **Assessment** page is a tab per artefact kind, a search over the
-judge's own reasoning, and a checkbox per kind deciding what the queue
-verbs act on — see [The Assessment Phase](The-Assessment-Phase).
+The **Assessment** page opens on the one two-row Overview: an artefact
+selector and a "Show only the disagreements" filter, then the figures. It
+has a search over the artefact or the judge's own reasoning, and a checkbox
+per kind deciding what the queue verbs act on; with no kind ticked it draws no
+verbs — see [The Assessment Phase](The-Assessment-Phase).
 
 **Nothing on a page can reach another page's stage.**
 
@@ -47,22 +52,36 @@ control.
 
 ## Every page is the same shape
 
+On the six stage pages that list something (Upload draws its figures and
+the upload form, with `Configuration` under it):
+
 ```
 the few figures worth seeing on arrival
-an `Analysis` fold nobody has to open
-the stage's controls, with a `Configuration` fold beside them
-the search box
-the filters
+the stage's controls, then one row of folds: `Analysis`, how the stage
+  works, and `Configuration`
+the search box, the filters and the pager, in one panel
 the table
 — only once a row is picked —
 everything held about that row, as one table of every field it has
 ```
+
+The folds share one row while closed; an opened fold stacks them at full
+width. At 1440×900 a listing page shows its table before any scrolling — see
+[`DESIGN.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/DESIGN.md#the-fold).
 
 ### Why configuration sits beside the controls
 
 **The remedy for changing a setting is directly above it.** A setting that
 stales what the stage already produced is rebuilt by the Redo button in the
 same panel.
+
+Redo on Passages, Facts and Assessment **asks first**, in the same two clicks
+a deletion takes, and says what goes: a re-chunk or a re-extraction deletes
+the questions resting on that work, and a re-judge blanks the stored
+verdicts. A picked **bridge** fact offers no Redo and names
+`make extract-bridge` instead.
+
+A `fixed` setting is shown and cannot be changed from the page.
 
 The controls are drawn from what the API says each setting is, so the page
 holds **no list of settings** — adding one to `settings/catalog.py` adds it to
@@ -86,9 +105,9 @@ Each stage can be run over everything it owns or over the one row picked.
 **No verb does the work.** They move rows between statuses, and a worker picks
 up what became claimable.
 
-While a stage has anything queued or in hand, its panel carries a spinner and
-its counts, and **redraws every few seconds** until the queue is empty. The
-page stays usable throughout, and **Stop stays live**.
+A stage's controls and counts **redraw every few seconds** for as long as the
+page is open, and while the stage has anything queued or in hand its panel
+carries a spinner. The page stays usable throughout, and **Stop stays live**.
 
 > Closing the tab does not stop the worker. The spinner is polling `/status`,
 > not doing the work.
@@ -97,9 +116,8 @@ page stays usable throughout, and **Stop stays live**.
 
 ### Upload
 
-Pick files, submit. This is the one stage a person waits on — it answers in
-about a second. A refusal says which check failed: too large, unsupported
-type, or already held.
+Pick files, submit. This is the one stage a person waits on. A refusal says
+which check failed: too large, unsupported type, or already held.
 
 ### Documents
 
@@ -124,30 +142,45 @@ decomposing or summarising. **It says plainly when a number is wrong.**
 
 Every check is listed, whether or not anything failed it.
 
+A picked bridge fact offers no Redo: extracting a passage again leaves the
+bridges resting on it alone, and `make extract-bridge` is what rebuilds them.
+
 ### Topics
 
 Runs **topic modelling**, and it is the whole service in one screen:
 
-1. **The stored topic model** — five figures, each with a tooltip saying what
-   it counts
-2. **Model health** — one row per thing that has to hold, reading `OK` or
-   `Attention` with what to do. Stale models, unplaced passages, passages with
-   no language and a failed fit all surface here
-3. **Every topic in the model** — terms, size, table share, facts per passage
-4. **Topic map** — the pyLDAvis figure, with a caption explaining how to read
-   it, **including what the λ slider does**, which is the one control nobody
-   guesses
+1. **Overview** — four figures, each with a tooltip saying what it counts
+2. **Topic modelling** — three corpus-wide controls, **Fit all**, Stop and
+   Retry. **Fit all arms first**: the first press says that a fit replaces
+   the topics and what carries over, and a second, "Yes, fit", queues it.
+   Then the folds: **Analysis** holds the model health, one row per thing
+   that has to hold, reading `OK` or `Attention` with what to do — stale
+   models, unplaced passages, passages with no language and a failed fit all
+   surface here — and the **topic map**, the pyLDAvis figure for the language
+   picked; then how topic modelling works, and Configuration
+3. **Search and filters** — a label or term search, the language and whether
+   a topic counts towards coverage
+4. **Every topic in the model** — terms, size, the passages it dominates,
+   documents, facts per passage, coverage
 5. **One topic** — its figures, its terms, and the two controls that change
-   it: a label and the coverage checkbox
-6. **Fit the model** — three corpus-wide controls, with a note saying why none
-   can be per-topic
-7. **Delete** — behind a confirmation, warning that labels go with the topics
+   it, a label and the coverage checkbox, saved together. Save is disabled
+   while a fit is queued or running
+6. **Delete** — behind a confirmation, warning that labels go with the topics
 
 ### Questions
 
-Runs **question generation**. Filter by every column a question is classified
-by — status, answerable, the three scopes, the band, the planned band, the
-kind, the cognitive level, the answer form, and whether it follows another.
+Runs **question generation**. Filter by state, kind, cognitive level, answer
+shape, difficulty, whether it follows another, and **Released** — the set the
+last balanced draw chose. The API takes every other classification as a
+filter too; the page offers these.
+
+A picked question carries **Accept** and **Reject**, and each tooltip says what
+the verdict does to the release: Accept lets the next release draw it, Reject
+takes it out of the release and keeps the row.
+
+Below the table, **Build a workbook** writes the questions the filters select
+to an `.xlsx` — four sheets, and a Released column on the questions — and
+offers it for download.
 
 The Analysis fold carries which gate stopped what, the coverage, the
 cognitive-level spread, and the share where the planned band matched the
@@ -164,7 +197,7 @@ Two things the row carries that nothing else on a page does:
 | | From | Opens |
 |---|---|---|
 | The calls | `questions.span_id` and `questions.trace_id` | Phoenix. **Two links**, because they answer different questions: the span is the gate decision, the trace is the whole topic — the writer call with its prompt, the verifier's, and the phrasing judgements |
-| The prompt | `questions.prompt_version` and `question_type`, through `GET /prompts` | The prompt **as it was sent**, inline |
+| The prompt | `questions.prompt_version` and `question_type`, through `GET /prompts` | The prompt **as it was sent**, inline — both halves, system then user |
 
 Both degrade rather than break. A question written before the columns
 existed says so; a deployment with no `PHOENIX_BASE_URL` on the
@@ -197,7 +230,8 @@ The links come from `SERVICE_URLS`, built by compose out of the published
 ports. A service nobody published simply gets no link.
 
 This page also configures the **platform** settings the six stages share —
-the model, the encoders, the tokenizer and the language pipelines.
+the model, the encoders, the tokenizer and the language pipelines. Most of
+them are `fixed`, shown and not changeable here.
 
 ## Themes and colour
 
@@ -226,14 +260,17 @@ background of its own so it reads as a figure printed on white.
 
 | Setting | Where | What it does |
 |---|---|---|
-| `BACKEND_URL` | `.env` | The one address. `http://api:8000` from a container |
-| `PAGE_SIZE` | `.env` | Rows per page in the listings |
-| `PHOENIX_BASE_URL` | `.env` | Where a **browser** reaches Phoenix, for the trace and span links on a picked question. Optional: unset shows the ids as text. Taken as it stands rather than set over to a container name |
-| `LOG_LEVEL` | `.env` | The frontend logs through the same telemetry configuration as everything else |
+| `BACKEND_URL` | compose, from `BACKEND_CONTAINER_URL` in `configs/env/deployment.env`; the Makefile derives the host's | The one address it calls |
+| `PAGE_SIZE` | `configs/env/deployment.env` | Rows per page in the listings |
+| `PHOENIX_BASE_URL` | compose and the Makefile, from `PHOENIX_PORT` | Where a **browser** reaches Phoenix, for the trace and span links on a picked question. Optional: unset shows the ids as text. Taken as it stands rather than set over to a container name |
+| `LOG_LEVEL` | `configs/env/deployment.env` | The frontend logs through the same telemetry configuration as everything else |
 
-Both of the first two are **required**, and the error names the trap: being in
-`.env` alone is **not enough** — the variable also has to be listed in the
-`streamlit` service's `environment` in `compose.yaml`.
+The values are in
+[`configs/env/deployment.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/deployment.env).
+Both of the first two are **required**. Being in an env file alone is **not
+enough** — the variable also has to be listed in the `streamlit` service's
+`environment` in `compose.yaml`. A missing `PAGE_SIZE` raises an error that
+says so; a missing `BACKEND_URL` raises a bare `KeyError`.
 
 `server.maxUploadSize` in `frontend/.streamlit/config.toml` must be kept in
 step with `MAX_FILE_SIZE_MB`, **or Streamlit rejects the file before the API
@@ -250,15 +287,18 @@ on every interaction, which is why the tests run each one the same way.
 | `views/` | One module per page |
 | `lib/page.py` | The shared layout every view calls |
 | `lib/stage.py` | The one service a page runs, and the controls that move its queue |
-| `lib/catalog.py` | The search panel, the filter panel and the pager |
+| `lib/catalog.py` | The one panel holding the search box, the filters and the pager |
 | `lib/configure.py` | The configuration panel |
+| `lib/pipeline.py` | The Pipeline panel on Documents |
+| `lib/lineage.py` | The "How this was produced" fold on a picked row |
 | `lib/backend/` | The API clients, one module per group of calls |
 | `styles.css` | The custom styling |
 
 ## Known edges
 
-- **A variable in `.env` that is not in `compose.yaml` does not reach the
-  frontend.** The error says so by name, because it has caught people.
+- **A variable that is not in the `streamlit` service's `environment` in
+  `compose.yaml` does not reach the frontend.** For `PAGE_SIZE` the error
+  says so by name, because it has caught people.
 - **`MAX_FILE_SIZE_MB` and `server.maxUploadSize` are two numbers for one
   limit.** Streamlit enforces its own first.
 - **A page showing a spinner is not doing the work.** It moved rows and is

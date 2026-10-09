@@ -5,8 +5,10 @@
 ```bash
 git clone https://github.com/hazemkhaled-94/qa_generator.git
 cd qa_generator
-cp .env.example .env     # fill in every change_me_*
+make setup      # writes .env and configs/env/provider.env, fills every placeholder
+                # then name the model in .env
 make install
+make doctor     # checks the tools and the config, then asks the model one question
 make dev
 ```
 
@@ -21,7 +23,7 @@ make test-fast     # no spaCy, no pyright, no containers — seconds
 make lint
 make typecheck
 
-make test          # everything that gates
+make test          # everything that gates but smoke
 ```
 
 `make test-fast` is a smoke-check while editing, **not a substitute for
@@ -34,13 +36,18 @@ database:
 
 ```bash
 make extract-status
-make extract                       # drain once
-make extract SHA=<sha256>          # one document
+make extract-start SHA=<sha256>      # queue one document
+make extract                         # drain once; refuses while extract-worker runs
 ```
 
 The traceback is in your terminal, not in a container's log, and Ctrl-C stops
-it. **It is the same code the worker runs** — there is no second path, and
-`SKIP LOCKED` makes sharing the queue with a running worker safe.
+it. **It is the same code the worker runs** — there is no second path. The
+bare drain takes the whole queue, so narrow the verb before it, not the
+drain. `make` refuses a host drain while that stage's container worker is
+running and prints the command that stops it.
+
+A host drain is for developing a stage. **The container workers build the
+dataset**, and host parse, chunk and extract runs are kept off it.
 
 ## What CI requires
 
@@ -48,10 +55,12 @@ it. **It is the same code the worker runs** — there is no second path, and
 
 | Job | Runs |
 |---|---|
-| `static` | The `static/` layer, pyright included |
+| `setup` | Installs the dependencies and caches the virtualenv |
+| `static` | The `static/` layer, pyright included, and `make lint`, `make lint-imports` and `make deps` |
 | `unit` | Everything needing neither a container nor a served model |
 | `integration` | The container layers |
 | `smoke` | Builds both images and looks inside them |
+| `coverage` | Combines the three jobs' shares into one figure |
 
 See [Testing](Testing#continuous-integration).
 
@@ -59,7 +68,8 @@ See [Testing](Testing#continuous-integration).
 
 ### Every module and every public definition has a docstring
 
-195 modules, 788 of 789 public definitions. The one gap is a nested closure.
+ruff's pydocstyle rules (`D`, Google convention) hold every module and
+public definition to it in `make lint`.
 
 A docstring says **what**, and where there is a decision worth recording, it
 says **why that decision** — not what the code does line by line.
@@ -69,9 +79,10 @@ says **why that decision** — not what the code does line by line.
 Each owns a repository over the shared models and passes **plain dataclasses**
 across its own boundaries.
 
-Only three packages build a connection or load a model:
 [`database/`](Database-Schema), [`blob_store/`](Object-Storage) and
-[`nlp/`](The-NLP-Layer).
+[`llm/`](The-LLM-Layer) build the connections, and [`nlp/`](The-NLP-Layer)
+loads the language models, beside the two a stage loads itself: parsing's
+Docling converter and chunking's tokenizer.
 
 ### A service package re-exports nothing
 
@@ -111,8 +122,9 @@ ceiling **and the upgrade path**:
 
 Four places, and two tests enforce three of them:
 
-1. **`configs/env/backend.env`** — the long form, with the paragraphs
-   explaining how the default was arrived at
+1. **`configs/env/backend.env`** — or the one file its kind belongs in; a
+   name appears in exactly one. The long form, with the paragraphs
+   explaining how the value was arrived at
 2. **`backend/settings/catalog.py`** — the one-line version, its type, its
    bounds, and **what it stales**
 3. The stage's **`config.py`** — read it with one of the named readers
@@ -140,13 +152,18 @@ make migration m="add the dropped counts"
 ```
 
 **Read the generated revision before applying it.** Autogenerate compares
-tables, columns, indexes and constraints. It does **not** see:
+tables, columns, indexes, foreign keys and column comments. It does **not**
+see:
 
+- a CHECK constraint's body
 - a trigger
 - a data backfill
+- an extension
 - anything that has to happen in a particular order
 
-Both such cases in this history are written out by hand.
+The three trigger functions, the fifteen triggers and the two extensions in
+the initial revision are written out by hand for that reason, and
+`test_schema.py` compares every CHECK body against the models.
 
 ```bash
 make schema          # apply
@@ -161,9 +178,9 @@ it is merged.**
 
 ### A revision's docstring says *why*
 
-The diff says what. The one that removed `wrong_type` records the measurement
-that killed it — **the only place that finding is written down where it cannot
-drift.**
+The diff says what. Each revision after the initial one says what it
+changes and what was wrong before it — see
+[Database Schema](Database-Schema#the-thirteen-revisions).
 
 ## Adding a route
 
@@ -183,7 +200,8 @@ drift.**
 2. Write the migration that widens the CHECK constraint
 3. Implement it in the checker, in **cost order** — cheapest first
 4. Add it to the frontend's `_GATES` (questions) or the checks list (facts)
-5. Add a regression row to `tests/regression/test_fact_verdicts.py`
+5. Add a regression row to `tests/regression/test_fact_verdicts.py` or
+   `tests/regression/test_question_verdicts.py`
 
 `tests/static/test_frontend_vocabularies.py` will fail until step 4 is done.
 
@@ -234,8 +252,9 @@ Each service documents itself, **beside its code**. The root README points.
 | A `make` target | `docs/make.md` |
 | Anything a reader would meet | the relevant wiki page |
 
-Three services pin their README's existence and surface —
-`test_facts_pinned.py`, `test_topics_pinned.py`, `test_intake_pinned.py`.
+Five services pin their README's existence and surface, in three tests —
+`test_facts_pinned.py`, `test_topics_pinned.py`, and `test_intake_pinned.py`
+for ingestion, parsing and chunking.
 Changing a pinned surface **fails that test on purpose**: unfreezing means
 editing the test in the same commit and saying why.
 
@@ -259,5 +278,5 @@ messages carry the measurements behind the decisions.
 ---
 
 *Authoritative source:
-[`.claude/CLAUDE.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/.claude/CLAUDE.md)
-and the service READMEs*
+[`README.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/README.md#how-it-is-put-together),
+[`tests/README.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/tests/README.md) and the service READMEs*

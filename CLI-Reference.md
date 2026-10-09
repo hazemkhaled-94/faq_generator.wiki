@@ -20,29 +20,36 @@ python -m <stage>.run [--status|--start|--stop|--retry|--reclaim|--rerun]
 | `--stop` | Take back what has not begun | yes |
 | `--retry` | Return failed rows to the queue | yes |
 | `--rerun` | Queue every row again, finished ones included | yes |
-| `--reclaim` | Return a row a dead worker still holds, without waiting out its lease. **Narrow it** | **no** |
-| `--only SCOPE=VALUE` | Narrow the action to one item | — |
+| `--reclaim` | Return a row a dead worker still holds, without waiting out its lease. **Narrow it** with `--only` unless the stage is stopped | yes |
+| `--only SCOPE=VALUE` | Narrow the action to one item. Refused on a bare drain | — |
 | `--watch` | Drain, and keep draining | — |
 | *(no flag)* | **Drain the queue once, in the foreground, and stop** | — |
 
-Five of the six mirror the route beside them. `reclaim` does not, and
-deliberately: it is the only verb that moves an `in_progress` row, and it
-is safe only when a person knows the worker holding that row is gone. See
-[The Queue Model](The-Queue-Model#reclaim-the-sixth-and-why-it-has-no-route).
+All six mirror the route beside them. `reclaim` is the only verb that moves
+an `in_progress` row, and it is safe only when a person knows the worker
+holding that row is gone. The route asks for `?confirm=true` over a whole
+stage; the command line's help asks you to narrow it. See
+[The Queue Model](The-Queue-Model#reclaim-and-why-it-asks-to-be-narrowed).
+
+`--only` with nothing to narrow is refused: on its own, a drain takes the
+whole queue. A narrowed `--rerun` is refused too while rows outside it are
+queued, because the drain after it would take them as well; the refusal
+names the `--stop` that takes them back.
 
 The actions are **mutually exclusive** — two of them in one command silently
 ran only the first, so the parser refuses it.
 
 Run any of them with `--help`.
 
-## The five stage modules
+## The six stage modules
 
 ```bash
 python -m preprocessing.parsing.run   --status
 python -m preprocessing.chunking.run  --start --only document=<sha256>
 python -m extraction.run              --retry --only passage=42
 python -m topic_modelling.run         --discover
-python -m question_generation.run     --only topic=7
+python -m question_generation.run     --rerun --only topic=7
+python -m assessment.run              --start --only kind=question
 ```
 
 ### Which scopes each accepts
@@ -53,6 +60,7 @@ python -m question_generation.run     --only topic=7
 | `preprocessing.chunking.run` | `document=<sha256>` |
 | `extraction.run` | `document=<sha256>`, `passage=<id>` |
 | `question_generation.run` | `topic=<id>` |
+| `assessment.run` | `kind=<fact\|topic\|question>` |
 | `topic_modelling.run` | **none** — a fit has no scope to narrow to |
 
 A scope a stage does not accept, and a value its column cannot hold, are both
@@ -63,20 +71,22 @@ and `invalid_value`.
 
 A stage with an operation nobody else has declares it as one `Extra`, and
 the parser grows a flag for it — in the same mutually exclusive group as
-the five verbs.
+the six verbs.
 
 | Module | Extra flag | Does |
 |---|---|---|
 | `preprocessing.chunking.run` | `--revocabulary` | Re-read stored passages' language and lemmas. No re-chunk |
 | `extraction.run` | `--revalidate` | Re-judge every stored fact. **No model call** |
-| `extraction.run` | `--bridge` | Read each topic's passage groups for bridges |
+| `extraction.run` | `--bridge` | Read each topic's passage groups for bridges. Checks the model answers before it deletes any bridge, and refuses while an accepted question cites a bridge it would replace |
+| `extraction.run` | `--bridge --force` | The same, deleting those cited bridges anyway. `--force` is read off before the shared parser, so `--help` does not list it |
 | `extraction.run` | `--recap` | Re-apply the atomic cap. No model call |
 | `extraction.run` | `--embed` | Write the vectors onto passages and facts already stored. No model call, and **it does not apply the dedup gate** |
 | `question_generation.run` | `--reverify` | Re-check stored questions. No model call |
-| `question_generation.run` | `--balance` | Draw the balanced release |
+| `question_generation.run` | `--balance` | Draw the balanced release over every accepted question. **Refuses `--only`** |
+| `assessment.run` | `--enrol` | Create an assessment for every artefact that has none, without queuing any |
 
 **Topic modelling is the exception.** It builds its parser from a set of
-actions of its own rather than from the five plus extras, because it has no
+actions of its own rather than from the six plus extras, because it has no
 `--start` and no `--rerun` to extend. These sit in the same group as
 `--status`, `--stop` and `--retry`:
 
@@ -84,7 +94,8 @@ actions of its own rather than from the five plus extras, because it has no
 |---|---|---|
 | `topic_modelling.run` | `--discover` | Queue a fit; with no other flag, queue it **and** run it |
 | `topic_modelling.run` | `--visualise` | Write each stored figure to `topics/<language>.html` |
-| `topic_modelling.run` | `--delete` | Delete every topic, membership and figure |
+| `topic_modelling.run` | `--render [--language CODE]` | Redraw each language's figure, or one, from its stored model |
+| `topic_modelling.run` | `--delete` | Delete every topic, membership, figure and stored model |
 
 ## The other command lines
 
@@ -115,31 +126,57 @@ with. See [Configuration Reference](Configuration-Reference).
 
 ```bash
 python -m review.run --push facts        # facts | topic-labels | questions
+python -m review.run --push questions --all
+python -m review.run --push questions --ids 12,40
 python -m review.run --pull questions
 python -m review.run --status
+python -m review.run --delete            # the three review datasets. Irreversible
 ```
 
-Mutually exclusive, and **one is required**. See
+`--push`, `--pull`, `--status` and `--delete` are mutually exclusive, and
+**one is required**. `--all` pushes every row of that kind rather than a
+sample; `--ids` pushes exactly those questions. See
 [Review Workflow](Review-Workflow).
 
 ### Evaluation
 
 ```bash
-python -m evaluation.run --upload extraction
-python -m evaluation.run --score extraction
+python -m evaluation.run --upload extraction-golden   # extraction-golden | questions-golden | phrasing-golden
+python -m evaluation.run --score extraction-golden
+python -m evaluation.run --publish-prompts
 ```
 
 Mutually exclusive, one required. See
 [Evaluation Harness](Evaluation-Harness).
 
-## Running these directly
-
-The `make` targets source `configs/env/backend.env` and `.env` for you, in the
-same order the containers read them. Running a module directly means doing
-that yourself:
+### Archive
 
 ```bash
-set -a && . ./configs/env/backend.env && . ./.env && set +a
+python -m archive.run --status
+python -m archive.run --purge --table facts --older-than 30
+python -m archive.run --purge --all       # rows and objects alike. Irreversible
+python -m archive.restore                 # list the deletions by the minute
+SINCE=<time> python -m archive.restore    # put back everything deleted since
+```
+
+`--status` and `--purge` are mutually exclusive, one required. A purge names
+what it purges — `--table`, `--older-than` or `--all` — and `--all` is
+refused beside either of the others. `make restore-documents SINCE=<time>`
+wraps the restore. See [The Archive](The-Archive).
+
+## Running these directly
+
+The `make` targets source `configs/env/backend.env`,
+`configs/env/deployment.env`, `configs/env/provider.env` where it exists and
+`.env` for you, then build the host's addresses — `DATABASE_URL`,
+`S3_ENDPOINT`, `PHOENIX_BASE_URL` and the rest — out of the published ports
+(`LOADENV` and `DERIVED` in the
+[Makefile](https://github.com/hazemkhaled-94/qa_generator/blob/main/Makefile)).
+Running a module directly means doing that yourself:
+
+```bash
+set -a && . ./configs/env/backend.env && . ./configs/env/deployment.env && . ./.env && set +a
+export DATABASE_URL=postgresql+psycopg://$APP_DB_USER:$APP_DB_PASSWORD@localhost:$POSTGRES_PORT/$APP_DB_NAME
 PYTHONPATH=backend poetry run python -m extraction.run --status
 ```
 
@@ -171,14 +208,17 @@ That is what you want while developing a stage: the traceback is in your
 terminal, not in a container's log, and Ctrl-C stops it. **It is the same code
 the worker runs** — there is no second path.
 
-`FOR UPDATE SKIP LOCKED` makes it safe for a host drain and a worker container
-to share one queue rather than forbidden.
+`make` refuses a host drain while that stage's container worker is running,
+and prints the command that stops it. **The container workers build the
+dataset**: a host drain is for developing a stage, and host parse, chunk and
+extract runs are kept off the dataset.
 
 ## Exit codes
 
 `0` on success. Non-zero when the action could not be carried out — an
-unparseable `--only`, a scope the stage does not accept, or a service that
-could not be built because a setting is missing or invalid.
+unparseable `--only`, a scope the stage does not accept, `--only` with
+nothing to narrow, a model that does not answer before a one-off drain, or a
+service that could not be built because a setting is missing or invalid.
 
 **A failed row is not a non-zero exit.** A drain that processed ten rows and
 failed three succeeded: the failures are recorded against the rows, which is
