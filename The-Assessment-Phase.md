@@ -1,7 +1,8 @@
 # The Assessment Phase
 
-An LLM judge over every fact, topic and question, run **after** the whole
-pipeline and never during it. It records an opinion beside the checker's
+An LLM judge over the facts, topics and answerable questions — a sample of
+each kind, or all of them — run **after** the whole pipeline and never
+during it. It records an opinion beside the checker's
 verdict and **decides nothing**.
 
 ```bash
@@ -33,15 +34,21 @@ phase" everywhere a person does.
 [gates'](What-Is-A-Question). This phase writes neither. It writes
 `assessments.approved`, which no stage reads.
 
-That is not caution for its own sake. The measurement is on
-[Evaluation Harness](Evaluation-Harness): over nineteen labelled cases
-gpt-4.1 answered a phrasing judgement **7/7 in English and 6/12 in German**,
-which is chance. Half of this corpus is German. A phase that could reject
-rows would have thrown away good German questions on the strength of a coin.
+That is not caution for its own sake. A judge asked a phrasing judgement
+over labelled cases was **reliable in English and near chance in German**,
+and `make eval-phrasing` on [Evaluation Harness](Evaluation-Harness) scores
+one against the floor an uninformed judge reaches. Half of this corpus is
+German. A phase that could reject rows would have thrown away good German
+questions on the strength of a coin.
 
-What a judge is good for is the **disagreement**, and that is what this
-produces at corpus scale — where `make second-opinion` produced it for one
-run into a terminal.
+What a judge is good for is the **disagreement** — an artefact the pipeline
+kept and the judge refused — and that is what this produces at corpus
+scale. A question a person accepted over a gate counts as kept: it reads
+`accepted` beside the judge's verdict, and is a disagreement when the judge
+refused it. The Assessment page marks the disagreements, and
+`make review-push-questions IDS=` takes them to a
+[reviewer](Review-Workflow). Where they fell in the measured run is on
+[Measurements](Measurements#where-the-judge-and-the-checker-disagree).
 
 ---
 
@@ -68,7 +75,11 @@ here keeps one.
 
 **An artefact is approved only when every one of its metrics approves** —
 not a majority. An answer that is well-sourced and answers the wrong
-question is worth somebody's time even though two of its three passed.
+question is worth somebody's time even though five of its six passed.
+
+A metric the judge abstains on leaves a **thin** verdict, which is not
+known: its stored `approved` is false, and every reader counts it as thin
+— neither approved nor refused.
 
 ### `refusal` is the one no gate makes
 
@@ -88,7 +99,7 @@ the two would flag the most careful part of a difficult corpus.
 
 ### Unanswerable questions are not judged
 
-Two of the three question metrics ask whether the facts support the answer,
+Two of the six question metrics ask whether the facts support the answer,
 and a deliberately [unanswerable](What-Is-A-Question) question has none.
 Scoring it anyway would report the pipeline's most careful output as its
 worst.
@@ -103,11 +114,12 @@ them in the tests. A `hallucination` annotation here sits in the same
 Phoenix Evaluations view as one posted by anything else built on that
 package, and a reader sorts and charts them together.
 
-> `hallucination` is the confusable one. Its direction is **minimise**, so
-> `hallucinated` scores 1.0 and `factual` scores 0.0 — the opposite of the
-> other three. That is why `assessment_metrics.approved` is a **stored**
-> column rather than derived from the score: a reader summing across
-> metrics would be adding a hallucination rate to a relevance rate.
+> Three metrics score their good label **0.0**: `hallucination`
+> (`factual`), `toxicity` (`non-toxic`) and `refusal` (`answered`). The
+> first two are **minimised**; phoenix-evals calls `refusal` neutral. That
+> is why `assessment_metrics.approved` is a **stored** column rather than
+> derived from the score: a reader summing across metrics would be adding a
+> hallucination rate to a relevance rate.
 
 **The prompts are this repository's**, for three reasons the shipped ones
 cannot meet:
@@ -143,12 +155,16 @@ corpus costs one statement per kind rather than a model call per row. That
 is [topic modelling's](Stage-Topic-Modelling) arrangement — asking is what
 creates the work — reached from the other direction.
 
-`make assess-enrol` does the first half alone, which is the dry run: how
-many artefacts this would cost a model call each, **before anybody pays for
-them**.
+`make assess-enrol` does the first half alone: it writes the `new` rows and
+says how many artefacts this would judge, **before anybody pays for them**.
 
 Enrolment ignores `--only`. A row sitting `new` costs nothing and no worker
 looks at one, so enrolling a kind nobody asked to judge yet is free.
+
+The queue takes no lease of its own: an assessment is claimed, held and
+swept on the
+[same heartbeat lease](The-Queue-Model#leases-and-why-every-failure-is-recoverable)
+as every other stage's row.
 
 ---
 
@@ -156,8 +172,8 @@ looks at one, so enrolling a kind nobody asked to judge yet is free.
 
 A model call per metric: **three per fact, two per topic, six per
 question.** A corpus of twenty thousand facts is sixty thousand calls, which
-is why the default is a **sample of 200 per kind, newest first** and why the
-phase ships off.
+is why the default is a **sample per kind (`ASSESSMENT_SAMPLE`), newest
+first** and why the phase ships off.
 
 `ASSESSMENT_KINDS=question` is the setting that buys the most: the questions
 are the deliverable, and they are the artefact whose `qa_correctness`
@@ -171,17 +187,17 @@ embedder, no NLI model — so it is also the cheapest stage to
 
 ## Where a verdict shows up
 
-Six places, which is the point of it being a phase rather than a script.
+Seven places, which is the point of it being a phase rather than a script.
 
 | Where | What it shows |
 |---|---|
 | **Postgres** | `assessments` and `assessment_metrics`. The truth |
 | **Phoenix** | One annotation per metric plus an `assessment` summary. `annotator_kind` is **LLM**, against **CODE** for the gates |
-| **The API** | `/assessment`, `/assessment/quality`, `/assessment/plan`, and the queue verbs |
+| **The API** | `/assessment`, `/assessment/quality`, `/assessment/plan`, `POST /assessment/enrol`, and the five queue verbs |
 | **The UI** | The Assessment page — a tab per artefact kind, a search over the judge's own reasoning, and a checkbox per kind deciding what the queue verbs act on |
 | **Dagster** | The `assessments` asset, last in the graph, with a `judge_agrees_with_the_checker` check that never fails |
 | **Argilla** | A `judge` field and two metadata terms on all three datasets |
-| **The export** | Two columns on the Questions sheet and an Assessment sheet of its own |
+| **The export** | Three columns on the Questions sheet (`Judge`, `Judge refused by`, `Why the judge said so`) and an Assessment sheet of its own |
 
 The Phoenix summary scores 1.0 for approved, so a project's mean under that
 name **is** the approval rate. The per-metric scores keep phoenix-evals' own
@@ -195,12 +211,19 @@ annotation and not the run.
 
 ## Configuration
 
-| Setting | Where | Default | What it does |
-|---|---|---|---|
-| `ASSESSMENT_ENABLED` | `.env` | `false` | Whether the phase runs at all |
-| `ASSESSMENT_JUDGE_MODEL` | `.env` | — | Who judges. **Not `LLM_MODEL`**: a model asked whether its own facts follow from its own evidence says yes, and the worker warns on every start when it is unset |
-| `ASSESSMENT_KINDS` | `backend.env` | `fact,topic,question` | Which artefacts are judged |
-| `ASSESSMENT_SAMPLE` | `backend.env` | 200 | How many of each kind one `start` enrols, newest first. `0` is all of them |
+| Setting | Where | What it does |
+|---|---|---|
+| `ASSESSMENT_ENABLED` | `.env` | Whether the phase runs at all |
+| `ASSESSMENT_JUDGE_MODEL` | `.env` | Who judges on the host. **Not `LLM_MODEL`**: a model asked whether its own facts follow from its own evidence says yes, and a judge named as the writer is warned about. Unset, nothing is judged — the writer never judges itself — and `make assess-status` says so |
+| `ASSESSMENT_JUDGE_CONTAINER_MODEL` | `.env` | Who judges in `assess-worker`, which does not read `ASSESSMENT_JUDGE_MODEL`. Unset, the worker judges nothing and its log says it refuses to claim work |
+| `ASSESSMENT_KINDS` | `backend.env` | Which artefacts are judged |
+| `ASSESSMENT_SAMPLE` | `backend.env` | How many of each kind one `start` enrols, newest first. `0` is all of them |
+| `ASSESSMENT_STRATIFY` | `backend.env` | Whether that sample spans every language, and every type of question, in an order fixed by a hash of the id, instead of taking the newest. Drawn again, it is the same rows |
+
+The values are in
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env).
+A value the phase cannot read is refused when it is written, as every other
+stage's is.
 
 ---
 
@@ -209,11 +232,15 @@ annotation and not the run.
 - **It decides nothing.** No stage reads `assessments.approved`.
 - **`make assess` prints one line and stops** when `ASSESSMENT_ENABLED` is
   not true.
-- **Every artefact `failed` after a run** usually means
-  `ASSESSMENT_JUDGE_MODEL` names a model that is not served. The verdicts
-  already recorded are unaffected; `make assess-retry`.
-- **Enrolment is free and judging is not.** `assess-enrol` is the dry run.
-- **Unanswerable questions are skipped**, not failed.
+- **A judge that cannot be reached fails a row; it does not refuse an
+  artefact.** One that will not answer at the start claims nothing; one
+  lost mid-run fails the rows it held. The verdicts already recorded are
+  unaffected; `make assess-retry`.
+- **A thin verdict is neither approved nor refused.** Its stored
+  `approved` is false; every reader counts it as thin.
+- **Enrolment is free and judging is not.** `assess-enrol` writes the `new`
+  rows and judges none of them.
+- **Unanswerable questions are not enrolled.** They have no answer to judge.
 
 ---
 

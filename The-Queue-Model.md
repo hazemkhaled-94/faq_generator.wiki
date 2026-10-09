@@ -30,8 +30,13 @@ chose.
 
 ## A stage selects on its own status column and nothing else
 
-Chunking never reads `parse_status`. That is the whole contract between two
-stages that own different columns of the same `documents` row.
+Chunking never claims on `parse_status`. That is the whole contract between
+two stages that own different columns of the same `documents` row.
+
+The one thing read beside it is `ready`, and chunking is the only stage
+that declares one: its `start` and `rerun` queue only documents parsing has
+finished. It says which rows may enter the queue, never which a worker may
+take.
 
 | Stage | Queue lives on | Column |
 |---|---|---|
@@ -54,8 +59,9 @@ workers would fight over one row.
 
 ## The five verbs
 
-Every stage answers the same five, and each is the same operation whether you
-reach it by route, by `make`, or by the CLI.
+Every stage answers the same five, and `status` beside them, and each is the
+same operation whether you reach it by route, by `make`, or by the CLI.
+Topic modelling is [the exception](#topic-modelling-is-the-exception).
 
 | Verb | Moves |
 |---|---|
@@ -66,8 +72,11 @@ reach it by route, by `make`, or by the CLI.
 | `rerun` | every row to `pending`, finished ones included, **skipping what a worker holds right now** |
 | `reclaim` | an `in_progress` row back to `pending`, without waiting out its lease |
 
-All of them answer **202** and return at once over HTTP. **None of them does
+All five answer **202** and return at once over HTTP. **None of them does
 the work.** The worker picks them up on its next poll.
+
+From the command line, `--rerun` first checks that the stage's model
+answers, so a model that will not answer leaves every stored row as it was.
 
 ### `reclaim`, and why it asks to be narrowed
 
@@ -80,7 +89,9 @@ long as the whole worst case the work might have taken.
 The automatic version is the lease sweep, and it stays the normal one: a
 row a *live* worker holds must not be given to a second. `reclaim` is the
 deliberate one, and it is worth having separately because **a person knows
-the worker is gone and the lease cannot**.
+the worker is gone and the lease cannot**. A killed worker loses its rows
+to the sweep in five minutes, so this verb is for when five minutes is too
+long to wait.
 
 It has a route as well — `POST /{stage}/{scope}/{value}/reclaim`, with
 `?confirm=true` needed for the unnarrowed form:
@@ -107,6 +118,9 @@ The claim is **timestamped rather than held as a row lock**, because the work
 that follows runs for minutes and a held transaction that long is a problem of
 its own.
 
+A queue **claims nothing while the database is not at the code's migration
+head**, and says so once.
+
 Extraction claims **one passage at a time, not one document**, so the work
 divides evenly between workers and a passage nobody can read fails only
 itself.
@@ -123,6 +137,9 @@ the next drain of that stage**, with
 
 recorded against it, rather than being left claimed and invisible. `retry`
 then returns it to the queue.
+
+A worker whose row was swept and claimed again **cannot finish, fail or
+refresh it**: each checks the claim time it wrote.
 
 **There is no state a row can reach that nothing can move it out of.**
 
@@ -176,6 +193,11 @@ A scope a stage does not accept is a 404 `unknown_scope`; a value its column
 cannot hold is a 400 `invalid_value`. Both are one exception internally,
 carrying a code for the API and a message for the terminal.
 
+On the command line `--only` is also refused with nothing to narrow — on a
+bare drain, which takes the whole queue — and on a `--rerun` while rows
+outside it are queued, because the drain after the rerun would take them
+too.
+
 ## Topic modelling is the exception
 
 It has **no `new` rows and so no `start`**, and no `rerun`.
@@ -224,8 +246,10 @@ That is what you want while developing a stage: the traceback is in your
 terminal, not in a container's log, and Ctrl-C stops it. It is the same code
 the worker runs — there is no second path.
 
-`SKIP LOCKED` makes it safe for a host drain and a worker container to share
-one queue rather than forbidden.
+It **refuses while that stage's container worker is running**, and prints
+the command that stops it; with no container engine answering it cannot
+tell, and drains. The container workers build the dataset: host parse,
+chunk and extract runs are kept off it.
 
 ## A stage's failure is never a 500
 

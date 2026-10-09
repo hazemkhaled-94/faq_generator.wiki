@@ -8,9 +8,13 @@ somewhere for a person to disagree.**
 
 | Dataset | The decision | Lands in |
 |---|---|---|
-| `facts` | Does the statement follow from the evidence, and stand on its own? | `facts.reviewed_verdict` |
-| `topic-labels` | Is this a good name for these terms, and is it a subject worth asking about? | `topics.label`, `topics.include_in_coverage` |
-| `questions` | Would somebody ask this, and is the answer right? | `questions.status` |
+| `4-facts` | Does the statement follow from the evidence, and stand on its own? | `facts.reviewed_verdict` |
+| `5-topic-labels` | Is this a good name for these terms, and is it a subject worth asking about? | `topics.label`, `topics.include_in_coverage` |
+| `6-questions` | Would somebody ask this, and is the answer right? | `questions.status` |
+
+The number is the stage that produced the kind, the same one Phoenix's
+projects and Dagster's groups carry. The command line still takes the bare
+name: `--push facts`, not `--push 4-facts`.
 
 Argilla is where **a hundred of those decisions get made in a row** instead of
 one at a time through a table.
@@ -34,21 +38,24 @@ make review-pull-facts       # write the submitted verdicts back
 make review-push-topics
 make review-pull-topics
 make review-push-questions   # a sample, spread over the gates
+make review-push-questions IDS=12,34,56   # exactly these: the Assessment page's disagreements
 make review-pull-questions
-make review-status           # how much has been looked at
+make review-status           # how much has been looked at, and who agreed
 
-make review                  # push all three samples in one go
-make review-all              # every row of every kind, not a sample
+make review                  # push both samples and every topic in one go
+make review-all              # every row of every kind still to review, not a sample
 make pull                    # pull all three back
+make review-delete           # delete the three review datasets, and no other
 ```
 
 ### A sample, or the corpus
 
-`REVIEW_SAMPLE_SIZE` rows spread over the verdicts is the default, and it
-is what `make review` sends. `make review-all` sends **every row of every
-kind** instead, one dataset per kind either way, so Argilla holds the
-corpus and the reviewer filters there rather than taking what a draw
-offered.
+`REVIEW_SAMPLE_SIZE` facts or questions spread over the verdicts is the
+default, and it is what `make review` sends; topics are pushed whole every
+time. `--all` (`make review-all` over all three kinds) sends **every fact
+nobody has reviewed and every question not already answered in Argilla**
+instead, one dataset per kind either way, so Argilla holds the corpus and
+the reviewer filters there rather than taking what a draw offered.
 
 The sample is the right shape when the question is "how are we doing". The
 corpus is the right shape when somebody is working through it.
@@ -59,11 +66,14 @@ Underneath, one command line:
 
 ```bash
 python -m review.run --push facts
+python -m review.run --push facts --all
 python -m review.run --pull questions
 python -m review.run --status
+python -m review.run --delete
 ```
 
-The three are mutually exclusive and one is required.
+`--push`, `--pull`, `--status` and `--delete` are mutually exclusive and one
+is required. `--all` and `--ids` modify a push.
 
 ## Why the samples are stratified
 
@@ -79,13 +89,17 @@ document was extracted first**.
 a whole corpus is the interesting one — and a proportional sample would never
 show it.
 
-`REVIEW_SAMPLE_SIZE` (200) is split across the groups.
+`REVIEW_SAMPLE_SIZE` is split across the groups.
 
 ## Where each verdict lands
 
 Two of the three write through **routes that already existed**: a verdict
 given here and one given on the Questions or Topics page are the **same
 write**, which is what keeps `labelled_by` honest about who named a topic.
+
+A person's accept on a question **stands**: a rule gate never overrules it.
+Re-verify judges such a question on its facts alone, so only a lost fact
+rejects it.
 
 ### Facts needed a column of their own
 
@@ -98,28 +112,46 @@ then be gone **with nothing saying it had been**.
 `reviewed_verdict` is its own column — the same split questions already have
 between `status` and `rejected_reason`.
 
+A person's `rejected` there **binds**: question generation never writes from
+that fact, and re-verify rejects a question resting on it as
+`source_changed`. An `accepted` there changes nothing.
+
 ## A pull takes only submitted answers
 
 Argilla saves a **draft** the moment a record is touched.
 
 Writing one back would record **an opinion nobody has finished having**.
 
+Of the submitted answers, a pull applies one only when it is **newer than
+the row's last decision** — its creation, a verdict, or a change of status
+— and skips an answer whose row **no longer reads as its record**. A record
+whose reviewers **disagree** is left for a person to settle: neither answer
+is applied, and the pull logs its id.
+
+A topic answer without a name keeps the topic's own name and `labelled_by`,
+and one without a coverage answer keeps its coverage.
+
 ## Configuration
 
 Tuning, from `configs/env/review.env`, in git:
 
-| Setting | Default | What it does |
-|---|---|---|
-| `REVIEW_SAMPLE_SIZE` | 200 | Records per push, split across the groups |
-| `REVIEW_REVIEWER` | unset | What to call the reviewer in a row's provenance. **Its absence means something**: a deployment with one annotator does not need to say who each time |
+| Setting | What it does |
+|---|---|
+| `REVIEW_SAMPLE_SIZE` | Records per push, split across the groups |
+| `REVIEW_REVIEWER` | **Read and not used**: no column records who reviewed a row |
 
-Where Argilla is, from `.env`, **not** in git:
+Where Argilla is, from `configs/env/deployment.env` and `.env`:
 
-| Setting | Default | What it does |
-|---|---|---|
-| `ARGILLA_API_URL` | `http://localhost:6900` | **The host's address** |
-| `ARGILLA_API_KEY` | — | Argilla shows it under "My settings". **Not `ARGILLA_PASSWORD`** |
-| `ARGILLA_WORKSPACE` | `qa_generator` | One per deployment, so two people reviewing two corpora do not annotate each other's rows |
+| Setting | What it does |
+|---|---|
+| `ARGILLA_API_URL` | **The host's address**, derived by the Makefile from `ARGILLA_PORT` in `deployment.env` |
+| `ARGILLA_API_KEY` | In `.env`, **not** in git. Argilla shows it under "My settings". **Not `ARGILLA_PASSWORD`** |
+| `ARGILLA_WORKSPACE` | In `deployment.env`. One per deployment, so two people reviewing two corpora do not annotate each other's rows |
+
+The values are in
+[`configs/env/review.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/review.env)
+and
+[`configs/env/deployment.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/deployment.env).
 
 ## Infrastructure
 
@@ -140,16 +172,21 @@ poetry run pytest tests/unit/review
 |---|---|
 | `test_records.py` | How a review sample is drawn, and what a record carries |
 | `test_service.py` | Bringing verdicts home |
+| `test_review_cli.py` | The command line, and what it refuses |
 
-Neither reaches a network.
+None of them reaches a network.
 
 ## Known edges
 
 - **`ARGILLA_API_KEY` is not `ARGILLA_PASSWORD`.** The key is under "My
   settings" in the UI. This has caught everybody once.
 - **A draft is not pulled.** Only a submitted answer comes home.
-- **A push replaces what a previous push left.** The Argilla dataset is a
-  disposable copy, not an accumulating record.
+- **A push adds to a dataset and never empties it.** Every answer stays,
+  which is why a pull applies one only when it is newer than the row's
+  last decision. `make review-delete` deletes the three review datasets,
+  and no other.
+- **Reviewers who disagree are not applied.** Both answers stay in Argilla
+  for a person to settle.
 - **`extract-revalidate` does not touch `reviewed_verdict`.** That is why it
   is a separate column.
 - **This never runs in a container.** No image carries the Argilla client.

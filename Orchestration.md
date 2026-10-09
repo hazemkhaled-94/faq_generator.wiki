@@ -34,6 +34,10 @@ disagreement rather than acting on it. See
 
 Materialising one **starts that stage and waits for the workers to drain it**.
 
+Each asset reads its run's id from the run and passes it to the stage route
+it starts, so the rows a Dagster run produced carry **that run's** id, and
+`GET /lineage` leads from a fact back to it.
+
 ### Failed rows are an asset check, not an exception
 
 A failed row is **not a failed run** — the rest of the corpus went through,
@@ -41,6 +45,9 @@ the reason is recorded against the row, and `retry` is what moves it.
 
 Raising would stop every later stage **because one document of four hundred
 was a scanned image.**
+
+One builder makes every stage's failed-rows check, `nothing_failed`, the
+topics asset's included.
 
 `topics` is written out separately rather than built by the factory, because a
 fit is **asked for** rather than begun: there are no `new` rows to start.
@@ -52,25 +59,27 @@ reach `ORCHESTRATION_DRAIN_TIMEOUT_SECONDS`.
 
 | | |
 |---|---|
-| The **`corpus` job** | Every stage, end to end. Run it by hand from the UI |
-| The **`nightly_corpus` schedule** | **02:00 UTC**. A refit is corpus-wide and goes stale on every new document, which is the one thing worth a clock |
-| The **`arrivals` sensor** | Polls parsing every minute and requests a run when documents are sitting `new`. **This is what makes the pipeline unattended** |
+| The **`corpus` job** | Every stage **but the topic fit**, in order. Run it by hand from the UI, from `make pipeline` or `make all`, from the Run button, or from `POST /pipeline/run` |
+| The **`nightly_corpus` schedule** | The `corpus` job at **02:00 UTC**, so it fits no topics |
+| The **`arrivals` sensor** | Polls parsing every minute and requests a run when documents other than the ones it last asked about are sitting `new` and `INGESTION_OPEN` is on. It requests none while a corpus run is going, while parsing has rows queued or in progress, or after a stopped run. **This is what makes the pipeline unattended** |
 
 **The schedule and the sensor both ship stopped**, and are switched on in the
-UI.
+UI or through `PUT /pipeline/automation`. `make auto` and `make manual`
+switch the sensor alone, and fail unless Dagster reports it switched.
 
 > A stack that starts running the pipeline the moment it comes up is one
 > nobody chose.
 
 `make up` starts the webserver and the daemon with everything else. Starting
 them costs nothing on its own: both triggers ship stopped, so the webserver
-serves an asset graph and the daemon ticks nothing until one is switched on.
+serves an asset graph and the daemon ticks only the watching sensor below
+until one is switched on.
 
 ## A fourth that only watches, and ships running
 
 | | |
 |---|---|
-| The **`progress` sensor** | Polls every stage's `/status` every 30 seconds and files an `AssetMaterialization` whenever a stage's worked count has risen |
+| The **`progress` sensor** | Polls every stage's `/status` every 30 seconds and files an `AssetMaterialization` when a stage's worked count has risen or its worked rows are other rows at the same count, and an `AssetCheckEvaluation` when its failed count has moved. **While a corpus run is going it files nothing** and only moves its cursor: the run's own assets record that work |
 
 Without it Dagster saw only its **own** runs. Every other way of setting a
 stage going — `make extract`, `POST /extraction/start`, the Start button, a
@@ -86,10 +95,11 @@ the point: those three *decide that work should happen*, and a deployment
 should opt into that. This one only watches, and **a watcher nobody
 switched on is a graph that is quietly wrong**.
 
-Its cursor holds the last count seen per stage, so a tick that finds
-nothing new reports nothing. The first tick after an empty cursor records
-every stage that has produced anything — which is how a graph that has been
-running for weeks without this catches up in one poll.
+Its cursor holds the last worked and failed counts per stage and the
+`/status` digests of the worked rows, so a tick that finds none of them
+moved reports nothing. The first tick after an empty cursor records
+every stage that has produced or failed anything — which is how a graph
+that has been running for weeks without this catches up in one poll.
 
 ## Why the stages did not move into Dagster
 
@@ -106,7 +116,8 @@ It runs in an image of its own — **372 MB** against the backend image's
 model.
 
 It is given **no `DATABASE_URL` and no object store credentials**, and
-`tests/smoke/test_compose.py` pins that.
+`tests/smoke/test_compose.py` pins that. The database credential it does
+hold is for its own run storage, the `dagster` database.
 
 > A process that cannot reach the application tables **cannot grow a second
 > way of moving a row** that disagrees with the other three.
@@ -126,12 +137,18 @@ make dagster-dev          # the same code location on the host,
 
 From `configs/env/orchestration.env`, which is in git:
 
-| Setting | Default | What it does |
-|---|---|---|
-| `ORCHESTRATION_DRAIN_TIMEOUT_SECONDS` | 28800 (8 h) | How long an asset waits for a stage to drain. **Giving up is not failing the rows** |
-| `ORCHESTRATION_POLL_SECONDS` | 15 | How often it asks |
+| Setting | What it does |
+|---|---|
+| `ORCHESTRATION_DRAIN_TIMEOUT_SECONDS` | How long an asset waits for a stage to drain. **Giving up is not failing the rows** |
+| `ORCHESTRATION_POLL_SECONDS` | How often it asks |
 
-Plus `BACKEND_URL`, which is the only address it holds.
+The values are in
+[`configs/env/orchestration.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/orchestration.env).
+
+Plus `BACKEND_URL`, the only address its assets and sensors call, and
+`INGESTION_OPEN` from `configs/env/backend.env`: whether `arrivals` may start
+a run at all. Off, it starts none, so it undoes no Stop. The containers also
+hold their run-storage database's address and the trace collector's.
 
 The instance and its one code location are configured in `configs/dagster/` —
 `dagster.yaml` for run storage (in the `dagster` database) and
@@ -141,7 +158,7 @@ The instance and its one code location are configured in `configs/dagster/` —
 
 | Tool | Why this one |
 |---|---|
-| **Dagster** | Assets, checks, a schedule and a sensor, with a UI and a run history, in one dependency |
+| **Dagster** | Assets, checks, a schedule and sensors, with a UI and a run history, in one dependency |
 | **requests** | The stage routes. **The only thing this package talks to** |
 | **telemetry** | The same logging and tracing every other process installs, so its lines land in the same index under the same field names and its spans join the trace the API continues |
 
@@ -153,10 +170,11 @@ poetry run pytest tests/unit/orchestration
 
 | File | Covers |
 |---|---|
-| `test_definitions.py` | The code location as Dagster loads it: the assets, the job, and **that both triggers ship stopped** |
-| `test_orchestration_client.py` | The stage routes as the orchestrator reads them |
-| `test_sensor.py` | When it decides the pipeline should start |
-| `tests/smoke/test_compose.py` | That it holds **no database credential** |
+| `test_definitions.py` | The code location as Dagster loads it: the assets, the job and the fit it leaves out, **that both triggers ship stopped**, and that the instance caps the corpus at one run |
+| `test_assets.py` | What the asset and check bodies report, against a stand-in backend |
+| `test_orchestration_client.py` | The stage routes as the orchestrator reads them, and the run it carries into them |
+| `test_sensor.py` | When it decides the pipeline should start, and what it records for the work it did not |
+| `tests/smoke/test_compose.py` | That it holds **no credential for the application database or the object store** |
 
 None of these reaches a network.
 
@@ -168,11 +186,18 @@ None of these reaches a network.
 - **The two triggers ship stopped and stay stopped across a restart** until
   somebody switches them on in the UI. `progress` is the exception and
   ships running: it starts nothing.
-- **A materialisation no longer means Dagster ran it.** `progress` files
-  one for work any surface set going, which is the point — the graph is a
-  record of the pipeline rather than of this orchestrator.
+- **A materialisation no longer means Dagster ran it.** Outside a corpus
+  run, `progress` files one for work any surface set going, which is the
+  point — the graph is a record of the pipeline rather than of this
+  orchestrator.
+- **A second corpus run waits rather than racing.** `max_concurrent_runs: 1`
+  queues it. `POST /pipeline/run` refuses it with a 409, holding an
+  advisory lock from that check through the launch.
+- **A run draws no release.** The `corpus` job ends at `assessments`;
+  `make questions-balance` draws one.
 - **Deleting this directory changes nothing about the pipeline.**
-- **The orchestrator cannot fix a row.** No database access, by design.
+- **The orchestrator cannot fix a row.** No access to the application
+  database, by design.
 
 ## Next
 
