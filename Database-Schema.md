@@ -18,7 +18,7 @@ ingest_events ──▶ documents ──▶ passages ──▶ facts ──▶ q
 
 | Table | Holds | Written by |
 |---|---|---|
-| `ingest_events` | Every upload attempt, refused ones included | [Ingestion](Stage-Ingestion) |
+| `ingest_events` | Every upload attempt that declares its length, refused ones included | [Ingestion](Stage-Ingestion) |
 | `documents` | One row per kept document, keyed by the SHA-256 of its bytes | ingestion, then each stage's own column |
 | `passages` | Text, numbered sentences, lemmas, language, table cells, bbox, heading trail | [Chunking](Stage-Chunking) |
 | `facts` | One claim each, with its verdict, rejection code and provenance | [Extraction](Stage-Extraction) |
