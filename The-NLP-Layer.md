@@ -16,7 +16,7 @@ That is what lets the fact checks run without a served model, and it is why
 |---|---|
 | **The LLM** | Decides *what* to extract — the reading |
 | **spaCy** | Judges *what was extracted* — the verdict |
-| **The encoders** | Answer one narrow question each, where a rule cannot and a served model is too slow to ask 3,000 times |
+| **The encoders** | Answer one narrow question each, where a rule cannot and a served model is too slow to ask once per candidate |
 
 Keeping those apart is what makes a re-judgement possible without a model
 call. **spaCy is never used to decide what to extract.**
@@ -35,10 +35,10 @@ of them.
 
 ### One call, one judgement
 
-`entailment.py` answers **one** question about **one** premise and **one**
-hypothesis, and a caller wanting two makes two calls. What it replaces is a
-prompt that asked a served model for four judgements at once and confused
-them.
+`entailment.py` answers **one** question about each premise and hypothesis
+pair: `judge_all` takes several pairs in one forward pass and returns one
+verdict for each, judged on its own. What it replaces is a prompt that asked
+a served model for four judgements at once and confused them.
 
 Two kinds of head are accepted and **each score is read off the label the
 model put beside it, never off a position**: a three-way NLI model naming
@@ -50,10 +50,10 @@ are ordered opposite ways round.
 The two-way heads are wanted rather than tolerated.
 `bge-m3-zeroshot-v2.0` reads **8,192 tokens** where
 `mDeBERTa-v3-base-xnli` reads 512, and a premise here is a passage already
-sized to 512 — so the three-way model would truncate exactly the text the
-judgement rests on. What a two-way head cannot do is tell "says something
-different" from "does not address it", and both are refusals here, so it
-costs this caller nothing.
+sized to `EMBEDDING_MAX_TOKENS` — so the three-way model would truncate
+exactly the text the judgement rests on. What a two-way head cannot do is
+tell "says something different" from "does not address it", and both are
+refusals here, so it costs this caller nothing.
 
 What an encoder returns is a **probability**, which is the other reason to
 prefer it to a served model answering true or false: a boolean carries no
@@ -76,14 +76,15 @@ not called; everything else falls through to it.
 The span decode is written out rather than left to
 `pipeline("question-answering")`, which **transformers 5 removed**.
 
-### One setting, three windows
+### Two settings, three windows
 
-`ENCODER_MAX_TOKENS` is a **ceiling a deployment asks for**, not a length
-handed to a model. The encoders disagree about what is possible —
+`EMBEDDING_MAX_TOKENS` is the ceiling a deployment asks for the embedder, and
+`ENCODER_MAX_TOKENS` the one it asks for the other two. Each is a **ceiling**,
+not a length handed to a model. The encoders disagree about what is possible —
 `bge-m3-zeroshot-v2.0` reads 8,192 and `xlm-roberta-large-squad2` reads 512
-— so each is held to its own window, read off the tokenizer. Raising the
-setting for the first would otherwise hand the second a length its position
-embeddings do not have.
+— so each is held to its own window, read off the tokenizer. Raising
+`ENCODER_MAX_TOKENS` for the first would otherwise hand the second a length
+its position embeddings do not have.
 
 ## What it produces
 
@@ -103,7 +104,10 @@ rule-based one breaks German legal text on `Abs.`, `Nr.` and `z. B.`.
 
 ### The finite-verb count
 
-Stored as `predicates` on each numbered unit. It does two jobs:
+Stored as `predicates` on each numbered unit, and it counts the independent
+ones only: a finite verb inside a relative or other subordinate clause is not
+counted, while two main clauses joined by *und* are two claims. It does two
+jobs:
 
 - It tells a sentence that **asserts** something from a heading or a caption
   — which is how extraction decides a passage is not worth a model call at
@@ -128,24 +132,26 @@ Three deliberate exclusions sit inside that:
 | Excluded | Why |
 |---|---|
 | **Web addresses** | Markdown renders a link as `[text](url)` and the tokenizer offers every path segment as a word. One repeated link put `publikationen`, `fokus`, `im` and `en` among the most widespread terms in a corpus |
-| **Non-alphabetic or single-character lemmas** | A lemmatiser handed a word from another language returns the placeholder `--` |
-| **Lower-case nouns in a `NLP_CAPITALISED_NOUNS` language** | The German pipeline tags the English `the`, `and` and `of` as proper nouns, **and they otherwise reach the top terms of a German topic** |
+| **Lemmas with no letter, or of one character** | A lemmatiser handed a word from another language returns the placeholder `--`. Any letter rather than every one, so a hyphenated compound such as `KI-Verordnung` is kept |
+| **Lower-case nouns in a `NLP_CAPITALISED_NOUNS` language** | The German pipeline tags the English `the`, `and` and `of` as proper nouns, **and they otherwise reach the top terms of a German topic**. A capital after the first letter, as in `eGovernment`, marks a name and is kept |
 
 ### Language detection
 
 Detected on the **passage**, not inherited from its document.
 
-45 of one corpus's passages are German inside an English-labelled file, and a
-document-wide label read every one of them with the wrong pipeline.
+Passages of one language sit inside documents labelled the other
+([Measurements](Measurements) has the count), and a document-wide label read
+every one of them with the wrong pipeline.
 
 The detector may **only answer with a language `NLP_MODELS` names**, because
 an answer with no pipeline behind it is a passage nothing can read. Web
 addresses are stripped before detection, and the length floor is measured on
 what is left.
 
-A passage too short to judge — under 40 characters of prose — gets `NULL`,
-which puts it outside every topic model and outside question generation.
-`NLP_DEFAULT_LANGUAGE` is the document-level fallback.
+A passage too short to judge — under 40 characters of prose — keeps its
+document's language, and so does a table. It is `NULL` only when its document
+has no language either. `NLP_DEFAULT_LANGUAGE` is the pipeline a text is read
+with when its language is unknown or not one `NLP_MODELS` names.
 
 ## What the checks read
 
@@ -159,7 +165,8 @@ The fact checks are **structural**, read off a dependency parse:
 | Interrogatives | `compound` — **more than one interrogative word is two questions** |
 | Lemmas | The overlap measures behind `off_topic` and `answerable_elsewhere` |
 
-**There are no similarity thresholds anywhere.**
+**No fact check reads a similarity.** The one similarity threshold in
+extraction is the `duplicate` refusal, which compares vectors, not a parse.
 
 ### What `unsupported_addition` compares, and why it is narrow
 
@@ -226,24 +233,30 @@ See
 
 ## Configuration
 
-| Setting | Default | What it does |
-|---|---|---|
-| `NLP_MODELS` | `de:de_core_news_md,en:en_core_web_md` | The spaCy pipeline per language, **and** the languages the detector may answer with. One list, so the two cannot disagree |
-| `NLP_DEFAULT_LANGUAGE` | `en` | What a passage too short to judge is read as. Must be one of the languages `NLP_MODELS` names |
-| `NLP_CAPITALISED_NOUNS` | `de` | Languages where capitalisation is not evidence of a proper noun. Empty is valid |
+| Setting | What it does |
+|---|---|
+| `NLP_MODELS` | The spaCy pipeline per language, **and** the languages the detector may answer with. One list, so the two cannot disagree |
+| `NLP_DEFAULT_LANGUAGE` | The pipeline a text is read with when its language is unknown or not one `NLP_MODELS` names. Must be one of the languages `NLP_MODELS` names |
+| `NLP_CAPITALISED_NOUNS` | Languages where capitalisation is not evidence of a proper noun, and a lower-case noun is foreign. Empty is valid |
+
+The values are in
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env).
+All three are **fixed**: served read-only from the deployment and never
+stored, so changing one needs a restart.
 
 Only those three are read here. The encoder settings are the caller's — the
 stage that wants one loads it and passes the name in — and they are
 catalogued under `platform`, because one model serves every stage:
-`EMBEDDING_MODEL`, `NLI_MODEL`, `NLI_ENTAILMENT_THRESHOLD`, `QA_MODEL`,
-`QA_ANSWER_CONFIDENCE` and `ENCODER_MAX_TOKENS`. See
+`EMBEDDING_MODEL`, `EMBEDDING_MAX_TOKENS`, `NLI_MODEL`,
+`NLI_ENTAILMENT_THRESHOLD`, `QA_MODEL`, `QA_ANSWER_CONFIDENCE` and
+`ENCODER_MAX_TOKENS`. See
 [Configuration Reference](Configuration-Reference#platform--the-encoders).
 
 ## Tools
 
 | Tool | Why this one |
 |---|---|
-| **spaCy** | Sentence boundaries, the POS tags the finite-verb count reads, and the lemmas |
+| **spaCy** | Sentence boundaries, the morphology and dependency parse the finite-verb count reads, and the lemmas |
 | **lingua** | Answers from a closed set of languages and is confident on short text, which a passage often is |
 | **sentence-transformers** | Reads the checkpoint's own `1_Pooling` config rather than assuming the mean — a model trained to be read off its CLS token was being averaged |
 | **transformers** | Its text-classification pipeline hands back label names, so no NLI verdict is read off an index. The QA task was removed in transformers 5, so that span decode is written out here |
@@ -263,8 +276,8 @@ looks like nothing happening.
   after a corpus is chunked leaves every stored citation resolving against the
   old split.
 - **A spelled-out number counts as a unit.** spaCy's `like_num` is true of
-  *one*, *two*, *both* and *dozen*, so `two parties` drawn from a source
-  writing `2 parties` is refused as an unsupported addition.
+  *one* and *two*, so `two parties` drawn from a source writing `2 parties`
+  is refused as an unsupported addition.
 - **Title-cased foreign text defeats the capitalisation rule**, which is how
   English function words reached the German topic vocabulary. See
   [What Is A Topic](What-Is-A-Topic#known-limits-of-the-output).

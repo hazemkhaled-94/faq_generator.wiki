@@ -11,8 +11,8 @@ this page is how a version stops being a number nobody can resolve.
 until the `prompts` table nothing in the deployment resolved one.
 
 A row lives for ever — `questions` is append-only and never hard-deleted —
-and **the span carrying the prompt does not**: a Phoenix project is one run
-and has a retention of its own. So a question written under version 5
+and **the span carrying the prompt does not**: a Phoenix project has a
+retention of its own. So a question written under version 5
 pointed at a prompt that existed only in a git commit, and a dataset
 exported six months later could not say what wrote it without the
 repository beside it.
@@ -27,16 +27,19 @@ declaration and the write itself, in `backend/stages/prompts.py`.
 
 It happens **once, before the first claim** — after the model has been
 proved and before anything is drained, so a deployment that cannot work
-leaves no record of prompts it never sent. It never fails a start.
+leaves no record of prompts it never sent — and again whenever a watching
+worker rebuilds itself for a changed setting. It never fails a start.
 
 | Stage | Prompts | Versioned |
 |---|---|---|
 | [Extraction](Stage-Extraction) | `atomic`, `digest`, `bridge` | per module — three decisions, bumped separately |
-| [Question generation](Stage-Question-Generation) | a prompt per question type, `perturb`, the phrasing judgements, the verifier's four | per module, three of them |
+| [Topic modelling](Stage-Topic-Modelling) | `label`, recorded only where a naming model is configured | one module |
+| [Question generation](Stage-Question-Generation) | a prompt per question type, `perturb`, `follow`, the phrasing judgements, the verifier's four | per module, three of them |
+| Assessment | one per kind and metric the judge is asked | one version over all of them, and over which metrics a kind is judged on |
 
 A version is **per module, not per stage**: extraction's digest extractor
-and question generation's verifier are both at version 1 and are unrelated,
-which is why the service is part of the key.
+and question generation's phrasing judgements are both at version 3 and are
+unrelated, which is why the service is part of the key.
 
 ### Stored as composed, not as the pieces
 
@@ -45,14 +48,20 @@ worked examples, assembled at call time. The pieces are in the source; the
 thing the model was **actually given** is in the table.
 
 The atomic prompt is recorded with the cap paragraph
-`EXTRACTION_MIN_OTHER_SHARE` works out to, because a record of the uncapped
-text would be a record of something the model was never given.
+`EXTRACTION_MIN_OTHER_SHARE` works out to, under its version with that cap
+appended (`<version>+cap<n>`), because a record of the uncapped text would be
+a record of something the model was never given.
+
+Each row carries all three halves of a call — the system prompt, the user
+message as its template, and the JSON schema the answer must come back in —
+and names the model it is sent to where the stage names one of its own:
+extraction's reader and condenser, and the verifier for the phrasing
+judgements when no phrasing model is named.
 
 ### Written by the code, read by everything else
 
 A row is a record of what a version *meant*, not a place to change one.
-Editing it changes nothing about what any process sends, and the next
-start-up writes the source's text back over it.
+Editing it changes nothing about what any process sends.
 
 There is **no `settings_version` on it.** What a prompt says does not move
 when a setting does — that is the whole reason `prompt_version` is not
@@ -68,7 +77,8 @@ covered by the column beside it on `questions`.
 curl -s 'localhost:8000/prompts?service=questions&version=8&name=factoid'
 ```
 
-All three filters are optional and combine. Naming all three is how the
+All three filters are optional and combine, and the rows list newest
+version first, by number, so 10 comes before 9. Naming all three is how the
 Questions page resolves one question: its service, the `prompt_version` on
 its row, and its `question_type`.
 
@@ -87,8 +97,11 @@ shown inline, as it was sent. That used to be a git checkout.
 
 ### In Phoenix
 
+A stage publishes what it records, as it records it: what it *wrote*, so a
+start-up that changed nothing publishes nothing.
+
 ```bash
-make prompts-publish
+make prompts-publish    # the full republish, for a Phoenix wiped while the rows stayed
 ```
 
 A span already carries the prompt it sent, filled in with that call's
@@ -99,9 +112,9 @@ prompt, so a span's version opens beside the trace and the
 [playground](Observability#replaying-a-call-in-the-playground) can select
 one rather than have it pasted in.
 
-It reads from the **database**, not the code — which is what makes it work
-for a version the source has moved past, and what keeps a publisher from
-loading litellm to read a string.
+The republish reads from the **database**, not the code — which is what makes
+it work for a version the source has moved past, and what keeps a publisher
+from loading litellm to read a string.
 
 > **The source is the code.** Phoenix's UI allows an edit and an edit there
 > reaches nothing: the pipeline composes from the source, the row records
@@ -112,7 +125,10 @@ loading litellm to read a string.
 ## Pinned, not just versioned
 
 [`tests/static/test_prompts_pinned.py`](Testing#a-prompt-is-pinned-not-just-versioned)
-pins every prompt by **digest** under the version its module declares.
+pins every prompt a stage records by **digest** under the version its module
+declares, the digest taken over all three halves: system prompt, user
+template and response schema. A prompt added to a catalogue with no pin
+fails it too.
 
 Nothing checked the version before: a rule could be added, every question
 written after it would differ from every question written before, and both
@@ -120,17 +136,22 @@ would carry version 8. Changing a prompt now fails that file, and the only
 way to make it pass is to bump the version and write the new digest down —
 which is the decision the version exists to record.
 
-The digest is the first sixteen hex characters of the text's SHA-256,
-spelled the same way in the test and in the stored row, so a pin and a row
-compare without converting either.
+The digest is the first sixteen hex characters of a SHA-256. The stored
+row's `digest` is over the system text alone, so a pin and a row are not the
+same number.
+
+At run time a start-up compares what it sends with the row under the same
+version. Any of the three halves changed is drift: it is warned about,
+stored anyway, and moves the row's `updated_at`. A changed model alone
+rewrites the row without a warning and leaves `updated_at` where it was.
 
 ---
 
 ## Known edges
 
-- **Editing a row changes nothing.** The next start-up writes the source's
-  text back over it. So does editing the prompt in Phoenix.
-- **A version is per module.** Two services at version 1 are unrelated.
+- **Editing a row changes nothing** about what is sent. Nor does editing the
+  prompt in Phoenix, which the next publish writes over.
+- **A version is per module.** Two services at version 3 are unrelated.
 - **A row written before this existed resolves to nothing.** The page and
   the route both say so rather than guessing.
 - **The recording never fails a start.** A prompt nobody can read back is

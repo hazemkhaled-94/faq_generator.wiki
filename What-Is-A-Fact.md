@@ -35,7 +35,8 @@ Every check is **structural rather than lexical**. A citation is an index, so
 it cannot be half-right. What a statement asserts is read off its **spaCy
 parse** rather than guessed from how many words it shares with its source.
 
-> There are no similarity thresholds anywhere in this service.
+> No check reads a similarity. The one similarity threshold in this service
+> is the `duplicate` refusal, which no check makes.
 
 First the citation is resolved. If it names nothing that exists, that is
 `evidence_absent` and no further check runs.
@@ -46,15 +47,15 @@ Then the checks that kind calls for, first failure winning:
 |---|---|:-:|:-:|:-:|:-:|
 | citation resolves | `evidence_absent` | ● | ● | ● | ● |
 | not copied | `copied` | ● | | | |
+| two points or more | `not_listed` | | | ● | |
 | asserts something | `asserts_nothing` | ● | ● | | ● |
 | exactly one claim | `not_atomic` | ● | | | ● |
 | nothing invented | `unsupported_addition` | ● | ● | ● | ● |
-| no dangling pronoun | `unresolved_reference` | ● | | | ● |
+| no dangling pronoun or demonstrative | `unresolved_reference` | ● | | | ● |
 | shorter than its passage | `not_condensed` | | ● | ● | |
-| two points or more | `not_listed` | | | ● | |
 | rests on two passages | `not_bridging` | | | | ● |
 
-Plus one refusal no check makes — `over_cap`, below.
+Plus two refusals no check makes — `duplicate` and `over_cap`, below.
 
 ### The two no lexical measure could make
 
@@ -78,7 +79,9 @@ values. A proper noun is lemmatised, so an inflection is not an addition.
 
 **`unresolved_reference`** decides whether a question written from the fact
 can be answered on its own — it refuses a statement leaving a pronoun a reader
-who cannot see the passage is unable to resolve.
+who cannot see the passage is unable to resolve, or opening on a
+demonstrative that points back at it (*Diese Bibliotheken*), unless that
+demonstrative names the source document.
 
 Both are **CHECK constraints as well as checks**, so a bug in the checker
 cannot store a fact that contradicts them.
@@ -124,8 +127,9 @@ from.
 `over_cap` is the service refusing what the checks already passed.
 
 `EXTRACTION_MIN_OTHER_SHARE` is a **floor on the share of a passage's facts
-that are not atomic**. A passage yields a fixed two digests however much it
-says, so the floor works out to a **cap on the atomic ones** — at a third,
+that are not atomic**. A passage yields a fixed number of digests however
+much it says — one per digest kind `EXTRACTION_KINDS` names — so the floor
+works out to a **cap on the atomic ones**: at a third with both kinds named,
 four of them.
 
 Read without a cap, a passage yields as many atomic facts as it has
@@ -139,6 +143,23 @@ refused rather than dropped, like every other refusal.
 make extract-recap   # apply the cap to stored facts. No model call
 ```
 
+The capped atomic prompt asks for no more than the cap, and is recorded
+under its version with the cap appended, as `9+cap4`. See
+[Prompts And Versions](Prompts-And-Versions).
+
+## The duplicate refusal
+
+`duplicate` is the service refusing a statement the corpus already holds.
+
+Each validated candidate's vector is probed through the HNSW index against
+every validated passage fact in the corpus that carries a vector, bar those
+citing only the passage being re-read, and against the facts this passage
+already kept. `EXTRACTION_DUPLICATE_COSINE` is how alike two may be. **A
+bridge is never a twin**: a passage fact is not refused for repeating one.
+
+The refused fact is stored like every other refusal, and its citation is
+added to the stored fact it repeats, with its evidence.
+
 ## Tables are read by a reader, not a model
 
 A deterministic cell reader walks the stored grid and labels each value cell
@@ -151,7 +172,8 @@ several columns the same label — and so several facts identical in wording and
 different in value.
 
 Each fact cites the **numbered rendered Markdown line its own value sits in**,
-so a table citation is an index like any other.
+so a table citation is an index like any other. Where one passage holds two
+tables, each cites its own rows.
 
 A composed statement does not compete for the atomic cap: that cap exists to
 leave room for the digests, and a table yields none.
@@ -162,9 +184,10 @@ A bridge is one claim **no single passage states**, resting on two.
 
 Passages are grouped by **the topic they carry most strongly** — the corpus's
 own statement that two passages are about the same thing, and a far better
-reason to put them together than that they happen to be adjacent. Within a
-topic the documents are taken in turn, and groups are strided over the whole
-topic rather than taken from its start.
+reason to put them together than that they happen to be adjacent — then
+paired on their vectors, each head taking whichever unused passage it most
+nearly meets. Within a topic the documents are taken in turn, and groups are
+strided over the whole topic rather than taken from its start.
 
 The model sees the group as `[P0]`, `[P1]`, … with sentences numbered inside
 each, and answers with a claim plus, per passage, the numbers it read it in.
@@ -176,9 +199,10 @@ the material, and would be refused as `unsupported_addition` anyway.
 named — a claim naming two and citing a real sentence in only one rests on
 one passage.
 
-A trigger deletes a fact once **any** passage it rests on is gone. The spans
-are the whole of what a fact rests on, so losing one is losing part of the
-claim.
+A trigger deletes a bridge once **any** passage it rests on is gone. The
+spans are the whole of what a bridge rests on, so losing one is losing part
+of the claim. Any other fact goes with its last citation: each further one
+is a duplicate stating the whole claim again.
 
 ```bash
 make extract-bridge   # needs topics fitted first
@@ -190,7 +214,8 @@ Every fact records what produced it, so two generations of a dataset can be
 told apart:
 
 `extraction_model` · `prompt_version` · `extraction_temperature` ·
-`spacy_model` · `spacy_version` · `settings_version` · `extraction_method`
+`spacy_model` · `spacy_version` · `settings_version` · `extraction_method` ·
+`run_id`
 
 **Changing `NLP_MODELS` changes what a fact is**, in the same way changing the
 prompt does — the parser decides the verdicts, and two parsers are two
@@ -206,21 +231,23 @@ make extract-revalidate            # every stored fact
 make extract-revalidate SHA=<sha>  # one document's
 ```
 
-It rewrites only the verdict, the resolved span and the counts the checks
-read. It leaves the statement, the kind, the method and the model's own
-provenance alone.
+It rewrites only the verdict, the resolved span, the counts the checks read
+and the parser and settings version it judged under. It leaves the
+statement, the kind, the method and the model's own provenance alone.
 
 `extract-rerun` would call the model again over the whole corpus — hours — and
 return the same statements when only a check changed.
 
-### Two kinds it steps over
+### Three kinds it steps over
 
-Both for the same reason: **there is nothing for the checks to read.**
+All for the same reason: **there is nothing for the checks to read.**
 
-- **A fact the cap refused.** `over_cap` is the only verdict no check reaches,
-  so they would make nothing of it and hand the row back validated, quietly
-  undoing `EXTRACTION_MIN_OTHER_SHARE` across the corpus. `make extract-recap`
-  is what re-applies it.
+- **A fact the cap refused.** No check reaches `over_cap`, so they would make
+  nothing of it and hand the row back validated, quietly undoing
+  `EXTRACTION_MIN_OTHER_SHARE` across the corpus. `make extract-recap` is
+  what re-applies it.
+- **A fact refused as a duplicate.** The dedup probe decided that, and no
+  check reproduces it.
 - **A fact whose citation resolved to no sentence** — a refusal for
   `evidence_absent`, or a bridge drawn before prompt version 2. What such a
   fact cited survives nowhere but its own `validation_error`, because the link
@@ -232,11 +259,14 @@ Both for the same reason: **there is nothing for the checks to read.**
 For every row of `fact_passages` whose citation was recorded:
 
 ```
-passages.text[evidence_start:evidence_end] == the text the claim was read in
+passages.text[evidence_start:evidence_end] runs from the first sentence the
+claim cites there to the last
 ```
 
-It holds once per row and for all four kinds.
-`facts.evidence_text` is those spans joined in position order.
+It holds once per row and for all four kinds, and the database refuses a row
+naming its sentences without both bounds. `facts.evidence_text` is the cited
+sentences alone: a gap between two of them, or a second passage, is a line
+break, and a citation a refused duplicate adds brings its evidence with it.
 
 ## Reading the quality report
 
@@ -246,7 +276,7 @@ say whether the model is **decomposing or summarising**:
 | Number | Should be |
 |---|---|
 | claims per statement | 1 |
-| claims per statement ÷ claims per cited sentence | well above 1 |
+| claims per cited sentence ÷ claims per statement | well above 1 |
 
 A sentence usually carries several claims. If a statement keeps all of them,
 the passage was restated rather than broken up.
@@ -263,6 +293,11 @@ ratio partly a statement about the refusals — a fact refused for
 purpose: that one is the checker's, and `extract-revalidate` rewrites it from
 scratch, so a human decision recorded there would last until the next
 re-judgement and then be gone with nothing saying it had been.
+
+**A person's `rejected` binds.** Question generation never writes from a fact
+a person rejected, and re-verifying a question resting on one rejects it as
+`source_changed`. A person's `accepted` does not make a refused fact one a
+question may rest on.
 
 See [Review Workflow](Review-Workflow).
 

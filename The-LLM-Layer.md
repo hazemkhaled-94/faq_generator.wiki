@@ -1,11 +1,12 @@
 # The LLM Layer
 
-The served model, shared by the three stages that call one:
+The served model, shared by the four stages that call one:
 [extraction](Stage-Extraction) reads passages with it,
-[topic modelling](Stage-Topic-Modelling) names topics with it, and
-[question generation](Stage-Question-Generation) writes and verifies with it.
+[topic modelling](Stage-Topic-Modelling) names topics with it,
+[question generation](Stage-Question-Generation) writes and verifies with it,
+and the assessment phase judges with it.
 
-**One set of values for all three**, because two settings for one served model
+**One set of values for all four**, because two settings for one served model
 is how the two come to disagree.
 
 > Importing the client loads litellm. **Nothing outside a worker should name
@@ -19,36 +20,33 @@ or an exception — **never a string it has to pick apart**.
 
 The Pydantic field descriptions are **part of the prompt**.
 
-`LLM_STRUCTURED_MODE` is how that shape is asked for. `JSON_SCHEMA` is the
-default and is what a local runtime supports; a hosted provider may want
-`TOOLS`. Getting it wrong is an error at the first call, not a slow
-degradation.
+`LLM_STRUCTURED_MODE` is how that shape is asked for. `JSON_SCHEMA` is what
+a local runtime supports; a hosted provider may want `TOOLS`. Getting it
+wrong is an error at the first call, not a slow degradation.
 
-## Retries, and the one deliberately absent
+## Retries
 
-**Retried here**, with exponential backoff, up to `LLM_MAX_ATTEMPTS`:
+**Retried here and nowhere else**, up to `LLM_MAX_ATTEMPTS` attempts:
 
 - a connection error
 - a timeout
 - an internal server error
 - a service-unavailable
+- a rate limit
 - an answer that would not validate
 
-An authentication failure, an unknown model or a malformed schema is none of
+litellm and the provider's SDK are asked for no retries of their own. An
+authentication failure, an unknown model or a malformed schema is none of
 those and is **raised at once**.
 
-### A rate limit is deliberately not in that list
+### A rate limit waits as long as its `Retry-After` asks
 
 A hosted provider answers **429 with a `Retry-After` of twenty to sixty
-seconds**. Tenacity cannot see that header, so the backoff here would retry
-twice inside three seconds and **fail the row for a condition that clears
-itself**.
+seconds**, and an exponential backoff would spend every attempt inside three.
+So a 429 naming its seconds waits that long; every other failure, and a 429
+that names no seconds, backs off exponentially.
 
-It is handled a layer down instead: `num_retries` on the call becomes
-litellm's `max_retries`, which becomes `max_retries` on the provider's own SDK
-client — **and that one does read the header.**
-
-> Raising `LLM_MAX_ATTEMPTS` does not help a 429.
+> A rate limit spends an attempt, like any other failure.
 
 ## What a stage may override, and what it may not
 
@@ -79,14 +77,16 @@ number to read after moving one judgement to another model.
 
 **The address follows the provider.** litellm reads a model id's prefix to
 pick the provider, so a stage naming `ollama_chat/…` while `LLM_BASE_URL`
-points at Azure sends an Ollama request to Azure and is answered with a 404.
-For that case, and only for a self-hosted prefix, `OLLAMA_BASE_URL` says
-where. Everything else keeps the shared address.
+points at Azure would send an Ollama request to Azure and be answered with a
+404. So a cross-provider override moves the address, in both directions: an
+`ollama*` model is sent to `OLLAMA_BASE_URL`, and a hosted one named while
+`LLM_BASE_URL` is that Ollama address goes to the provider's own. A model of
+the provider already configured keeps the shared address.
 
-The mode and the patience stay `LLM_*` — because **a stage that
-could set its own timeout would be a stage whose lease nobody could derive.**
-Extraction's lease comes from `LLM_TIMEOUT_SECONDS` and `LLM_MAX_ATTEMPTS`; if
-a stage could change either, a healthy worker could be swept as abandoned.
+The mode and the patience stay `LLM_*`, one value for every stage.
+
+`ASSESSMENT_JUDGE_MODEL` names the judge and never means `LLM_MODEL`: unset,
+nothing is judged.
 
 `QUESTIONS_VERIFIER_MODEL` is a different thing: a **second** model that
 checks the first one's work. See
@@ -95,23 +95,28 @@ checks the first one's work. See
 ## The host and the containers run different models
 
 `LLM_MODEL` is what a **host** command calls. The containers get
-`LLM_CONTAINER_MODEL`, and compose **refuses to start without it**.
+`LLM_CONTAINER_MODEL`, an Ollama model they reach at `OLLAMA_CONTAINER_URL`,
+and compose **refuses to start without either**.
 
 The two are separate because **some credentials exist only where a person
 is** — an interactive cloud login, a key in a login keychain — and a
 container holds none of them. A container that inherits a hosted model
 restarts on every authentication failure, indefinitely.
 
-So the containers call a model they can authenticate to, the host calls the
-one it can, and both drain the same queues at once: claiming is
-`FOR UPDATE SKIP LOCKED`, so that is **two halves of one corpus, not an
-A/B**. Comparing two models means running them over the *same* rows under
-two `RUN_ID`s — see
+So the containers call an Ollama model and the host calls whichever it can
+authenticate to. The two **never drain one stage's queue at once**: a host
+drain refuses while that stage's container worker runs. The container
+workers build the dataset; a host drain is for developing a stage, and host
+parse, chunk and extract runs are kept off the dataset. Comparing two models
+means running them over the *same* rows under two `RUN_ID`s — see
 [Evaluation Harness](Evaluation-Harness#comparing-two-pipeline-runs).
 
-`QUESTIONS_VERIFIER_CONTAINER_MODEL` follows it, because a verifier the
-containers cannot reach is a run of ungated questions. Set both to the
-host's values if one model serves everything.
+`QUESTIONS_VERIFIER_CONTAINER_MODEL` is the verifier as the containers see
+it, an Ollama model too; unset, the containers' writer checks its own
+questions. `make doctor` refuses either container model when it is not an
+`ollama*` one. The judge is set apart: `ASSESSMENT_JUDGE_CONTAINER_MODEL` may
+name a hosted model, which `provider.env` authenticates, and unset the
+worker judges nothing.
 
 ## A worker proves the model before it claims anything
 
@@ -145,21 +150,27 @@ LLM_MODEL=azure/gpt-4o                  # Entra ID tokens, via azure-identity
 LLM_MODEL=bedrock/anthropic.claude-...  # AWS_ACCESS_KEY_ID and friends
 ```
 
-`provider.env` is read by the three services that call a model and by nothing
-else. **It is optional and absent for a plain Ollama** — its absence is not an
-error.
+The architecture supports local serving through Ollama; the measured run
+used hosted models, which [Measurements](Measurements) names.
 
-### The one thing that does not move
+`provider.env` is written by `make setup` from `provider.env.example`.
+Compose hands it to the four workers that call a model and to nothing else,
+and the Makefile sources it for a host command. **It is optional and absent
+for a plain Ollama** — its absence is not an error.
 
-`EMBEDDING_MODEL` runs **locally, in the worker**, whatever `LLM_MODEL` names.
-A hosted provider serves the writer and the verifier and has nothing to do
-with it. See
+### What does not move
+
+The local encoders — `EMBEDDING_MODEL`, `NLI_MODEL`, `QA_MODEL` — and the
+spaCy pipelines `NLP_MODELS` names run **locally, in the worker**, whatever
+`LLM_MODEL` names. A hosted provider serves the writer and the verifier and
+has nothing to do with them. See
 [Stage: Question Generation](Stage-Question-Generation#the-embedding-model).
 
 ## Cost and latency
 
-Every call is logged with its duration, its token counts and, where the
-provider prices it, what it cost.
+Every call is logged with its duration, its token counts and, where litellm
+has a price for the model, what it cost. A model missing from its price list
+is logged with no cost, and the answer is kept.
 
 ```bash
 make spend LOG=run.log                    # totals from a captured log
@@ -171,9 +182,10 @@ make spend-by-shape LOG=run.log           # split by model and judgement
 carries the last run's per-stage latency and spend.
 
 The panel worth watching during a long run is the **model latency p99** on the
-**2 · What each stage is doing** dashboard. A p99 climbing towards
-`LLM_TIMEOUT_SECONDS` is
-healthy workers about to start looking abandoned.
+**2 · What each stage is doing** dashboard. A call that runs past
+`LLM_TIMEOUT_SECONDS` is tried again, up to `LLM_MAX_ATTEMPTS` times, and then
+fails its row, so a p99 climbing towards the timeout is a stage about to fail
+rows.
 
 ### Saving calls before they happen
 
@@ -187,31 +199,52 @@ skipped before the call rather than sent and rejected afterwards. See
 | Stage | Calls | Per |
 |---|---|---|
 | Extraction | the claims reader | passage (unless skipped) |
-| Extraction | the digest reader | passage carrying ≥ 2 claims — **one call gives both summary and outline** |
+| Extraction | the digest reader | passage carrying ≥ 2 claims and at least `EXTRACTION_DIGEST_MIN_CHARS` long — **one call gives both summary and outline** |
 | Extraction | the bridge reader | group, on a separate pass |
 | Topic modelling | the labeller | unnamed topic. **Optional** |
 | Question generation | the writer | candidate |
+| Question generation | the phrasing judge | candidate whose wording a rule has not settled, when it is not the writer |
 | Question generation | the verifier | candidate reaching the round trip |
+| Assessment | the judge | metric, of each artefact enrolled. **Optional**: unset, nothing is judged |
 
 A **table** is read by a deterministic cell reader with **no model involved**.
 
 ## Configuration
 
-| Setting | Where | Default | What it does |
-|---|---|---|---|
-| `LLM_MODEL` | `.env` | `ollama_chat/gemma4:31b` | LiteLLM model id |
-| `LLM_BASE_URL` | `.env` | `http://localhost:11434` | Where that model is served |
-| `LLM_STRUCTURED_MODE` | `backend.env` | `JSON_SCHEMA` | How a typed answer is asked for |
-| `LLM_TEMPERATURE` | `backend.env` | 0 | Zero, so a re-run is comparable |
-| `LLM_TIMEOUT_SECONDS` | `backend.env` | 300 | How long one call may take. Size it against the slowest call in [Measurements](Measurements). **Raise it for a larger model** |
-| `LLM_MAX_ATTEMPTS` | `backend.env` | 3 | Attempts per call |
-| `LLM_NUM_CTX` | `backend.env` | unset | Context window to ask for |
-| `LLM_REASONING_EFFORT` | `backend.env` | unset | For a model that has the knob |
-| `OLLAMA_BASE_URL` | `.env` | `http://localhost:11434` | Where a self-hosted model is served, for a stage overriding onto one |
-| `EXTRACTION_MODEL`, `QUESTIONS_MODEL` | `backend.env` | unset | Per-stage model |
-| `TOPIC_MODEL` | `backend.env` | `ollama_chat/muse-glimmer:30b-mlx` | The same, for topic naming |
-| `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `backend.env` | `ollama_chat/muse-glimmer:30b-mlx` | One judgement on a smaller model |
-| `QUESTIONS_VERIFIER_MODEL` | `.env` | unset | The second model |
+The values are in the file named beside each:
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env),
+or `.env`, one deployment's copy of
+[`.env.example`](https://github.com/hazemkhaled-94/qa_generator/blob/main/.env.example),
+which is not in git.
+
+| Setting | Where | What it does |
+|---|---|---|
+| `LLM_MODEL` | `.env` | LiteLLM model id; the prefix picks the provider |
+| `LLM_BASE_URL` | `.env` | Where that model is served |
+| `LLM_STRUCTURED_MODE` | `backend.env` | How a typed answer is asked for |
+| `LLM_TEMPERATURE` | `backend.env` | How far a re-run's answers may move from the last one's |
+| `LLM_TIMEOUT_SECONDS` | `backend.env` | How long one call may take. Size it against the slowest call in [Measurements](Measurements). **Raise it for a larger model** |
+| `LLM_MAX_ATTEMPTS` | `backend.env` | Attempts per call |
+| `LLM_NUM_CTX` | `backend.env` | Context window to ask for |
+| `LLM_REASONING_EFFORT` | `backend.env` | For a model that has the knob. Unset sends nothing, so the model keeps its own default |
+| `OLLAMA_BASE_URL` | `.env` | Where a self-hosted model is served, for a stage overriding onto one |
+| `LLM_CONTAINER_MODEL` | `.env` | `LLM_MODEL` as the containers see it: an Ollama model |
+| `OLLAMA_CONTAINER_URL` | `.env` | Where the containers reach Ollama |
+| `QUESTIONS_VERIFIER_CONTAINER_MODEL` | `.env` | The verifier as the containers see it |
+| `EXTRACTION_MODEL`, `QUESTIONS_MODEL` | `backend.env` | Per-stage model |
+| `TOPIC_MODEL` | `backend.env` | The same, for topic naming |
+| `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `backend.env` | One judgement on a smaller model |
+| `QUESTIONS_VERIFIER_MODEL` | `.env` | The second model |
+| `ASSESSMENT_JUDGE_MODEL` | `.env` | The judge. Unset, nothing is judged |
+| `ASSESSMENT_JUDGE_CONTAINER_MODEL` | `.env` | The judge as the containers see it. May be hosted |
+
+The eight model settings — `LLM_MODEL`, `EXTRACTION_MODEL`,
+`EXTRACTION_DIGEST_MODEL`, `TOPIC_MODEL`, `QUESTIONS_MODEL`,
+`QUESTIONS_VERIFIER_MODEL`, `QUESTIONS_PHRASING_MODEL` and
+`ASSESSMENT_JUDGE_MODEL` — and the addresses `LLM_BASE_URL` and
+`OLLAMA_BASE_URL` are **fixed**: served read-only from the deployment and
+never stored, so a settings write cannot change one and a change needs a
+restart.
 
 ## Tools
 
@@ -221,22 +254,23 @@ A **table** is read by a deterministic cell reader with **no model involved**.
 | **instructor** | Validates into a Pydantic model, so a stage gets a structure or an exception |
 | **tenacity** | The backoff, over exactly the failures worth another attempt |
 | **azure-identity** | Entra ID tokens on an `azure/*` model. Named in `pyproject.toml` because litellm imports it on that path |
-| **OpenTelemetry** | One span per call carrying `llm.duration_ms`, so the latency panel and the log line are the same fact |
+| **OpenTelemetry** | One span per call, the instrumentor's, tagged with the shape asked for and the prompt version. The duration, `llm.duration_ms`, is on the log line the latency panel reads |
 
 ## Known edges
 
-- **A rate limit is not retried by this package.** The provider's SDK handles
-  it, because it reads `Retry-After`.
-- **Raising `LLM_TIMEOUT_SECONDS` lengthens the extraction lease.** That is
-  the intent, and it means a genuinely stuck worker is swept later too.
+- **A rate limit spends an attempt.** It waits as long as its `Retry-After`
+  asks and counts against `LLM_MAX_ATTEMPTS` like any other failure.
+- **Raising `LLM_TIMEOUT_SECONDS` lengthens no lease.** The lease counts
+  missed heartbeats; a call that runs past the timeout on every attempt fails
+  its row.
 - **`LLM_TEMPERATURE=0` is not a guarantee of determinism.** A model's answers
   still move between versions and quantisations — which is why
   [`tests/eval/`](Testing) never gates.
-- **`QUESTIONS_VERIFIER_MODEL` unset turns gates off rather than failing.**
-  The worker warns on every start, and the verdicts are logged instead of
-  applied.
-- **An unknown model id fails at the first call, not at start-up.** Nothing
-  validates the id against the provider before work is claimed.
+- **`QUESTIONS_VERIFIER_MODEL` unset makes the writer check its own
+  questions rather than failing.** The worker warns on every start.
+- **An unknown model id fails at the first call, not at start-up.** The only
+  way to validate one is to call it, which is why a worker makes that call
+  before it claims anything and `make doctor` makes it by hand.
 
 ## Next
 
