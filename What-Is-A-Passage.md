@@ -18,7 +18,7 @@ A citation **cannot be approximately right**. There is no quote to search for,
 nothing to match character for character, and no near miss. A citation is
 either a sentence the passage has, or one it does not.
 
-This is why there is **no similarity threshold anywhere** in chunking or
+This is why **no similarity threshold decides a citation** in chunking or
 [extraction](Stage-Extraction).
 
 For a table, which has no sentences, the rendered Markdown rows are numbered
