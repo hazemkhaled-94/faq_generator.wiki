@@ -1,4 +1,4 @@
-# Q&A Reference Dataset Generator
+# FAQ Generator
 
 Generates a **verified question-and-answer dataset** from a corpus of
 documents, so that a retrieval-augmented chatbot can be measured against a

@@ -1,4 +1,4 @@
-### [Home](Home)
+### [FAQ Generator](Home)
 
 **Orientation**
 - [Getting Started](Getting-Started)
