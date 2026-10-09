@@ -3,8 +3,12 @@
 ## What scales, and what does not
 
 ```bash
+export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
 podman compose up -d --scale extract-worker=4
 ```
+
+A bare `podman compose` reads only `.env` and fails on the first missing
+port, so export `COMPOSE_ENV_FILES` first. `make` passes both files itself.
 
 | Worker | Scales | Because |
 |---|---|---|
@@ -13,16 +17,18 @@ podman compose up -d --scale extract-worker=4
 | `extract-worker` | **yes, and this is the one worth scaling** | One **passage** per claim, so the work divides evenly |
 | `topic-worker` | technically, pointlessly | A fit is **one row**; only one worker can claim it |
 | `assess-worker` | yes, and it is the cheapest | It loads **no encoder at all** — no spaCy, no embedder, no NLI model — so a second container costs a model client and nothing else |
-| `question-worker` | yes, with little to divide | One row **per topic**, and how many topics there are follows the corpus: at `TOPIC_PASSAGES_PER_TOPIC=40`, a 1400-passage language is 35 rows and a 51-passage one is 2 |
+| `question-worker` | yes, with little to divide | One row **per topic**, and how many topics there are follows the corpus through `TOPIC_PASSAGES_PER_TOPIC`, so a small language has few rows to share. The figures for the last run are in [Measurements](Measurements) |
 
 Each claims one row at a time with `FOR UPDATE SKIP LOCKED`, so **two workers
 never take the same row.** That is the whole of the story.
 
 ## Scale extraction first
 
-It is the stage with the most rows and the most expensive unit of work: one
-model call per passage, and a corpus has thousands of passages. See
-[Measurements](Measurements).
+It is the stage with the most rows, and a passage costs up to two model
+calls, the second only when `EXTRACTION_KINDS` names a digest. Question
+generation costs more per row but has one row per topic, so there is less to
+divide.
+See [Measurements](Measurements).
 
 Parsing is expensive per document but there are far fewer documents.
 
@@ -35,34 +41,36 @@ the model, not four times the throughput. **Scale the model serving too, or
 scaling the workers achieves nothing.**
 
 Watch the **model latency p99** on the **2 · What each stage is doing**
-dashboard. A p99
-climbing towards `LLM_TIMEOUT_SECONDS` is healthy workers about to start
-looking abandoned.
+dashboard. A call that runs past `LLM_TIMEOUT_SECONDS` is tried again, up to
+`LLM_MAX_ATTEMPTS` times, and then fails its row, so a p99 climbing towards
+the timeout is a stage about to fail rows.
 
 ### Database connections
 
 Each process opens its **own** pool:
 
 ```
-DATABASE_POOL_SIZE=5 + DATABASE_POOL_OVERFLOW=5   = up to 10 per process
+DATABASE_POOL_SIZE + DATABASE_POOL_OVERFLOW   = the most one process opens
 ```
 
 The total across the API and **every** worker has to stay under PostgreSQL's
-`max_connections`. Four extract workers plus four others plus the API is
-already ninety connections at full stretch.
+`max_connections`, and each scaled container is one more process. The values
+are in
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env).
 
 Both settings are `fixed` — read before a service could ask a database for
 anything, so **changing one needs a restart**.
 
 ### Memory, for `question-worker`
 
-It is given **6 GB** because it loads 2.2 GB of embedding weights.
+It is given **6 GB** because it loads two encoders of about 2.2 GB each: the
+embedding weights, and `NLI_MODEL`'s once the entailment pass first runs.
 
 > **The weights are per container, not per lane.** That is the number to
 > remember when deciding between more worker containers and more concurrency
 > inside one.
 
-Three `question-worker` containers is 6.6 GB of weights resident.
+Three `question-worker` containers hold three copies of both.
 
 ## The first start of `question-worker`
 
@@ -91,30 +99,31 @@ make up                  # create what is missing
 
 ## Leases, and why scaling does not cause false sweeps
 
-Every claim is timestamped, and a lease says how long one may go unfinished
-before another run sweeps it.
+Every claim is timestamped, and the worker holding it **refreshes the
+timestamp every 30 seconds** while it works. A claim left unrefreshed for the
+lease is swept by the next run of that stage.
 
-A lease is **derived from what the stage actually costs**, never guessed:
-
-| Stage | Lease |
+| | |
 |---|---|
-| Parsing | 4 × `PARSING_TIMEOUT_SECONDS` |
-| Chunking | 30 minutes |
-| Extraction | from `LLM_TIMEOUT_SECONDS` × `LLM_MAX_ATTEMPTS` |
-| Question generation | from `QUESTIONS_PER_TOPIC` × 2 calls |
+| Heartbeat | every 30 seconds, for the row a worker holds |
+| Lease | a flat **five minutes**, the same for every stage: ten missed beats |
 
-So raising `LLM_TIMEOUT_SECONDS` **never** makes a healthy worker look
-abandoned — the lease follows it.
+No stage sets a lease of its own; the question and assessment queues take
+the same five minutes as the rest.
 
-This is also why a stage may override the **model** but not the timeout: a
-stage that could set its own timeout would be a stage whose lease nobody could
-derive.
+So the lease bounds how long a **dead** worker's row stays claimed, not how
+long the work may take. Raising `LLM_TIMEOUT_SECONDS` **never** makes a
+healthy worker look abandoned, and each added container beats for its own
+row.
 
 ## Sharing a queue with a host drain
 
-`SKIP LOCKED` makes it **safe** for `make extract` on your host and a worker
-container to drain the same queue at once, rather than forbidden. They quietly
-share the work.
+They do not share one. `make extract` on your host, every `-rerun` and
+`topics-discover` **refuse while that stage's container worker is running**,
+and print the command that stops it.
+
+The container workers build the dataset. A host drain is for developing a
+stage, and host parse, chunk and extract runs are kept off the dataset.
 
 ## A rough sizing
 
@@ -137,7 +146,7 @@ Before adding workers, consider spending less:
 | | |
 |---|---|
 | `EXTRACTION_KINDS=atomic` | Drops one model call per passage — roughly halves extraction |
-| `QUESTIONS_PER_TOPIC` | **× topic count × 2 calls** is what question generation costs. It ships at 120 |
+| `QUESTIONS_PER_TOPIC` | **× topic count × 2 calls** is the most question generation can cost. A ceiling: a topic stops early when it runs out of facts |
 | `QUESTIONS_FOLLOWUP_SHARE=0` | Removes a pair of calls per thread |
 | `QUESTIONS_RETRIES=0` | One attempt per candidate |
 | `TOPIC_PASSAGES_PER_TOPIC` | **Raising it is fewer topics**, and so fewer question-generation rows. This, not `TOPIC_NUM_TOPICS`, is the lever: the count is derived from the corpus size and `TOPIC_NUM_TOPICS` is only the ceiling |

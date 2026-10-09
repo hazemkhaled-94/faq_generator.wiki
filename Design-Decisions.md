@@ -16,8 +16,11 @@ says "sentence 4"; the span is resolved afterwards.
 **Why:** a citation cannot be approximately right. There is no quote to search
 for, nothing to match character for character, and no near miss.
 
-**Consequence:** there is **no similarity threshold anywhere** in chunking or
-extraction. Nothing is tuned by a cut-off somebody has to pick.
+**Consequence:** **no similarity threshold** decides whether a citation holds
+or what a statement asserts, in chunking or extraction. Nothing there is tuned
+by a cut-off somebody has to pick. The one cosine in extraction,
+`EXTRACTION_DUPLICATE_COSINE`, decides whether a fact repeats another, not
+whether it is supported.
 
 ---
 
@@ -296,7 +299,9 @@ generally needs.
 A conversion running inside the process that serves JSON holds that request
 until it finishes, which for a real document is minutes.
 
-There is no `run` route. The API reads and writes queues; workers do the work.
+No route runs a stage. The API reads and writes queues; workers do the work.
+`POST /pipeline/run` asks Dagster to launch its corpus job and returns at
+once, and the job moves the stages through the same queue routes.
 
 ---
 
@@ -306,8 +311,9 @@ A row arrives `new`, which no worker looks at. A stage **never** sets another
 stage going.
 
 **Why:** a stack that starts running the pipeline the moment it comes up is
-one nobody chose. It is also why Dagster's schedule and sensor both ship
-**stopped**.
+one nobody chose. It is also why Dagster's schedule and its `arrivals`
+sensor ship **stopped**. The one sensor that ships running, `progress`, only
+watches and starts nothing.
 
 ---
 
@@ -320,20 +326,25 @@ Moving the stages into ops would have thrown all three away in exchange for
 putting a **long model call inside an op**.
 
 The orchestrator is additive, runs in a 372 MB image, and is given **no
-database credential** — a process that cannot reach the tables cannot grow a
-second way of moving a row.
+credential for the application database or the object store** — a process
+that cannot reach the tables cannot grow a second way of moving a row.
 
 ---
 
-## A lease is derived, never guessed
+## A lease is a heartbeat, not a worst case
 
-Extraction's comes from `LLM_TIMEOUT_SECONDS` × `LLM_MAX_ATTEMPTS`; a topic's
-from `QUESTIONS_PER_TOPIC` × 2 calls.
+The worker holding a row refreshes its claim every 30 seconds, and a claim
+left unrefreshed for five minutes — the same lease for every stage — is
+swept as abandoned.
+
+**What it replaced:** a lease per stage, derived from what its work could
+cost. That asks "could this still be running?", and the honest answer is the
+worst case, which for a stage whose unit is a whole topic is days. A
+heartbeat asks "is anyone still on it?", which five minutes answers.
 
 **Consequence:** raising a timeout never makes a healthy worker look
-abandoned — and a stage may override the **model** but not the timeout,
-because a stage that could set its own timeout would be a stage whose lease
-nobody could derive.
+abandoned, and a row a dead worker held is failed by the next run once the
+five minutes are up, however long its work takes, for `retry` to return.
 
 ---
 
@@ -354,7 +365,8 @@ of vectors over a corpus. A hosted embedding API would bill for every one of
 them to answer *"have I already asked this?"*, which a 560M-parameter model
 answers well.
 
-**Cost:** 2.2 GB on first start, and 6 GB of memory per container.
+**Cost:** 2.2 GB on first start, held in memory by every `extract-worker`
+and `question-worker` container.
 
 ---
 

@@ -6,32 +6,40 @@ Running the stack day to day.
 
 ```bash
 make dev            # certificates, every service, wait for Postgres, create the schema
-make up             # start services
-make down           # stop services, KEEP data
+make up             # start services, then grant Grafana its Phoenix tables
+make down           # stop services, KEEP data, remove dangling images
 make down-volumes   # stop services and DELETE all data
 make prune          # remove dangling images
 ```
 
-`make dev` is the one command a first run needs. It pulls several images the
-first time and takes a few minutes.
+After `make setup` has written `.env`, `make dev` is the one command a first
+run needs. It pulls several images the first time and takes a few minutes.
 
 ## A normal run
 
 ```bash
 # 1. put documents in, through the Upload page or the API
 
-# 2. move them through, one stage at a time
-make parse-start     && make parse
-make chunk-start     && make chunk
-make extract-start   && make extract
-make topics-discover
-make questions-start && make questions
+# 2. move them through, in the container workers
+make all                 # every stage but the topic fit
+# once that run ends: Fit all on the Topics page, or POST /topics/discover
+make pipeline            # now with questions about those topics
 
 # 3. draw the release
 make questions-balance
 ```
 
-Or switch on the [orchestrator](Orchestration) and let it decide.
+`make all` brings the stack up and launches Dagster's corpus job, which
+starts each stage and waits for it to drain; the container workers do the
+draining. It never fits the topics: a fit replaces every topic, so it is
+asked for on its own. Or switch on the [orchestrator](Orchestration) and let
+it decide.
+
+The bare stage targets (`make parse`, `make extract`, …) and `make corpus`
+drain on the host instead, for developing a stage. Each refuses while that
+stage's container worker is running, and prints the command that stops it.
+The container workers build the dataset; host parse, chunk and extract runs
+are kept off it.
 
 ### Watching it
 
@@ -59,7 +67,7 @@ The **1 · Where the corpus is now** dashboard in Grafana shows every queue at o
 make delete SHA=<sha256>          # a document and everything from it
 make delete-derived SHA=<sha256>  # only its passages and facts
 make wipe                         # every document, then the topics
-make topics-delete                # every topic, membership and figure
+make topics-delete                # every topic, membership, model and figure
 ```
 
 Each of those is the **first of two deletions**. An AFTER DELETE trigger on
@@ -68,8 +76,18 @@ the objects into the `archive` bucket instead of dropping them:
 
 ```bash
 make archive                      # what is held, by table, with its age
+make restore-documents SINCE=<time>  # put back what was archived from then on
 make archive-purge DAYS=30        # the second deletion. This one is final
 ```
+
+`archive-purge` refuses a call that names nothing to purge, `ALL=1` beside
+`TABLE=` or `DAYS=`, and an age below zero. `DAYS=` and `ALL=1` warn and
+wait 5 seconds first. Run `restore-documents` before a purge, never after.
+
+`make wipe` also takes the Phoenix projects and datasets, the Argilla
+datasets, the logs and the Dagster run history. Those four deletions are
+final: nothing archives them. `KEEP=golden,runs` spares the Phoenix datasets
+and the run history.
 
 Nothing purges itself, so the archive grows — on ordinary runs too, because
 a re-extraction and a re-chunk delete what they replace. `make archive` is
@@ -94,8 +112,8 @@ every row — but it is why `make wipe` runs both.
 
 ## Applying a configuration change
 
-A worker picks a change up **on the row it claims next**. **Nothing is
-requeued.**
+A worker picks a change up **once its queue next runs dry**: it reads its
+settings again between drains, not per row. **Nothing is requeued.**
 
 If the change means what a stage already produced was made under the old
 value, the surface you used says so and **names the stage**. Then:
@@ -109,6 +127,10 @@ value, the surface you used says so and **names the stage**. Then:
 | `EXTRACTION_KINDS`, or a prompt | `make extract-rerun` — **hours** |
 | how sentences are split | `make chunk-rerun` — **takes the facts with it** |
 
+The `-rerun` targets drain on the host and refuse while that stage's
+container worker is running. To rebuild the dataset, rerun from the stage's
+page or `POST /{stage}/rerun` and let the container worker drain it.
+
 See [Configuration Reference](Configuration-Reference).
 
 ## Schema changes
@@ -118,19 +140,21 @@ make schema-status     # where the database is
 make schema            # apply everything outstanding
 ```
 
-After pulling a change that adds a migration, run `make schema`. The workers
-will fail against a database that is behind.
+After pulling a change that adds a migration, run `make schema`. A queue
+claims nothing while the database is behind, and `GET /status` says so.
 
 ## Backups
 
-Nothing here backs itself up. The three things that hold state:
+Nothing here backs itself up. What holds state:
 
 | | Holds | Regenerable |
 |---|---|---|
 | PostgreSQL | every row | **no** |
 | SeaweedFS `documents` | the uploaded bytes | **no** — this is the source of truth |
 | SeaweedFS `parsed` | converted documents | yes, by re-parsing (expensive) |
+| SeaweedFS `models` | the fitted topic models | yes, by refitting |
 | SeaweedFS `export` | topic figures | yes, by refitting |
+| SeaweedFS `archive` | the objects a deletion moved there | **no** — it is what a restore reads |
 
 **`documents` and PostgreSQL are what to back up.** A corpus can be rebuilt
 from the uploaded bytes, but only by paying for every conversion and every
@@ -143,13 +167,15 @@ make logs-retention                        # 30 days in Elasticsearch
 make logs-retention LOGS_RETENTION_DAYS=90
 make logs-prune                            # 30 days of files on the volume
 make logs-prune LOGS_KEEP_DAYS=7
+make logs-wipe                             # every qa-logs stream and every file
 ```
 
 **Retention has two halves and these are both of them.** `logs-retention`
 ages what **Elasticsearch** holds and deletes no file; `logs-prune` ages the
 **files** the shipper read them out of, in both directories. Each process
 writes `{service}-{host}-{pid}.log`, so a recreated container and a host
-command each leave a file behind for ever.
+command each leave a file behind for ever — until `make logs-wipe`, which
+`make wipe` runs, deletes every `qa-logs` data stream and every file.
 
 `logs-retention` is **run once**, against a running stack, after the shipper
 has written something. Elasticsearch remembers it, and every backing index
@@ -168,8 +194,19 @@ The role is created by `configs/postgres/init.sh`, which **only runs on the
 first boot of an empty volume**. On a stack that already has one:
 
 ```bash
+export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
 podman compose exec postgres bash /docker-entrypoint-initdb.d/init.sh
 ```
+
+Its `SELECT` on the five Phoenix tables the run dashboard queries is granted
+by `make up`, once Phoenix has made them. `make grafana-grants` grants them
+on its own, for a stack started some other way.
+
+Grafana encrypts the secrets it stores with `GRAFANA_SECRET_KEY`, from
+`.env`, and compose refuses to start it without one. Changing the key is a
+rotation:
+[`docs/operations.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#rotating-grafana_secret_key)
+has the steps.
 
 ## Failure, and why every one is recoverable
 
@@ -199,6 +236,7 @@ make extract-retry PASSAGE=42 # one passage
 An image change needs a rebuild:
 
 ```bash
+export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
 podman compose build api
 ```
 

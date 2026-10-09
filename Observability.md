@@ -5,8 +5,11 @@ before it does anything else** — the API, the six workers, the frontend, the
 orchestrator and the host commands alike.
 
 ```
-api, 5 workers, streamlit ─▶ logs volume ─▶ filebeat ─▶ elasticsearch ─▶ grafana
-                          └─▶ spans ──────────────────────────────────▶ phoenix
+api, 6 workers, streamlit, dagster  ──▶  logs volume  ─┐
+                                                       ├─▶  filebeat  ──▶  elasticsearch  ──▶  grafana
+a make target, dagster dev, by hand  ──▶  ./logs  ─────┘
+
+a stage's run, in a worker or on the host  ──▶  spans  ─────────────────────────────▶  phoenix
 ```
 
 ## Logs
@@ -95,16 +98,40 @@ Unset means stdout only.
 OpenTelemetry, to Phoenix at <http://localhost:6006>. A span per unit of work,
 annotated with **the same names the log fields use**.
 
-The API attaches tracing to the app instance **after it exists**, so a
-caller's trace continues there rather than a new one beginning. The
-orchestrator installs the same configuration, so its spans join the trace the
-API continues.
+**Only a run exports.** A stage and the ingestion host commands pass their
+run id to `telemetry.configure`; the API, the frontend, the orchestrator and
+every other host command pass none, so they build no exporter. The API and
+the frontend hold no Phoenix secret at all. **Only the logic is
+instrumented** — litellm and the spans the stages open. No HTTP, no S3 call,
+and SQL only behind `TRACE_DATABASE`.
 
 `trace.id` on every log line is what joins the two: a slow extraction is a
 span in Phoenix **and** a set of lines in Grafana, found from either end.
 
 Each stage annotates its span with `stage.name` and `stage.outcome`, so **one
 trace query finds everything that failed whichever stage failed it.**
+
+### One project per stage, and one per named run
+
+The project is the **stage**, numbered by its place in the pipeline, as
+`<position>-<stage>`. A run gets a project of its own only when somebody
+names it with `RUN_ID`:
+
+```bash
+make questions                      # 6-question_generation
+make questions RUN_ID=a-gpt-4.1     # 6-question_generation-a-gpt-4.1
+```
+
+Two runs sharing a project are still separable: `run.id` is on every span,
+the same id the logs and the rows carry.
+
+```bash
+make phoenix-projects   # what Phoenix holds
+make phoenix-prune      # take back the ones in which no work happened
+make phoenix-purge      # every project, and every dataset
+```
+
+Neither `phoenix-prune` nor `phoenix-purge` takes `default`.
 
 ### A question and its trace can each find the other
 
@@ -130,8 +157,7 @@ than one verdict per row.
 
 Open any `completion` span in Phoenix and replay it: the prompt as it was
 sent, against a model you pick. That is "what would another model have said
-about this question" **one click from the trace**, instead of a run of
-`make second-opinion`.
+about this question" **one click from the trace**.
 
 **Against Ollama, and only Ollama.** Every other provider Phoenix offers
 wants an API key; Ollama wants none. A deployment whose hosted model
@@ -153,13 +179,14 @@ than pasted in — see [Prompts And Versions](Prompts-And-Versions).
 
 Four, provisioned into Grafana from `configs/grafana/`, over three
 datasources. Nothing is clicked into existence — **a dashboard edited in the
-UI is lost on the next restart.**
+UI keeps the edit until its JSON changes, which overwrites it.** Write a kept
+edit back to the JSON.
 
 | Dashboard | Reads | Shows |
 |---|---|---|
 | **1 · Where the corpus is now** | `Pipeline` | Queue depth per stage, failures with reasons, fact acceptance by rejection code, question acceptance by gate, topics and their coverage |
 | **2 · What each stage is doing** | `Logs` | Units finished per interval, model latency at p50/p95/p99, facts and questions accepted against refused, which queue verb was asked for over HTTP |
-| **3 · One run, end to end** | all three | **One run on one page**: what it produced, what it cost, where the questions went, what the calls were for, its Phoenix projects, the gate verdicts recorded there, and every line it wrote |
+| **3 · One run, end to end** | all three | **One run on one page**: what it produced, what it cost, where the questions went, what the calls were for, its Phoenix projects and the gate verdicts recorded there (for a run named with `RUN_ID`), and every line it wrote |
 | **4 · Every line every process wrote** | `Logs` | Lines per level, what failed and where, every line |
 
 | Datasource | Points at |
@@ -178,11 +205,15 @@ quiet.
 
 **Dashboard 3 crosses that split deliberately**, and it is why `Phoenix`
 exists as a datasource. A run is `questions.run_id` on the application side
-and a project named `<position>-<stage>-<run id>` on the other; the gate counts are rows and
-the calls, tokens, latency and spend are in the spans. `grafana_reader` is
-granted on both databases — Phoenix owns its own schema, so the default
-privilege there is declared for the Phoenix role, or a table a later
-Phoenix migration creates would be invisible.
+and, for a run named with `RUN_ID`, a project named
+`<position>-<stage>-<RUN_ID>` on the other; the gate counts are rows and the
+calls, tokens, latency and spend are in the spans. An unnamed run's spans sit
+in its stage's shared project, and the Phoenix panels show nothing for it.
+
+`grafana_reader` is granted on both databases. On Phoenix's it reads only the
+five tables the run dashboard queries — `projects`, `traces`, `spans`,
+`span_costs` and `span_annotations` — granted by `make up` once Phoenix has
+made them. `make grafana-grants` grants them alone.
 
 `tests/static/test_dashboards.py` checks each panel against the datasource and
 the fields that serve it, so a renamed column fails a pull request rather than
@@ -190,9 +221,9 @@ emptying a panel nobody is looking at.
 
 ### The panel worth watching
 
-**Model latency p99.** The extraction lease is derived from
-`LLM_TIMEOUT_SECONDS` and `LLM_MAX_ATTEMPTS`, so a p99 climbing towards the
-timeout is **healthy workers about to start looking abandoned**.
+**Model latency p99.** A call that runs past `LLM_TIMEOUT_SECONDS` is tried
+again, up to `LLM_MAX_ATTEMPTS` times, and then fails its row, so a p99
+climbing towards the timeout is **a stage about to fail rows**.
 
 ## Cost
 
@@ -209,7 +240,7 @@ make spend-by-shape LOG=run.log           # split by model and judgement
 inside a container, and the pattern these read is the text one a terminal
 saw — `make questions | tee run.log`.
 
-For a run that is happening **now**, neither of these. Grafana's **Pipeline
+For a run that is happening **now**, neither of these. Grafana's **2 · What
 each stage is doing** dashboard sums `llm.cost_usd` off Elasticsearch, and Phoenix
 holds the same figures per span. What these two have is a finished run, on
 a machine with no stack up.
@@ -229,13 +260,15 @@ make logs-retention                        # 30 days in Elasticsearch
 make logs-retention LOGS_RETENTION_DAYS=90
 make logs-prune                            # 30 days of files on the volume
 make logs-prune LOGS_KEEP_DAYS=7
+make logs-wipe                             # every qa-logs stream and every file
 ```
 
 **Retention has two halves and these are both of them.** `logs-retention`
 ages what **Elasticsearch** holds and deletes no file; `logs-prune` ages the
 **files** the shipper read them out of, in both directories. Each process
 writes `{service}-{host}-{pid}.log`, so a recreated container and a host
-command each leave a file behind for ever — nothing else deletes one.
+command each leave a file behind for ever — until `make logs-wipe`, which
+`make wipe` runs, deletes every `qa-logs` data stream and every file.
 
 `logs-retention` is **run once**, against a running stack, after the shipper
 has written something. **Until it has run nothing is deleted**, which is the
@@ -263,8 +296,9 @@ strips `index.lifecycle` out of the template it installs when
 container writes to the `logs` volume and a host command to `./logs`, and
 filebeat reads both.
 
-Postgres, SeaweedFS, Redis and Elasticsearch itself keep the `json-file`
-driver and are read with `make logs`.
+Every other container — Postgres, SeaweedFS, Redis, Elasticsearch itself,
+Phoenix, Argilla, Grafana, Adminer and Filebeat — keeps the `json-file`
+driver and is read with `make logs`.
 
 Collecting those too would mean reading the engine's own log store, which is
 in a different place under Docker and Podman and, on macOS, **inside a virtual
@@ -283,13 +317,17 @@ long run makes either slow.
 
 ## Configuration
 
-| Setting | Where | Default | What it does |
-|---|---|---|---|
-| `LOG_LEVEL` | `.env` | `INFO` | Every service, the frontend included |
-| `LOG_DIR` | `.env` | `logs` | Where the JSON file goes. The host's directory; compose sets `/var/log/qa` over it per container, and filebeat reads **both**. Unset means stdout only |
-| `OTEL_CONTAINER_ENDPOINT` | `.env` | `http://phoenix:4317` | Trace collector, as the containers reach it |
-| `LOGS_RETENTION_DAYS` | `make` | 30 | How long the log **index** is kept. Applied by `make logs-retention` |
-| `LOGS_KEEP_DAYS` | `make` | 30 | How long a log **file** is kept. Applied by `make logs-prune` |
+| Setting | Where | What it does |
+|---|---|---|
+| `LOG_LEVEL` | `configs/env/deployment.env` | Every service, the frontend included |
+| `LOG_DIR` | `configs/env/deployment.env` | Where the JSON file goes. The host's directory; compose sets `/var/log/qa` over it per container, and filebeat reads **both**. Unset means stdout only |
+| `OTEL_CONTAINER_ENDPOINT` | `configs/env/deployment.env` | Trace collector, as the containers reach it |
+| `LOGS_RETENTION_DAYS` | `make` | How long the log **index** is kept. Applied by `make logs-retention` |
+| `LOGS_KEEP_DAYS` | `make` | How long a log **file** is kept. Applied by `make logs-prune` |
+
+The values are in
+[`configs/env/deployment.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/deployment.env)
+and the `Makefile`.
 
 `service.name` is **not** a setting — each process passes its own name to
 `telemetry.configure(...)`, so a process cannot be misconfigured into logging
@@ -309,7 +347,10 @@ under another's identity.
   nothing.**
 - **A new bound field needs adding to `append_fields`**, or it arrives as
   `text` and nothing can group on it.
-- **A Grafana dashboard edited in the UI is lost on restart.** Edit the JSON.
+- **A Grafana dashboard edited in the UI keeps the edit until its JSON
+  changes**, which overwrites it. Write a kept edit back to the JSON.
+- **The API, the frontend and the orchestrator produce no span.** What they
+  did is in the logs.
 
 ## Next
 

@@ -18,12 +18,12 @@
             └──────────────▲───────────────┘
                            │ claim / write
    ┌───────────────────────┴───────────────────────┐
-   │   parse ·  chunk ·  extract ·  topic ·  question   (5 workers)
+   │   parse · chunk · extract · topic · question · assess   (6 workers)
    └───────┬───────────────────────────────┬───────┘
            │ objects                       │ HTTP
    ┌───────▼────────┐              ┌───────▼────────┐
    │   SeaweedFS    │              │  served model  │
-   │  (3 buckets)   │              │  (LiteLLM)     │
+   │  (5 buckets)   │              │  (LiteLLM)     │
    └────────────────┘              └────────────────┘
 ```
 
@@ -37,9 +37,11 @@ logs and draw the dashboards; **Argilla** is where a person overrules a model;
 **The API never does the work.**
 
 It reads back what the stages produced, and it moves rows on and off a
-stage's queue. That is all. There is no `run` route, and that is not an
+stage's queue. That is all. No route runs a stage, and that is not an
 omission — a conversion running inside the process that serves JSON holds
-that request until it finishes.
+that request until it finishes. `POST /pipeline/run`, like `make all`, asks
+Dagster to launch its corpus job and returns at once; the job runs every
+stage but the topic fit by posting to the same queue routes.
 
 The work happens in a worker container, off the queue the API writes to. See
 [The Queue Model](The-Queue-Model).
@@ -50,13 +52,15 @@ The work happens in a worker container, off the queue the API writes to. See
 shared SQLAlchemy models and passes plain dataclasses across its own
 boundaries.
 
-Exactly three packages build a connection or load a model:
+Four packages build a connection or load a model, beside the two a stage
+loads itself — parsing's Docling converter and chunking's tokenizer:
 
 | Package | Owns |
 |---|---|
 | [`database/`](Database-Schema) | The engine, the models, the migrations |
-| [`blob_store/`](Object-Storage) | The S3 client and the three buckets |
-| [`nlp/`](The-NLP-Layer) | The spaCy pipelines and the language detector |
+| [`blob_store/`](Object-Storage) | The S3 client and the five buckets |
+| [`llm/`](The-LLM-Layer) | The client for the served model |
+| [`nlp/`](The-NLP-Layer) | The spaCy pipelines, the language detector and the encoders |
 
 So a service can neither configure the infrastructure nor reach around
 another service to it. Stages hand work to each other **through their own
@@ -103,13 +107,14 @@ A document moves by its **status columns**, one request at a time:
 ingestion writes      parse_status = 'new'
   start        →      parse_status = 'pending'     ← the only status a worker claims
   parsing      →      parse_status = 'parsed'
-  chunking selects on chunk_status — never on parse_status
+  chunking claims on chunk_status — never on parse_status
 ```
 
-**A stage knows of no other stage.** Chunking never reads `parse_status`.
-That is what lets two stages own different columns of one row without either
-knowing the other exists, and it is why the previous stage finishing leaves a
-row `new` rather than `pending`.
+**A stage claims on its own status column and nothing else.** Chunking reads
+`parse_status` only in `start` and `rerun`, to queue just the documents
+parsing has finished. That is what lets two stages own different columns of
+one row, and it is why the previous stage finishing leaves a row `new` rather
+than `pending`.
 
 Topic modelling stands outside that chain: it reads every passage whatever
 stage its document has reached, and runs when a request row asks it to.
@@ -154,11 +159,12 @@ reads a column instead of re-tokenising the corpus.
 | `api` | backend (3.02 GB) | No model, no converter, no inference library |
 | `parse-worker` | backend | Docling and its layout models |
 | `chunk-worker` | backend | docling-core, the embedding **tokenizer**, spaCy |
-| `extract-worker` | backend | litellm, spaCy |
+| `extract-worker` | backend | litellm, spaCy, the embedding **weights** for its duplicate gate |
 | `topic-worker` | backend | gensim, pyLDAvis, litellm |
-| `question-worker` | backend | litellm, spaCy, the embedding **weights** (2.2 GB) |
+| `question-worker` | backend | litellm, spaCy, the embedding **weights** (2.2 GB) and `NLI_MODEL` |
+| `assess-worker` | backend | litellm. **No encoder at all** |
 | `streamlit` | frontend | httpx and Streamlit |
-| `dagster-*` | orchestration (372 MB) | requests. **No database credential** |
+| `dagster-*` | orchestration (372 MB) | requests. **No application database or object store credential** |
 
 One image serves the API and all six workers, which is why the embedding
 weights are a volume rather than a layer.
@@ -167,11 +173,22 @@ The orchestrator's image is separate and deliberately starved: a process that
 cannot reach the application tables cannot grow a second way of moving a row
 that disagrees with the other three. A smoke test pins it.
 
+### The same stage, run on the host
+
+`make extract`, `make questions` and the other bare stage targets run the
+identical code in a host process against the same database. Each, every
+`-rerun` and `topics-discover` **refuses while that stage's container worker
+is running**, and prints the command that stops it, so the host and the
+containers never drain one queue at once.
+
+The container workers build the dataset. A host drain is for developing a
+stage, and host parse, chunk and extract runs are kept off the dataset.
+
 ## Configuration flows one way
 
 ```
-configs/env/*.env  (in git — decisions)
-.env               (not in git — credentials, ports, addresses)
+configs/env/*.env  (in git — decisions, ports, addresses; not provider.env)
+.env               (not in git — secrets, and which model this deployment calls)
         │
         ├──▶ compose hands each file to the services that need it
         └──▶ the Makefile sources them for host commands
@@ -179,8 +196,9 @@ configs/env/*.env  (in git — decisions)
             service_settings table  ──▶ overrides, applied without a restart
 ```
 
-A worker picks a change up **on the row it claims next**, between drains,
-where nothing is claimed. See [Configuration Reference](Configuration-Reference).
+A worker picks a change up **once its queue next runs dry**: it reads its
+settings again between drains, not per row. See
+[Configuration Reference](Configuration-Reference).
 
 ## Observability
 
@@ -190,9 +208,11 @@ file — and each stage binds its unit of work so every line beneath carries
 `document.sha256` or `passage.id`.
 
 ```
-api, 5 workers, streamlit ─▶ logs volume ─▶ filebeat ─▶ elasticsearch ─▶ grafana
-                          └─▶ spans ──────────────────────────────────▶ phoenix
+api, 6 workers, streamlit, dagster ─▶ logs volume ─▶ filebeat ─▶ elasticsearch ─▶ grafana
+6 workers, and a stage run on the host ─▶ spans ─────────────────────────────────▶ phoenix
 ```
+
+Only a run exports spans: the API, the frontend and Dagster export none.
 
 See [Observability](Observability).
 
@@ -200,7 +220,7 @@ See [Observability](Observability).
 
 | Decision | Why |
 |---|---|
-| Citations are **indices, not quotes** | A citation cannot be approximately right; no similarity threshold exists |
+| Citations are **indices, not quotes** | A citation cannot be approximately right; no similarity threshold decides one |
 | Rejected rows are **stored** | The failure rate is the measurement |
 | Checks are **structural**, read off a spaCy parse | A re-judgement costs no model call |
 | **NMF**, not LDA, for topics | LDA's likelihood is defined over counts and contradicts a tf-idf input |
@@ -219,4 +239,6 @@ Each is recorded with its measurement in [Design Decisions](Design-Decisions).
 ---
 
 *Authoritative source:
-[`README.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/README.md)*
+[`README.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/README.md)
+and
+[`docs/architecture.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/architecture.md)*
