@@ -100,11 +100,14 @@ ollama pull gemma4:12b
 **Strongly recommended:** name a second model as the verifier.
 
 ```ini
-QUESTIONS_VERIFIER_MODEL=ollama_chat/qwen3:14b
-QUESTIONS_VERIFIER_CONTAINER_MODEL=ollama_chat/qwen3:14b
+QUESTIONS_VERIFIER_MODEL=<provider>/<model>
+QUESTIONS_VERIFIER_CONTAINER_MODEL=ollama_chat/<model>
 ```
 
-The containers read the second, which does not inherit the first. Without
+The shipped ones are commented out in
+[`.env.example`](https://github.com/hazemkhaled-94/qa_generator/blob/main/.env.example);
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env)
+says why they belong in `.env`. The containers read the second, which does not inherit the first. Without
 one the writer marks its own work and the entailment pass is off.
 `unanchored` and the judged half of `leaks_source` follow
 `QUESTIONS_PHRASING_MODEL`, or the verifier where it is unset, and are not
