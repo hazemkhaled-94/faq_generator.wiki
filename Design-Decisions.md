@@ -136,12 +136,13 @@ What the last run fitted is in [Measurements](Measurements).
 
 ---
 
-## `TOPIC_NO_ABOVE=0.5`, and lowering it does not help
+## `TOPIC_NO_ABOVE`, and lowering it does not help
 
-- **Below 0.5** the widespread *real* terms go first, which **promotes the
+- **Lowered**, the widespread *real* terms go first, which **promotes the
   noise into the top terms** rather than removing it.
 - **Low enough**, coherence collapses and passages fall out of every topic.
-- **Above 0.5** nothing changes on a corpus where no term reaches half of it.
+- **Raised**, nothing changes on a corpus where no term reaches the share it
+  names.
 
 ---
 
@@ -202,9 +203,8 @@ than a label — the premises are in the material and **the conclusion is not**.
 ## The fact sample cap was flushing whole passages
 
 **Nothing about this looked broken.** The cap used to flush a group and add
-the next passage **whole**. On a corpus whose median passage carries ten
-validated facts and whose cap was six, **every sample was exactly one
-passage.**
+the next passage **whole**. On a corpus whose median passage carries more
+validated facts than the cap, **every sample was exactly one passage.**
 
 Before it, a sample flushed a group and then added the next passage whole, so
 almost every sample was one passage and almost no question was cross-document
@@ -250,14 +250,14 @@ survives is structural: a kind declares an answer form, and `wrong_form` reads
 the answer against it.
 
 `compound` replaced it, read off the tagger — **more than one interrogative
-word is two questions**, which separated 16 of 17 real cases.
+word is two questions**.
 
 ---
 
 ## There is no gate for "the question is its own fact rearranged"
 
 **A finding, not an omission.** One was written in two formulations and
-measured against 61 real rows. Both refused questions like
+tried against real rows. Both refused questions like
 
 > *"Wie hoch war die Arbeitslosenquote im August 2025?"* → `6,4 Prozent`
 
@@ -272,9 +272,9 @@ What separates a good one from a bad one is whether the answer is
 ## The length floor was refusing the best answers
 
 A floor of any length on a `value` answer refuses the most unambiguously
-scoreable answers there are — `70%`, `2025`, a single proper noun. The
-`value` floor is 1 for that reason; the shape is checked instead of the
-length.
+scoreable answers there are — `70%`, `2025`, a single proper noun. That is
+why `QUESTIONS_ANSWER_CHARS` gives `value` the lowest floor there is; the
+shape is checked instead of the length.
 
 ---
 
@@ -325,7 +325,7 @@ model **and they work**.
 Moving the stages into ops would have thrown all three away in exchange for
 putting a **long model call inside an op**.
 
-The orchestrator is additive, runs in a 372 MB image, and is given **no
+The orchestrator is additive, runs in an image of its own, and is given **no
 credential for the application database or the object store** — a process
 that cannot reach the tables cannot grow a second way of moving a row.
 
@@ -365,8 +365,8 @@ of vectors over a corpus. A hosted embedding API would bill for every one of
 them to answer *"have I already asked this?"*, which a 560M-parameter model
 answers well.
 
-**Cost:** 2.2 GB on first start, held in memory by every `extract-worker`
-and `question-worker` container.
+**Cost:** a download on first start, and the model held in memory by every
+`extract-worker` and `question-worker` container.
 
 ---
 
