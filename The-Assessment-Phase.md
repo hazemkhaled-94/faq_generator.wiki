@@ -109,8 +109,8 @@ worst.
 ## The names are phoenix-evals'. The prompts are not.
 
 **The names, the labels, the scores and the optimisation direction** are
-read off `arize-phoenix-evals`' own evaluator configs and pinned against
-them in the tests. A `hallucination` annotation here sits in the same
+taken from `arize-phoenix-evals`' evaluator configs and written out in the
+templates. A `hallucination` annotation here sits in the same
 Phoenix Evaluations view as one posted by anything else built on that
 package, and a reader sorts and charts them together.
 
@@ -132,7 +132,7 @@ cannot meet:
 - **An unexplained verdict is one a reviewer cannot act on.** Every template
   asks for the reason in the same call as the label.
 
-`arize-phoenix-evals` is host-side only — no image carries it — so using it
+`arize-phoenix-evals` is not a dependency of this repository, and using it
 here would put a second LLM client, a second rate limiter and a pandas
 dependency into a worker to ask a question the client already there can
 ask. The judging goes through [the LLM layer](The-LLM-Layer) like every
