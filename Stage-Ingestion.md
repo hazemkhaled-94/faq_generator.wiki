@@ -21,7 +21,8 @@ anything** — all three are things the uploader chose.
 ### Every attempt is recorded, including the refused ones
 
 A refusal writes no document at all and would otherwise leave no trace that
-anybody tried.
+anybody tried. The one exception is an upload that declares no
+`Content-Length`: it is refused `length_required` and writes no row.
 
 | Table | Is the record of |
 |---|---|
@@ -43,14 +44,16 @@ nothing while `INGESTION_OPEN` is off; see [Orchestration](Orchestration).
 **In:** the request's `Content-Length`. **Out:** an `ingest_events` row and a
 refusal, or nothing at all.
 
-If the declared length exceeds `MAX_FILE_SIZE_MB` by more than the multipart
-framing (`_FRAMING` in the upload route), the route never reads the file.
-With no bytes there is no digest and no document to point at.
+The route checks the declared length before it parses the multipart form. If
+it exceeds `MAX_FILE_SIZE_MB` by more than the multipart framing (`_FRAMING`
+in the upload route), the route never reads the body. With no bytes there is
+no digest and no document to point at, and the filename, which is in the
+body, is recorded as `unnamed`. A request declaring no length is refused
+`length_required` and writes no `ingest_events` row.
 
 `Content-Length` covers the whole multipart body rather than the file alone,
-so it is an **upper bound**. Any other request, one declaring no length
-included, has its file read to at most one byte past the limit and measured
-by the check below.
+so it is an **upper bound**. Any other request has its file read to at most
+one byte past the limit and measured by the check below.
 
 ## Step 2 — Run the checks, cheapest first
 
@@ -119,7 +122,7 @@ See [The Archive](The-Archive).
 
 | Table | Holds |
 |---|---|
-| `ingest_events` | every upload attempt, refused ones included: the filename, the size, the outcome, the reason, and the document it became |
+| `ingest_events` | every upload attempt that declares its length, refused ones included: the filename, the size, the outcome, the reason, and the document it became |
 | `documents` | the digest, the media type, the page and character counts, and every stage's status at `new`. No filename: the listings read it off the earliest `ingest_events` row |
 
 **Written, in SeaweedFS:**
@@ -209,9 +212,11 @@ raises at start-up saying so.
 - **A duplicate by *content* gets through here.** Different bytes carrying the
   same text pass every check on this side, because nothing knows the text yet.
   [Parsing](Stage-Parsing) refuses them, on `content_sha256`.
-- **`Content-Length` is an upper bound.** It covers the whole multipart body,
-  so the early refusal allows for the framing and the measured size holds
-  the file to the limit exactly.
+- **`Content-Length` is an upper bound, and required.** It covers the whole
+  multipart body, so the early refusal allows for the framing and the
+  measured size holds the file to the limit exactly. An upload refused on it
+  is recorded as `unnamed`; one declaring none is refused `length_required`
+  with no `ingest_events` row.
 - **An upload that fails on the object store writes no `ingest_events` row.**
   A stored upload's event is written with its document row, after the
   object; an unreachable bucket is a 500.
