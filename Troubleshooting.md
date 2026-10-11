@@ -17,6 +17,7 @@ Symptoms, and what they usually are.
 | Streamlit refuses a file the API would accept | `server.maxUploadSize` below `MAX_FILE_SIZE_MB` |
 | The frontend will not start, naming a variable | It is in its env file but not in the `streamlit` service's `environment` |
 | Argilla refuses the key | `ARGILLA_API_KEY`, not `ARGILLA_PASSWORD` |
+| Argilla restarts, saying Elasticsearch is not available | `certs/` made by macOS's LibreSSL before v0.2.1. Delete it, then `make down && make dev` |
 | p99 climbing towards `LLM_TIMEOUT_SECONDS` | Calls about to time out, be tried again and fail their rows. Raise the timeout |
 | A scanned PDF is refused | OCR is not enabled |
 | A worker will not start, naming a variable | A setting missing from its file |
@@ -288,6 +289,23 @@ makes the same call. See
 
 **`ARGILLA_API_KEY` is under "My settings" in the Argilla UI. It is not
 `ARGILLA_PASSWORD`.** This catches everybody once.
+
+### Argilla restarts, saying Elasticsearch is not available
+
+**The certificates in `certs/` carry no key identifiers.** Elasticsearch is
+healthy, but Argilla runs Python 3.13, which verifies strictly and refuses the
+chain with `Missing Authority Key Identifier`. The frontend then reports
+Argilla as not responding.
+
+`make certs` before v0.2.1 left the identifiers to the tool. OpenSSL 3 adds
+them unasked; macOS's `/usr/bin/openssl` is LibreSSL and does not. From
+v0.2.1 they are named explicitly. A `certs/` made earlier has to be made
+again:
+
+```bash
+rm -r certs
+make down && make dev
+```
 
 ### A pull brought nothing back
 
