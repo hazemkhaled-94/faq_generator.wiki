@@ -46,16 +46,16 @@ through the commands in [Replaying without redoing](#replaying-without-redoing).
 | Deal | A topic in one document pairs its passages by likeness, with reading order only breaking a tie. `QUESTIONS_MEETS_FLOOR` weighs the fact the deal actually offers first, and stays off |
 | Deal | An unanswerable slot is dealt an atomic fact first |
 | Write | The perturbation prompt says that a refuted premise, a case outside a closed list and a case a general rule covers are all answered |
-| Write | An accepted draft is never asked to widen. Should two drafts of one slot both be accepted, the first is kept and the other is marked `superseded` |
-| Gate | `duplicate` sets its bar by what the two questions cite, compares only questions in one language, and never refuses an answerable question as the twin of an unanswerable one |
-| Gate | `answerable_after_all` and `answerable_elsewhere` ask the verifier whether the passages **settle** the question, not only whether they state an answer, and the probe also reads the passages beside each cited one |
+| Write | An accepted draft is never asked to widen. Only a refused draft is asked again, so the last draft of a slot is the one kept |
+| Gate | `duplicate` sets its bar by what the two questions cite, compares only questions in one language, and never refuses an answerable question as the twin of an unanswerable one. It reads every question the run already wrote over the lowest bar a pair can be held to, not only the nearest, and its index probe reads on past the rows its filters drop |
+| Gate | `answerable_after_all` and `answerable_elsewhere` ask the verifier whether the passages **settle** the question, not only whether they state an answer, and the probe also reads the passages beside each cited one. An `answers` whose quote only says a question asked with a question word back counts as `silent`; a yes-or-no question said back is answered yes |
 | Gate | `off_topic` ships off |
 | Gate | `malformed` exempts a count that a cited statement states, and refuses a bare count of the citations whatever the question opens with |
 | Gate | `compound` counts a further question word only after a conjunction |
 | Gate | `restates_question` reads verbs, adverbs and interjections too, and takes a yes or no to a question asked with no question word as an answer |
-| Gate | `wrong_type` splits a `comparison` answer at the seam between the two subjects the question names |
-| Gate | The round trip compares a value on its verbs as well, reads a written-out count as its figure, leaves a count of something else to the model, and records the bar that applied. A two-item answer with no verb is a list for a type that asks for a list first, so it is checked for completeness |
-| Release | A share of each language, a draw order that ignores when a row was written, and one question per twin group |
+| Gate | `wrong_type` splits a `comparison` answer at the seam between the two subjects the question names, a *while* or *whereas* with no comma before it included |
+| Gate | The round trip compares a value on its verbs as well, reads a written-out count as its figure, leaves a count of something else to the model, and records the bar that applied. A list or an explanation is measured over what its key adds to the question. A two-item answer with no verb is a list for a type that asks for a list first, so it is checked for completeness; a comma between two digits (`49,90 €`) separates no items. The entailment rescue reads a key's numbers as the round trip does, German count words included |
+| Release | A share of each language, in proportion to the pool unless `QUESTIONS_RELEASE_LANGUAGES` says otherwise, a draw order that ignores when a row was written, and one question per twin group, the one the draw's hash ranks first |
 
 The concepts behind each are on [What Is A Question](What-Is-A-Question):
 [the kinds](What-Is-A-Question#the-thirteen-kinds),
@@ -162,6 +162,12 @@ questions resting on it — a fact that changed underneath, or a scope that no
 longer holds, is recorded as `source_changed`; any other gate that now fires
 records its own name.
 
+Since v0.2.2 an unanswerable question is re-checked against the answerable
+questions on its fact whichever of the two was written first, so an answered
+question on the same fact rejects it as `answerable_after_all` either way.
+Against questions of its own kind it is still compared only with the earlier
+ones, which keeps one of two duplicates rather than neither.
+
 ### Two more, since v0.2.2
 
 ```bash
@@ -172,11 +178,13 @@ make questions-rejudge               # re-judge accepted unanswerables; calls th
 Both take `TOPIC=<id>`.
 
 **`questions-rescore`** rewrites each stored question's three scopes and its
-band from the facts it cites now, with no model call. Run it **before**
-`questions-reverify` when a citation moved for a reason the question did not:
-`make extract-dedup` taking out a citation that a duplicate refusal had folded
-into a fact is the case it was written for. Without it, re-verify rejects
-those questions as `source_changed`. A question citing a fact that has only
+band from the facts it cites now, with no model call. It is **for after
+`make extract-dedup` only**, run before `questions-reverify`: the dedup takes
+out citations a duplicate refusal had folded into a fact, a move the question
+did not make, and without the rescore re-verify rejects those questions as
+`source_changed`. After a re-extraction or a deletion, leave it out: there it
+would make the scope of a question that lost a fact look current, and
+re-verify could no longer reject it. A question citing a fact that has only
 such a folded citation left, its own being gone, is left as it is, and
 re-verify rejects it.
 
@@ -187,10 +195,23 @@ corpus probe, and rejects those the material settles as
 `answerable_after_all` or `answerable_elsewhere`, released ones included. It
 is the one re-check that **calls a model**, at most two calls a question,
 which is why it is not part of `questions-reverify`. Like re-verify it only
-ever rejects, and it leaves a question a person accepted alone. Each verdict
-is written to the row's `gate_scores`, and a row already carrying one is
-skipped, so a second run pays only for what no run has judged. Run
-`make questions-balance` after it.
+ever rejects, and it leaves a question a person accepted alone, including
+one a person accepts while the run is asking about it: the row is read again
+under the lock its verdict is written with. Each verdict is written to the
+row's `gate_scores`, and a row already carrying one is skipped, so a second
+run pays only for what no run has judged.
+
+A question the verifier will not answer about, such as a passage a content
+filter refuses, is logged, counted in the last line and written nothing, so
+the run goes on past it and the next run asks again. Five such refusals in a
+row stop the run with the last error, because a refused key or an unknown
+model fails the same way and would otherwise walk every question and exit
+cleanly. Run `make questions-balance` after it.
+
+Narrowed with `TOPIC=`, both commands select the topic's questions and then
+read every passage each one cites, whichever topic it is in, so a question
+resting on two topics is neither rescored as one passage nor judged on half
+of its passages.
 
 ### What a refit and a re-extraction do
 
@@ -270,13 +291,13 @@ restart.
 | `QUESTIONS_RETRIES` | Further attempts a root question gets when a gate a rewrite can answer refuses it. **Every attempt is stored**. Since v0.2.2 an accepted draft is never asked again, however narrow it came out |
 | `QUESTIONS_LONG_ANSWER_CHARS` | Where an answer starts counting towards the band. **Not a gate** |
 | `QUESTIONS_DUPLICATE_COSINE` | How alike two questions that share a cited passage but no fact must be before the later one is thrown away. Halfway from it to identical is the bar for two that cite nothing in common, or that ask with different question words |
-| `QUESTIONS_DUPLICATE_SHARED_COSINE` | How alike two questions resting on the same fact must be before the later one is thrown away. New in v0.2.2, and lower than `QUESTIONS_DUPLICATE_COSINE`, because a shared fact is the strongest sign two questions ask the same thing |
+| `QUESTIONS_DUPLICATE_SHARED_COSINE` | How alike two questions resting on the same fact must be before the later one is thrown away. New in v0.2.2, and lower than `QUESTIONS_DUPLICATE_COSINE`, because a shared fact is the strongest sign two questions ask the same thing. Optional: unset holds them to `QUESTIONS_DUPLICATE_COSINE`, so a `backend.env` copied from v0.2.1 still loads |
 | `QUESTIONS_DUPLICATE_FLOOR` | The cosine two unrelated questions score, which a question's stored confidence is measured from. Moves no verdict |
 | `QUESTIONS_RELEASE_SIZE` | How many to draw. `0` is the largest the pool can fill |
 | `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. A **ceiling** |
 | `QUESTIONS_RELEASE_DIFFICULTY` | How a release spreads over the bands |
 | `QUESTIONS_RELEASE_TYPES` | How a release spreads over the kinds. Unset reuses `QUESTIONS_TYPE_MIX` |
-| `QUESTIONS_RELEASE_LANGUAGES` | How a release spreads over the languages, as `language:weight` with ISO 639-1 codes. New in v0.2.2 and optional: unset weighs every language the pool holds alike. A language the pool holds and this leaves out is not drawn, and the draw warns |
+| `QUESTIONS_RELEASE_LANGUAGES` | How a release spreads over the languages, as `language:weight` with ISO 639-1 codes. New in v0.2.2 and optional: unset follows the pool's own language split, so a corpus mostly in one language releases in proportion. Set it for any other split, an equal one included. A language the pool holds and this leaves out is not drawn, and the draw warns |
 | `QUESTIONS_MODEL` | A different writer. Unset means `LLM_MODEL` |
 | `QUESTIONS_VERIFIER_MODEL` | The second model. Unset means `LLM_MODEL`. **Where it comes out the writer's own, the entailment pass is off, and so are the opinion gates while `QUESTIONS_PHRASING_MODEL` is unset**; the worker warns on every start |
 | `QUESTIONS_PHRASING_MODEL` | The model asked what a question's wording amounts to, where a rule has not settled it. Never sees a passage, so it can be far smaller than the verifier. Unset means the verifier's. Where it comes out the writer's own, the opinion gates are off |
@@ -298,7 +319,7 @@ so that setting does not apply to it unless set below 512. See
 |---|---|
 | **litellm + instructor** | One model id names the provider; instructor makes the answer a typed object rather than prose to parse |
 | **sentence-transformers** | `EMBEDDING_MODEL` locally, for the dedup probe |
-| **pgvector** | An HNSW index over 1024-wide vectors, so the dedup gate is one probe rather than a scan |
+| **pgvector** | An HNSW index over 1024-wide vectors, so the dedup gate is one probe rather than a scan. Since v0.2.2 every probe here reads it as an iterative scan (`hnsw.iterative_scan`, in strict order), so a filter applied after the scan no longer hides a match |
 | **spaCy** | Interrogatives for `compound`, finite verbs for `wrong_form`, lemmas for the overlap measures. **No model call** |
 | **SQLAlchemy** | The topic queue, and reading the questions back |
 
@@ -314,7 +335,8 @@ so that setting does not apply to it unless set below 512. See
   questions included. A person's accept stands.
 - **After `make extract-dedup`, run `questions-rescore` before
   `questions-reverify`**, or re-verify rejects the questions whose citations
-  moved as `source_changed`.
+  moved as `source_changed`. After any other re-run, leave the rescore out:
+  there it would hide a question that lost a fact.
 - **`off_topic` is off as shipped.** `QUESTIONS_OFF_TOPIC_OVERLAP=0` since
   v0.2.2.
 - **Re-extracting one document rejects the cross-document questions resting

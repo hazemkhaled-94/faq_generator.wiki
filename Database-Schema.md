@@ -154,7 +154,7 @@ documents.
 | `language` | |
 | `embedding` | `vector(1024)`, served by an HNSW index |
 | `status`, `rejected_reason`, `status_changed_at` | Draft, accepted or rejected, and which gate |
-| `gates_ran`, `gates_abstained`, `attempt` | Every gate that read it, every gate that could not answer, and which attempt at its slot wrote it. A draft another accepted draft of its slot was kept over ends `gates_ran` with `superseded`, which is not a gate: no gate refused it |
+| `gates_ran`, `gates_abstained`, `attempt` | Every gate that read it, every gate that could not answer, and which attempt at its slot wrote it |
 | `gate_scores`, `confidence` | Each measuring gate's reading and margin, and the smallest margin. The verifier's `settles` verdicts on a question written to have no answer are kept here too, as opinions with no margin, and move no confidence |
 | `reviewed_verdict`, `reviewed_at` | A person's decision, beside the gate's |
 | `release_id` | Which balanced release drew it. NULL for the rest. **Only an accepted question carries one** |
@@ -290,7 +290,7 @@ downgrades cleanly.
 | `20261009_1000_settings_version_comments.py` | Comments only: `settings_version` on `facts`, `topics` and `assessments`, and `questions.prompt_version` |
 | `20261009_1200_column_comments_after_the_fixes.py` | Comments only: `prompts.version`, `prompts.digest`, `facts.prompt_version`, `topics.embedding` |
 | `20261009_2000_refit_and_reader_comments.py` | Comments only: `topics.question_status`, `assessments.topic_id`, `prompts.service`, and the `service_settings` table |
-| `20261013_2300_superseded_and_opinion_comments.py` | Comments only: `questions.gates_ran` can end with `superseded`, and `questions.gate_scores` carries `settles` verdicts as opinions |
+| `20261013_2300_settles_opinion_comment.py` | Comment only: `questions.gate_scores` carries `settles` verdicts as opinions |
 | `20261013_1200_a_refusal_cites_nothing.py` | Comment only: `fact_passages.position` says what a later position on an atomic fact, a summary or an outline is |
 | `20261013_1210_a_capped_prompt_names_its_floor.py` | Comments only: `facts.prompt_version` and `prompts.version` name the capped atomic prompt as `10+cap4` |
 

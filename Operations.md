@@ -110,6 +110,21 @@ over a file, so deleting every document leaves the topics standing, describing
 passages that are gone. Nothing is broken by that — the next fit replaces
 every row — but it is why `make wipe` runs both.
 
+**A claim two documents share rests on one of them only.** The second copy
+is stored as a `duplicate` refusal that names the first and cites only its
+own passage, so deleting the first document takes the claim with it and
+leaves the copy refused. Since v0.2.2 `make delete` and `make delete-derived`
+then run `make extract-dedup` over the whole corpus. It calls no model, gives
+the copy back, and re-judges and re-caps the passages of what it gave back,
+and no others. **A deletion through the API or the UI does not run it**, so
+run `make extract-dedup` yourself afterwards.
+
+The deletion and the replay are two steps. If the replay fails — it refuses
+to run while the `extract-worker` container drains the queue, say — the
+document is already gone, and `make delete SHA=…` again finds nothing to
+delete. The recovery is `make extract-dedup`, once whatever stopped it is out
+of the way.
+
 ## Applying a configuration change
 
 A worker picks a change up **once its queue next runs dry**: it reads its
@@ -122,7 +137,7 @@ value, the surface you used says so and **names the stage**. Then:
 |---|---|
 | a fact check or a digest bound | `make extract-revalidate` — **no model call** |
 | `EXTRACTION_MIN_OTHER_SHARE` | `make extract-recap` — no model call |
-| `EXTRACTION_DUPLICATE_COSINE` | `make extract-dedup`, then `extract-revalidate`, `extract-recap` and `questions-rescore` — no model call. It only gives refusals back, so a lowered bar reaches new facts alone |
+| `EXTRACTION_DUPLICATE_COSINE` | `make extract-dedup`, which re-judges and re-caps the passages of the refusals it gives back, then `questions-rescore` — no model call. It only gives refusals back, so a lowered bar reaches new facts alone |
 | how vocabulary or language is read | `make chunk-revocabulary` — no re-chunk |
 | a question gate's bounds | `make questions-reverify` — no model call |
 | `EXTRACTION_KINDS`, or a prompt | `make extract-rerun` — **hours** |
@@ -266,8 +281,8 @@ the file keeps its old values until it takes the new ones:
 | `EXTRACTION_DUPLICATE_COSINE` | 0.95 | 0.985 |
 | `QUESTIONS_OFF_TOPIC_OVERLAP` | 0.3 | 0, which turns the gate off |
 | `QUESTIONS_ELSEWHERE_PASSAGES` | 4 | 10 |
-| `QUESTIONS_DUPLICATE_SHARED_COSINE` | — | 0.88, new |
-| `QUESTIONS_RELEASE_LANGUAGES` | — | optional, new; unset weighs the pool's languages equally |
+| `QUESTIONS_DUPLICATE_SHARED_COSINE` | — | 0.88, new; optional, and unset holds a shared fact to `QUESTIONS_DUPLICATE_COSINE` |
+| `QUESTIONS_RELEASE_LANGUAGES` | — | optional, new; unset follows the pool's own language split |
 
 What each now means is in
 [Configuration Reference](Configuration-Reference#changed-in-v022).
@@ -282,10 +297,10 @@ commands that call no model come first:
 
 | Command | Calls a model | What it carries into stored rows |
 |---|---|---|
-| `make extract-dedup` | no | Duplicate refusals the new rule would not make are given back, and fold citations come off the facts they were written onto |
-| `make extract-revalidate` | no | Facts refused for a pronoun their own statement resolves are validated, and the facts given back are judged by today's checks |
+| `make extract-dedup` | no | Duplicate refusals the new rule would not make are given back, with their passages re-judged and re-capped, and fold citations come off the facts they were written onto |
+| `make extract-revalidate` | no | Facts refused for a pronoun their own statement resolves are validated |
 | `make extract-recap` | no | The atomic cap, now never below a passage's sentences plus list items |
-| `make questions-rescore` | no | Each question's scope and difficulty, from the facts it cites now. Run it before re-verify |
+| `make questions-rescore` | no | Each question's scope and difficulty, from the facts it cites now. Run it after `extract-dedup` and before re-verify, and not after any other re-run: there it would hide a question that lost a fact |
 | `make questions-reverify` | no | The new gates, on every accepted question. It only rejects |
 | `make questions-rejudge` | yes, the verifier | The `settles` judgement, on every accepted unanswerable question |
 | `make questions-balance` | no | A release with the language share, hash order and twin check |

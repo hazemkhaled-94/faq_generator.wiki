@@ -189,13 +189,19 @@ pronoun, including one whose noun sits earlier in the same statement. Now a
   singular noun and German *er* with a masculine singular one. Where they
   share neither, the noun has to be a subject or an object. A clause starts
   at a subordinator (`mark`, `cp`) or at a verb attached as an adverbial or
-  relative clause (`advcl`, `relcl`, `acl`, `rc`); a parser naming none of
-  them reads the statement as one clause, which is the safe side;
+  relative clause (`advcl`, `relcl`, `acl`, `rc`) whose verb, or an
+  auxiliary or copula under it, is finite; a parser naming none of them
+  reads the statement as one clause, which is the safe side. A to-infinitive
+  or a participle has no subject of its own, so a pronoun inside one is read
+  in the clause it hangs in: *it* in *The customer has the right to return
+  it* is in the customer's clause, and stays flagged;
 - **it is a correlate**: a German `es` with an object or clause beside it,
   under a verb that disagrees with it in number. Where that verb agrees, the
   `es` is its subject and stands for a noun the passage named;
 - **it is a possessive determiner and a noun before it agrees with it**, in
-  its own clause or not, as in *The bank replaces its cards*.
+  its own clause or not, as in *The bank replaces its cards*. A German
+  possessive, *ihre Karten*, needs no such rule: `de_core_news_md` tags it a
+  determiner, and only a pronoun is read at all.
 
 A noun of its own clause never resolves any other personal pronoun, because
 that clause would take a reflexive: *it* in *The customer must return it* is
@@ -216,7 +222,12 @@ named once:
   to its unit (`45m`) or written as a time (`08:00`) still counts;
 - **a number word reads as the digits it names**, German and English from
   nought to twelve and their ordinals, and only where the tagger reads it as
-  a numeral: a verb or a name spelled like a number names no value.
+  a numeral: a verb or a name spelled like a number names no value. The
+  cardinals, nought to twelve, are one table, `CARDINALS`, which the
+  question gates read too, without the ordinals;
+- **a numeral past that table reads as the word it is**, so *zwanzig
+  Minuten* and *dreißig Minuten* name two numbers rather than none, though
+  the German pipeline marks neither as `like_num`.
 
 A language with no number words listed compares its digits and, where they
 are tagged as numerals, whatever words `like_num` reads as numbers, as
@@ -336,6 +347,12 @@ looks like nothing happening.
 - **Correlates are listed for German only, and number words for German and
   English.** A language missing from those lists keeps flagging its
   correlates as dangling, and compares its number words as written.
+- **A language added to `NLP_MODELS` needs its word-table rows.** Since
+  v0.2.2 `tests/static/test_language_tables.py` holds every table keyed by
+  language, the correlates and the prompt names excepted, to the languages
+  `NLP_MODELS` names, so a language added without its count, polarity,
+  purpose and number rows fails that test, naming each table, rather than
+  leaving those rules silently off.
 - **Title-cased foreign text defeats the capitalisation rule**, which is how
   English function words reached the German topic vocabulary. See
   [What Is A Topic](What-Is-A-Topic#known-limits-of-the-output).

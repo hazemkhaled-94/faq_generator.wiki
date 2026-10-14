@@ -178,8 +178,10 @@ the flags.
 A drain here — the bare target, every `-rerun` and `topics-discover` —
 **refuses while that stage's container worker is running**, and prints the
 `podman compose … stop <worker>` that stops it. With no container engine
-answering, or the stack down, it drains as before. **The container workers
-build the dataset**: a host drain is for developing a stage, and host parse,
+answering, or the stack down, it drains as before. Since v0.2.2
+`extract-dedup`, `extract-revalidate` and `extract-recap`, which rewrite
+stored verdicts across the corpus, refuse beside `extract-worker` the same
+way. **The container workers build the dataset**: a host drain is for developing a stage, and host parse,
 chunk and extract runs are kept off the dataset.
 
 The fifth route verb, `reclaim`, has a target for questions and assessment
@@ -233,11 +235,11 @@ Nine operations re-derive what a stage computed, over rows already stored,
 |---|---|---|
 | `make extract-revalidate` | Judges every stored fact again. No statement changes — only what the checks read off one | **no** |
 | `make extract-recap` | Re-applies the atomic cap `EXTRACTION_MIN_OTHER_SHARE` works out to, never below a passage's own sentences and list items. A corpus extracted before the cap existed is re-balanced in seconds rather than re-read over hours | **no** |
-| `make extract-dedup` | Re-decides every stored `duplicate` refusal under today's rule, and takes out the citations an earlier version's refusal added to the fact it repeated. A refusal the rule would no longer make — another number, another language or kind, a cosine under `EXTRACTION_DUPLICATE_COSINE` — is given back as it was judged when extracted. New in v0.2.2 | **no** |
+| `make extract-dedup` | Re-decides every stored `duplicate` refusal under today's rule, and takes out the citations an earlier version's refusal added to the fact it repeated. A refusal the rule would no longer make — another number, another language or kind, a cosine under `EXTRACTION_DUPLICATE_COSINE` — is given back as it was judged when extracted, and the passages of the ones given back, and no others, are then re-judged and re-capped. New in v0.2.2 | **no** |
 | `make extract-embed` | Writes the vectors onto passages and facts already stored, at the speed of the embedding model. It does **not** apply the dedup gate: a fact accepted before that gate existed was accepted | **no** |
 | `make chunk-revocabulary` | Re-reads every passage's language and vocabulary. Only `language` and `lemmas` change | **no** |
 | `make questions-reverify` | Puts every stored question through the gates that need no model | **no** |
-| `make questions-rescore` | Rewrites every stored question's passage, document and topic scope and its difficulty from the facts it cites now, as generation bands a new one. **No verdict moves**. New in v0.2.2 | **no** |
+| `make questions-rescore` | Rewrites every stored question's passage, document and topic scope and its difficulty from the facts it cites now, as generation bands a new one. **No verdict moves**. **For after `extract-dedup` only**. New in v0.2.2 | **no** |
 | `make extract-bridge` | Reads each topic's passage groups for claims spanning passages. Asks the model first and deletes nothing if it does not answer. Refuses while an accepted question cites a bridge it would replace; `FORCE=1` replaces them anyway, and those questions are rejected or deleted with them | yes |
 | `make confidence-recalibrate` | Takes every stored margin again after a change to `QUESTIONS_DUPLICATE_FLOOR` or `EXTRACTION_DUPLICATE_FLOOR`. **No verdict moves** | **no** |
 
@@ -245,13 +247,17 @@ Nine operations re-derive what a stage computed, over rows already stored,
 `extract-revalidate`, `extract-recap`, `extract-dedup` and `extract-embed`
 take `PASSAGE`; `questions-reverify` and `questions-rescore` take `TOPIC`.
 
-**Run `extract-dedup` before `extract-revalidate` and `extract-recap`, and
-`questions-rescore` before `questions-reverify`.** A fact `extract-dedup` gives back was judged by the
-checks of its own extraction and was never counted against the cap, so run
-`extract-revalidate` and `extract-recap` after it. A citation it takes out
-leaves the stored scope of every question asked of that fact describing
-evidence the question no longer has, and `questions-reverify` rejects such a
-row as `source_changed` until `questions-rescore` has rewritten it.
+**After `extract-dedup`, run `questions-rescore` before
+`questions-reverify`.** A fact `extract-dedup` gives back was judged by the
+checks of its own extraction and was never counted against the cap, so the
+command re-judges and re-caps the passages of the refusals it gave back
+itself, as `extract-revalidate` and `extract-recap` would. A citation it
+takes out leaves the stored scope of every question asked of that fact
+describing evidence the question never rested on, and `questions-reverify`
+rejects such a row as `source_changed` until `questions-rescore` has
+rewritten it. **Leave the rescore out after any other change to a
+citation**, a re-extraction or a deleted document: there the question lost a
+fact it rested on, `source_changed` is right, and a rescore would hide it.
 
 **Why they exist:** the obvious way to apply a change is the destructive one.
 `extract-rerun` calls the model again over the whole corpus — hours — and
@@ -293,7 +299,7 @@ calls and tens of thousands.
 |---|---|
 | `make questions-balance` | Draw the balanced release out of what was accepted. Always over every topic: `TOPIC=` does not narrow it, and the module refuses `--only` |
 | `make questions-reverify` | Re-check stored questions; no model is called |
-| `make questions-rescore` | Rewrite stored scopes and difficulty from current citations; no model is called |
+| `make questions-rescore` | Rewrite stored scopes and difficulty from current citations, after `extract-dedup` only; no model is called |
 | `make questions-rejudge` | Ask the verifier whether the passages settle each accepted unanswerable question, and reject those they do. **Calls the verifier model**; takes `TOPIC` |
 | `make questions-runs` | Which runs there are, newest first |
 | `make questions-diff` | Two runs side by side, on the gate that stopped each |
@@ -347,11 +353,14 @@ rule — over what the question cites, then over the corpus probe the checker
 reads. It costs **two verifier calls a question at most**, which is why it is
 not part of `questions-reverify`. It rejects what the passages settle as
 `answerable_after_all` or `answerable_elsewhere`, released questions
-included, and leaves a question a person accepted alone. Each verdict is
-written to the row's `gate_scores` as an opinion, with no margin and no
-effect on confidence, and a row already carrying one is skipped, so a second
-run costs only what is new. Run `make questions-balance` after it to draw the
-release again.
+included, and leaves a question a person accepted alone, even one accepted
+while the run is asking about it. Each verdict is written to the row's
+`gate_scores` as an opinion, with no margin and no effect on confidence, and
+a row already carrying one is skipped, so a second run costs only what is
+new. A question the verifier will not answer about is logged and left for
+the next run; five in a row stop the run with the last error. `TOPIC=`
+selects the questions, and each is still judged on every passage it cites.
+Run `make questions-balance` after it to draw the release again.
 
 ## Documents
 
@@ -360,13 +369,15 @@ Documents are ingestion's, not a stage's.
 | Target | Does |
 |---|---|
 | `make documents` | List every document with its parse state |
-| `make delete SHA=<sha256>` | Delete a document and everything derived from it. A question that also rests on another document stays, rejected as `source_changed` |
-| `make delete-derived SHA=<sha256>` | Delete its passages, and with them their memberships, the facts and questions resting on them alone, follow-ups and assessments |
+| `make delete SHA=<sha256>` | Delete a document and everything derived from it. A question that also rests on another document stays, rejected as `source_changed`. Then, since v0.2.2, `extract-dedup` over the whole corpus, which gives back a fact another document repeats and had refused as a duplicate of this one's. If that fails, the document is already gone: run `make extract-dedup` |
+| `make delete-derived SHA=<sha256>` | Delete its passages, and with them their memberships, the facts and questions resting on them alone, follow-ups and assessments. Then the same replay as `make delete` |
 | `make wipe` | Every document, the topics, and the four services that describe them. Waits 5 seconds first |
 | `make wipe-all` | The same, then the archive. The one command for "leave nothing" |
 | `make wipe KEEP=golden,runs` | Spare the Phoenix datasets and the Dagster run history |
 
-The first two have a route. `wipe` runs both deletions in order, because
+The first two have a route, which does not run the replay: after a
+deletion through the API or the UI, run `make extract-dedup`. `wipe` runs
+both deletions in order, because
 deleting every document leaves the topics standing — a topic has no foreign
 key to a document. It also drops the upload history, which a single deletion
 deliberately keeps. It then takes, for good, every Phoenix project but

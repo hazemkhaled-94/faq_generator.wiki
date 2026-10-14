@@ -24,7 +24,10 @@ Symptoms, and what they usually are.
 | Every conversion fails instantly | `DOCLING_ARTIFACTS_PATH` set to an empty value |
 | `make questions-reverify` rejects many questions as `source_changed` after `make extract-dedup` | Their stored scope still counts the citations dedup took out. `make questions-rescore` first |
 | `make questions-balance` warns that `QUESTIONS_RELEASE_LANGUAGES` gives a language no weight | The setting leaves out a language the pool holds, so none of it is released |
-| The release is almost all one language | Drawn before v0.2.2, in creation order. `make questions-balance` again |
+| The release is almost all one language | Drawn before v0.2.2, in creation order: `make questions-balance` again. Or the accepted pool is: unset, `QUESTIONS_RELEASE_LANGUAGES` follows the pool's own split |
+| After a document is deleted through the API or the UI, a claim another document repeats stays refused as `duplicate` | Only `make delete` and `make delete-derived` run the dedup replay. `make extract-dedup` |
+| `make extract-dedup`, `extract-revalidate` or `extract-recap` refuses to run | `extract-worker` is running. Stop it with the command printed, then run it again |
+| `make questions-rejudge` stops on a model error | The verifier would not answer five questions in a row. One at a time is a content filter, and the run goes past it; five in a row is usually the model itself: unreachable, a refused key or an unknown model. Check `QUESTIONS_VERIFIER_MODEL` |
 | No question is rejected as `off_topic` | By design since v0.2.2: `QUESTIONS_OFF_TOPIC_OVERLAP=0` turns the gate off |
 | Struck-through words are still in the passages | Parsed before v0.2.2. Re-parse, then re-chunk |
 
@@ -197,7 +200,10 @@ bucket in id order, which is creation order, and a run writes one language's
 topics before the next — so the language written first filled the release.
 Since v0.2.2 the release holds a share of each language beside its other
 shares, and draws each bucket in the order of a hash of the question's id.
-A stored release keeps its rows until it is drawn again:
+Unless `QUESTIONS_RELEASE_LANGUAGES` is set, that share follows the accepted
+pool's own language split, so a pool mostly in one language still releases
+mostly in it, by design; set the setting for any other split. A stored
+release keeps its rows until it is drawn again:
 
 ```bash
 make questions-balance
@@ -212,7 +218,7 @@ the pool holds questions in <language>, which QUESTIONS_RELEASE_LANGUAGES gives 
 `QUESTIONS_RELEASE_LANGUAGES` is set, and it leaves out, or weighs 0, a
 language the accepted pool holds. That language is not drawn at all. It is
 what the setting asks for, and the draw says so. Give the language a weight,
-or unset the setting to weigh every language the pool holds alike, and draw
+or unset the setting to follow the pool's own language split, and draw
 again.
 
 The other way round — a language the setting weighs and the pool holds none

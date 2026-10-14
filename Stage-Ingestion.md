@@ -113,6 +113,13 @@ Neither destroys anything: the rows are copied into `archived_rows` by an
 `AFTER DELETE` trigger and the objects are **moved** to the `archive` bucket.
 See [The Archive](The-Archive).
 
+**Since v0.2.2 `make delete` and `make delete-derived` then run
+`make extract-dedup`.** A claim two documents hold is a fact on one and a
+`duplicate` refusal on the other, so deleting the first takes the claim with
+it and leaves the refusal standing; the replay gives it back. A deletion
+through the API or the UI does not run it, so run `make extract-dedup` after
+one. See [Operations](Operations#deleting-things).
+
 ## Inputs and outputs
 
 **In:** one PDF, up to `MAX_FILE_SIZE_MB`, born-digital. Posted to
@@ -143,15 +150,15 @@ directory becomes a write hotspot.
 | `GET /documents` | The corpus, with each document's stage statuses and passage counts |
 | `GET /documents/names` | Just the digests and filenames, for the pickers |
 | `GET /documents/{sha256}/file` | The stored bytes back |
-| `DELETE /documents/{sha256}` | Remove the document and everything derived from it |
-| `DELETE /documents/{sha256}/derived` | Remove the passages and what cascades; keep both objects |
+| `DELETE /documents/{sha256}` | Remove the document and everything derived from it. Run `make extract-dedup` after it, which `make delete` runs itself |
+| `DELETE /documents/{sha256}/derived` | Remove the passages and what cascades; keep both objects. Run `make extract-dedup` after it, which `make delete-derived` runs itself |
 
 ## Commands
 
 ```bash
 make documents                    # list every document with its parse state
-make delete SHA=<sha256>          # the document and everything from it
-make delete-derived SHA=<sha256>  # only its passages and facts
+make delete SHA=<sha256>          # the document and everything from it, then extract-dedup
+make delete-derived SHA=<sha256>  # only its passages and facts, then extract-dedup
 make wipe                         # empty the corpus: documents, then topics
 ```
 

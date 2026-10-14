@@ -126,9 +126,11 @@ The full matrix, the exemptions and the reasoning are in
 [What Is A Fact](What-Is-A-Fact#the-checks).
 
 Changed in v0.2.2: a pronoun the statement resolves itself is no longer
-`unresolved_reference`; the `duplicate` refusal probes only facts of the
-candidate's own language and kind, and never refuses one naming other
-numbers; and the atomic cap is never below what a passage states. Each is
+`unresolved_reference`, though one inside a to-infinitive or a participle is
+read in the clause it hangs in; the `duplicate` refusal probes only facts of
+the candidate's own language and kind, reading past the rest of the index,
+and never refuses one naming other numbers; and the atomic cap is never below
+what a passage states. Each is
 described on [What Is A Fact](What-Is-A-Fact).
 
 ## Step 6 — Store
@@ -150,6 +152,13 @@ repeats**; its refusal only names that fact. Before, its citation and
 evidence were added there, so a passage that stated another rule counted
 towards the scope and difficulty of every question asked of the stored fact.
 `make extract-dedup` takes those citations out of a corpus extracted earlier.
+
+So a claim two documents hold rests on the first alone, and deleting that
+document leaves the second copy refused against a fact that is gone.
+`make delete` and `make delete-derived` therefore run `make extract-dedup`
+afterwards, which gives the copy back. A deletion through the API or the UI
+does not: run `make extract-dedup` after it. It is also the recovery when the
+replay of a `make delete` fails, since the document is gone by then.
 
 ## Step 7 — The bridge pass
 
@@ -178,7 +187,7 @@ one question first, and deletes nothing if the model does not answer.
 |---|---|---|
 | `make extract-revalidate` | Re-judges every stored fact | no |
 | `make extract-recap` | Re-applies the atomic cap | no |
-| `make extract-dedup` | Re-decides every `duplicate` refusal, and takes out the citations an earlier version's refusal added to the fact it repeated | no |
+| `make extract-dedup` | Re-decides every `duplicate` refusal, takes out the citations an earlier version's refusal added to the fact it repeated, and re-judges and re-caps the passages of the refusals it gives back | no |
 | `make extract-bridge` | Reads every topic's groups | **yes** |
 | `make extract-rerun` | Reads every passage again | **yes** |
 
@@ -199,12 +208,19 @@ repaired without reading it again:
 2. Every `duplicate` refusal is probed again under the rule as it stands,
    and one the rule would no longer make is given back, validated as it was
    judged when extracted.
+3. A fact given back was judged by the checks of its own extraction and
+   never counted against the cap, so the passages of the refusals given
+   back, and no others, are then judged again and re-capped, as
+   `make extract-revalidate` and `make extract-recap` would. A replay after
+   a deletion re-stamps what it moved rather than the corpus.
 
-A fact given back has not faced today's checks or the cap, so run
-`make extract-revalidate` and `make extract-recap` after it. Its questions'
-scopes were read off the citations it lost, so run `make questions-rescore`
-before `make questions-reverify`, or re-verify rejects them as
-`source_changed`.
+The questions resting on a fact that lost a folded citation had their scopes
+read off it, so run `make questions-rescore` before
+`make questions-reverify`, or re-verify rejects them as `source_changed`.
+
+`extract-dedup`, `extract-revalidate` and `extract-recap` each refuse to run
+while the `extract-worker` container drains the queue, since each rewrites
+stored verdicts across the corpus.
 
 ## Routes and commands
 
@@ -226,7 +242,7 @@ make extract-retry
 make extract-rerun
 make extract-revalidate             # re-judge stored facts; no model call
 make extract-recap                  # re-apply the atomic cap; no model call
-make extract-dedup                  # re-decide the duplicate refusals; no model call
+make extract-dedup                  # re-decide the duplicate refusals, then re-judge and re-cap what moved; no model call
 make extract-bridge                 # read every topic's groups
 make extract-bridge FORCE=1         # even over bridges accepted questions cite
 make extract-embed                  # write vectors onto rows already stored

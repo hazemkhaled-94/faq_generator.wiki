@@ -96,7 +96,10 @@ condition. A pronoun counts as resolved when:
   verb that disagrees with it in number.
 
 A noun of the pronoun's own clause never resolves it: *The customer must
-return it* still points outside. A possessive determiner is the exception,
+return it* still points outside, and so does *The customer has the right to
+return it*, because only a clause with a finite verb is one of its own and a
+to-infinitive or a participle reads as the clause it hangs in. A possessive
+determiner is the exception,
 as in *The bank replaces its cards*; a standalone *hers* is not. A
 demonstrative, and a pronoun opening its statement with no noun before it,
 are refused as before. How the parse is read is on
@@ -194,6 +197,12 @@ how alike two may be, and it sits near identity: the vector is read off the
 bare statement, and two statements about one subject score high on the
 subject alone.
 
+The probe reads the five nearest facts and takes the closest that names the
+candidate's numbers, so a nearer fact of another value does not hide the one
+it repeats. Its index scan reads on past the facts of another language or
+kind, so a language holding a small share of the corpus is probed as fully
+as the rest.
+
 Some facts are never twins, whatever the cosine:
 
 - **a bridge**: a passage fact is not refused for repeating one;
@@ -218,6 +227,12 @@ make extract-dedup   # re-decide stored refusals and take the folds out. No mode
 
 A corpus extracted earlier is repaired with it; the order to run it in is on
 [Stage: Extraction](Stage-Extraction#replaying-without-redoing).
+
+Nothing ties a stored fact to the passages refused against it, so deleting
+its document leaves each repeat refused against a fact that is gone. Since
+v0.2.2 `make delete` and `make delete-derived` run `make extract-dedup`
+afterwards, which gives the repeat back. A deletion through the API or the
+UI does not, so run `make extract-dedup` after one.
 
 ## Tables are read by a reader, not a model
 

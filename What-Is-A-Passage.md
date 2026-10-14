@@ -68,14 +68,17 @@ shown it beside the text.
 **Since v0.2.2 it starts in its own chapter.** Where the document's running
 heads or feet name the chapter, its label leads every trail in it, and a new
 chapter starts with an empty trail rather than inheriting the last heading of
-the one before. A document with no running heads keeps the trail Docling's
-heading tree gives.
+the one before. A page printing only part of its chapter's label, its number
+without its title, stays in that chapter. A document with no running heads
+keeps the trail Docling's heading tree gives.
 
 **A list keeps its lead-in.** When the token budget falls between a paragraph
 ending in ":" and the list it introduces, the lead-in moves into the list's
 passage. When the two do not fit together, it becomes the last segment of
 that passage's trail instead, so no item reads as a rule without its
-condition. How both are read is on [Stage: Chunking](Stage-Chunking).
+condition. A list longer than one passage carries the lead-in in the trail of
+every passage after the first. How both are read is on
+[Stage: Chunking](Stage-Chunking).
 
 ### What is not passage text
 
@@ -84,7 +87,8 @@ v0.2.2, neither is:
 
 - a word the PDF **strikes through**, which [parsing](Stage-Parsing) removes;
 - a running foot Docling read as body text;
-- a glossary's one-letter index divider, and a trail segment that is a lone
+- a glossary's one-letter index divider, where the document holds two or
+  more of them in ascending order, and a trail segment that is a lone
   conjunction or holds no letter or digit.
 
 Text an illustration prints as real text, such as a diagram's labels, is

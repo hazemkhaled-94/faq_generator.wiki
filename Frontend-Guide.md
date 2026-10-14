@@ -94,6 +94,11 @@ Two pages carry a delete box, because two things can be deleted:
 - a **document**, with or without what was derived from it
 - the **topics**, all at once
 
+Since v0.2.2 `make delete` and `make delete-derived` run a dedup replay after
+the deletion. Deleting a document here does not, so run `make extract-dedup`
+afterwards: a fact another document repeats was refused as a duplicate of
+this one's, and only that replay gives it back.
+
 A passage, a fact and a question have no delete. A passage belongs to its
 document, and **a rejected question is kept because the share that was thrown
 away is the evidence behind the coverage report.**

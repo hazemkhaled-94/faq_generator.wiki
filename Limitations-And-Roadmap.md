@@ -21,8 +21,9 @@ In short:
   never pairs two facts naming different numbers, reads only the candidate's
   own language and kind, and writes nothing onto the fact it repeats. A
   pronoun an earlier noun of its statement resolves is no longer dangling.
-- **The release** holds a share of each language, draws in hash order rather
-  than creation order, and keeps one question of each twin group.
+- **The release** holds a share of each language, in proportion to the pool
+  unless set, draws in hash order rather than creation order, and keeps one
+  question of each twin group.
 - **The duplicate gate** sets its bar by what two questions cite, and never
   refuses an answerable question as the duplicate of an unanswerable one.
 - **Unanswerable questions** face a verifier judgement, `settles`, that reads
@@ -278,9 +279,9 @@ The rescue is unchanged.
 
 ### The release reads no quality signal
 
-**Open after v0.2.2.** Beyond keeping the more confident of two twins, the
-draw reads answerability, band, kind, language and thread, and not how good
-a question is. It drains any bucket short of its quota, so a scarce kind is
+**Open after v0.2.2.** The draw reads answerability, band, kind, language
+and thread, and not how good a question is: even of two twins it keeps the
+one its hash ranks first. It drains any bucket short of its quota, so a scarce kind is
 released whole, and a thread is debited for its turns without checking them,
 so a kind can be released past its quota. The stored confidence is too weak
 to order by. The levers are upstream.

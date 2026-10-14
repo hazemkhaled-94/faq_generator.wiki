@@ -250,7 +250,9 @@ used**.
 slot planned two used to be asked again to cite them all, and the accepted
 retry replaced it. That asked for the weld the span rules forbid: the writer
 narrowed because the facts did not meet. Since v0.2.2 an accepted draft is
-never asked again, and its band is read off what it cited.
+never asked again, and its band is read off what it cited. Only a refused
+draft is written again, so the last draft of a slot is the one kept and
+nothing needs relabelling.
 
 ---
 
@@ -375,14 +377,20 @@ is short, and a short answer cannot earn the length point a `hard` question
 generally needs.
 
 **Four marginals since v0.2.2**: answerability, band, kind and language.
-Without a language share a release takes whichever language the run wrote
+Without a language share a release took whichever language the run wrote
 first, because a run writes one language's topics before the next and the
-draw went in id order, which is creation order. The draw now goes in the
-order of an md5 of the id, which is as reproducible and blind to when a row
-was written. It also holds one question of each twin group, read by the
-duplicate gate's own rule.
+draw went in id order, which is creation order. Unset, the language share
+now follows the pool's own split, so a corpus mostly in one language
+releases in proportion rather than at a multiple of its smallest language.
+The draw goes in the order of an md5 of the id, which is as reproducible and
+blind to when a row was written. It also holds one question of each twin
+group, read by the duplicate gate's own rule, and keeps the twin the hash
+ranks first.
 
-**It does not judge quality** beyond preferring the surer of two twins. The
+**It does not judge quality**, not even between two twins. Keeping the one
+the gates were surer of looked like a quality signal, but a later twin's
+weakest margin is its near-duplicate reading against the earlier one, so it
+kept the earlier twin nearly every time and let creation order back in. The
 stored signals are too weak to rank a bucket by, so the levers are upstream.
 
 ---

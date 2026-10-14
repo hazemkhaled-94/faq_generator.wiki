@@ -54,6 +54,12 @@ and the next, under the same headings, opens with a list item:
 - otherwise it is **appended to that passage's heading trail**, which
   extraction and question generation both show the model.
 
+A list longer than one passage carries its lead-in on: every later passage,
+under the same headings, that opens with a list item and follows one ending
+on a list item has the lead-in appended to its trail, wherever the lead-in
+itself was kept. So an item three passages down still reads under the
+condition that introduces it.
+
 A list cut from its lead-in by a sub-heading is left as it is: its own
 heading says what it is under.
 
@@ -92,9 +98,11 @@ the document's own `page_header` and `page_footer` items:
 - what is left, printed on a run of pages and changing from one run to the
   next, is the **chapter label**.
 
-A page printing only the title is in the chapter of the page before it. A
-page printing only single-page fields is in the chapter printed either side
-of it when both sides print the same one, as a facing page is; otherwise it
+A page printing only the title is in the chapter of the page before it, and
+so is a page printing only part of that chapter's label after pages printing
+all of it — its number without its title. A page printing only single-page
+fields is in the chapter printed either side of it when both sides print the
+same one, as a facing page is; otherwise it
 is in none, and its passages keep the trail Docling's heading tree gives. If
 a field comes back after another took over, as on pages whose
 heads alternate between title and chapter, the heads name no chapter at all.
@@ -108,8 +116,11 @@ with no running head or foot keeps the trail Docling's heading tree gives.
 - a paragraph that starts with one of the document's own running heads or
   feet — Docling reading furniture as body text;
 - a paragraph of one letter followed by text starting with that letter — a
-  glossary's index divider. A lone letter followed by anything else, such as
-  an energy class, is content and stays;
+  glossary's index divider — where the document holds two or more such
+  letters, each after the one before in code-point order once case is
+  folded. A lone letter followed by anything else, such as an energy class,
+  is content and stays, and so is every such letter of a document holding
+  only one, or whose letters repeat or run backwards;
 - a trail segment with no letter or digit, such as an ellipsis, and one that
   is a lone conjunction, unless it is written in capitals.
 
@@ -259,12 +270,22 @@ vocabulary rule, are in [The NLP Layer](The-NLP-Layer).
 - **A lead-in that cannot travel with its list is repeated as a heading.**
   When the two do not fit one budget, the lead-in stays at the end of the
   passage before and becomes the last segment of the list passage's
-  `section_path`. A lead-in that does not end in ":", or one split across two
-  chunks, is not carried.
+  `section_path`, and of every later passage of the same list. A lead-in
+  that does not end in ":", or one split across two chunks, is not carried.
 - **A chapter is only as good as its running heads.** One whose opening
   pages print none stays in the chapter before until its first page that
   does. Heads that come back out of order, or differ on every page, name no
   chapter, and those passages keep the trail Docling's heading tree gives.
+  A page printing part of its chapter's label stays in that chapter only
+  after pages printing all of it, and the rule reads only the fields: a
+  chapter's opening page printing just *Part 1*, after pages printing
+  *Part 1* and *Chapter A*, is filed into the chapter before, and the one it
+  opens starts on the page after it.
+- **One index letter out of order keeps them all.** A document whose index
+  letters are not in code-point order keeps every one of them as text. That
+  is the safe side to fall on: an index whose language files a letter
+  outside code-point order, as Swedish files *Å* before *Ä*, keeps its
+  dividers rather than losing a value.
 - **A running foot is recognised by the document's own.** One the converter
   read as body text is dropped only when it repeats one the document prints
   as furniture. Another document's foot printed over a page is kept as text.

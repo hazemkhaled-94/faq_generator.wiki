@@ -80,10 +80,10 @@ the six verbs.
 | `extraction.run` | `--bridge` | Read each topic's passage groups for bridges. Checks the model answers before it deletes any bridge, and refuses while an accepted question cites a bridge it would replace |
 | `extraction.run` | `--bridge --force` | The same, deleting those cited bridges anyway. `--force` is read off before the shared parser, so `--help` does not list it |
 | `extraction.run` | `--recap` | Re-apply the atomic cap. No model call |
-| `extraction.run` | `--dedup` | Re-decide every stored `duplicate` refusal under today's rule, and take out the citations an earlier refusal folded into the fact it repeated. No model call. New in v0.2.2 |
+| `extraction.run` | `--dedup` | Re-decide every stored `duplicate` refusal under today's rule, and take out the citations an earlier refusal folded into the fact it repeated, then re-judge and re-cap the passages of the refusals it gave back. No model call. New in v0.2.2 |
 | `extraction.run` | `--embed` | Write the vectors onto passages and facts already stored. No model call, and **it does not apply the dedup gate** |
 | `question_generation.run` | `--reverify` | Re-check stored questions. No model call |
-| `question_generation.run` | `--rescore` | Rewrite every stored question's scopes and band from what it cites now. No model call, and no verdict moves. New in v0.2.2 |
+| `question_generation.run` | `--rescore` | Rewrite every stored question's scopes and band from what it cites now. No model call, and no verdict moves. For after `--dedup` only. New in v0.2.2 |
 | `question_generation.run` | `--rejudge` | Ask the verifier whether the passages settle each accepted unanswerable question, and reject those they do. **Calls the verifier**, and proves it answers before the first question. New in v0.2.2 |
 | `question_generation.run` | `--balance` | Draw the balanced release over every accepted question. **Refuses `--only`** |
 | `assessment.run` | `--enrol` | Create an assessment for every artefact that has none, without queuing any |
@@ -112,7 +112,10 @@ python -m ingestion.run --delete-all        # every document. Irreversible
 ```
 
 `make wipe` runs `--delete-all` and then `topic_modelling.run --delete`,
-because deleting every document leaves the topics standing.
+because deleting every document leaves the topics standing. `make delete` and
+`make delete-derived` run `extraction.run --dedup` after `--delete` and
+`--delete-derived`, over the whole corpus, since v0.2.2; the module alone
+does not, so run it after calling `--delete` or `--delete-derived` directly.
 
 ### Settings
 

@@ -66,6 +66,7 @@ No new marker and no new layer. The fixes brought these modules:
 | `unit/questions/test_rescore.py` | `make questions-rescore`, and the re-verify after it |
 | `regression/test_fact_refusals.py` | The `duplicate` and `over_cap` refusals on stored rows, with the real checker and embedder |
 | `regression/test_reason_markers.py` | Which stored `reason` questions rested on evidence that states a reason |
+| `static/test_language_tables.py` | Every word table keyed by language holds a row for each language `NLP_MODELS` names |
 
 `integration/database/test_question_queue.py` follows a folded citation
 `make extract-dedup` takes out through `questions-rescore` and
@@ -91,6 +92,7 @@ at run time would report.
 | `test_facts_pinned.py`, `test_topics_pinned.py`, `test_intake_pinned.py` | The pinned surface of five services — ingestion, parsing and chunking share the third — settings, routes, answer shapes, modules |
 | `test_types.py` | pyright, at zero |
 | `test_workflows.py` | The CI workflows, read as the files they are |
+| `test_language_tables.py` | Every word table keyed by language — the counts, the polarity words, the purpose markers, the number words — holds a row for each language `NLP_MODELS` names, so a language added there without its rows fails here, naming each table, rather than leaving those rules silently off for it |
 | `test_env_files.py` | **One name, one file.** Every `${...}` compose interpolates is declared, and one with no fallback is set; `.env.example` holds a placeholder for every secret; the image bakes the pipelines `NLP_MODELS` loads |
 | `test_makefile.py` | The Makefile read through `make -n`, which runs no recipe; the one command executed is the worker guard, against a stand-in for compose |
 | `test_import_contracts.py` | The two import contracts in `.importlinter`, through import-linter. deptry has no such wrapper |

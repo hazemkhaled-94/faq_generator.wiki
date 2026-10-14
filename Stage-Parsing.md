@@ -86,10 +86,16 @@ read as a current one.
 So the source is read again with pymupdf, and every word a stroke runs
 through is found. A stroke qualifies when it:
 
-- is **horizontal** — one level line, or a filled bar — and longer than 2 pt
+- is **horizontal** — a line of a stroked path made of nothing but level
+  lines, or a filled bar — and longer than 2 pt
 - covers **at least 60%** of the word's width
 - runs **through the x-height**: between 0.15 and 0.55 × the font size above
   the word's baseline, in any colour
+
+One path may draw many strokes, so each of its lines, and each rectangle of
+a filled path made of rectangles alone, is read as a stroke of its own. A
+path striking two words of a line keeps the word between them, and one
+striking a word on each of two lines strikes both.
 
 So an underline, a table rule and the frame of a highlight remove nothing.
 The struck words come out of every text item and its `orig`, **section

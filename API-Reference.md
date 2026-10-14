@@ -35,6 +35,11 @@ holds no Phoenix secret.
 | `DELETE` | `/documents/{sha256}` | The document and everything derived from it |
 | `DELETE` | `/documents/{sha256}/derived` | Only its passages and facts; chunking returns to `new` |
 
+Neither `DELETE` runs the dedup replay, so run `make extract-dedup` after
+either: a fact another document repeats was refused as a duplicate of this
+one's, and only that replay gives it back. `make delete` and
+`make delete-derived` run it themselves.
+
 ### Passages
 
 | Method | Path | Answers |

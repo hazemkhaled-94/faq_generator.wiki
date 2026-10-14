@@ -45,7 +45,9 @@ API imports only one of the two per route.
 
 **Chapter label** — The fields of a document's running heads or feet that
 change from one run of pages to the next. Since v0.2.2 it leads every *section
-path* in its chapter, and a new chapter starts with an empty trail.
+path* in its chapter, and a new chapter starts with an empty trail. A page
+printing only part of the label, its number without its title, stays in its
+chapter.
 
 **Citation** — **A sentence number, not a quote.** Resolved to a character
 span from stored offsets.
@@ -152,7 +154,8 @@ one of the thirteen forms. **Always a form, never a subject.**
 
 **Lead-in** — A paragraph ending in ":" that introduces a list. **Since v0.2.2
 it travels with its list** across a passage boundary: into the list's passage,
-or onto its heading trail when the two do not fit together.
+or onto its heading trail when the two do not fit together. A list longer than
+one passage carries it on the trail of every passage after the first.
 
 **Lease** — How many heartbeats a claim may miss before another run sweeps it
 and fails the row. **One for every stage**, neither configured nor derived: a
@@ -207,8 +210,11 @@ which it happens is the measurement.
 **Release** — See *balanced release*.
 
 **Rescore** — Rewrite stored questions' scopes and difficulty from the facts
-they cite now, **without calling a model**. Run before *reverify* once a
-citation has moved, or re-verify rejects the question as `source_changed`.
+they cite now, **without calling a model**. **For after `make extract-dedup`
+only**, and before *reverify*: the fold citations the dedup takes out would
+otherwise have re-verify reject sound questions as `source_changed`. After a
+re-extraction or a deletion, leave it out: the question lost a fact it rested
+on, and `source_changed` is right.
 
 **Revalidate** — Re-judge stored facts **without calling the model**, because
 the checks are structural.
@@ -254,10 +260,6 @@ modelling, question generation, with assessment a seventh run after them.
 Each but ingestion runs off a queue, drained by a worker of its own;
 ingestion is synchronous.
 
-**Superseded** — The marker that closes `gates_ran` on a draft another
-accepted draft of its slot was kept over. **Not a gate**: no gate refused it.
-The draft is stored as `duplicate`.
-
 **Sweep** — Failing a claim that outlived its lease, so a row a dead worker
 held is recoverable rather than invisible.
 
@@ -272,7 +274,7 @@ question generation**, and the unit of coverage reporting.
 **Twin** — Of a fact, the stored fact a `duplicate` refusal names; since
 v0.2.2 the refusal writes nothing onto it. Of a question, an accepted question
 near enough to refuse it as `duplicate`; the release keeps one question of
-each twin group.
+each twin group, the one the draw's hash ranks first.
 
 ---
 

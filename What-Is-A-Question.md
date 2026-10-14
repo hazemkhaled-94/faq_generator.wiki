@@ -282,11 +282,11 @@ document — runs in it too.
 | `wrong_form` | answers in the wrong shape: a value describing an action, an explanation explaining nothing | nothing |
 | `off_topic` | was written to have no answer and is about nothing the material mentions. **Off** as shipped — see [Unanswerable questions](#unanswerable-questions) | nothing |
 | `wrong_type` | is not the kind it was planned as, where a rule can say so | nothing |
-| `restates_question` | is answered with almost no word the question did not already carry, counting nouns, adjectives, verbs and adverbs. An answer with a number, one saying a yes or no the question did not to a question asked with no question word, and a `comparison`, are not read | nothing |
+| `restates_question` | is answered with almost no word the question did not already carry, counting nouns, proper nouns, adjectives, verbs, adverbs and interjections. An answer with a number, one saying a yes or no the question did not to a question asked with no question word, and a `comparison`, are not read | nothing |
 | `explanation_unusable` | carries a long answer that is the wrong length, asserts a figure or a name the passages do not — every proper noun it carries counts as a name — or only restates the key | nothing |
 | `asks_nothing_new` | is a follow-up citing nothing its root did not | nothing |
 | `off_thread` | is a follow-up resting on no passage the turn before it used | nothing |
-| `duplicate` | is a near twin of one already accepted in its own language and of its own answerability, by a bar set by what the two cite — see [below](#duplicate-what-the-two-cite-sets-the-bar) — or is a second accepted draft of a slot whose first was kept | one index probe; two for an unanswerable question |
+| `duplicate` | is a near twin of one already accepted in its own language and of its own answerability, by a bar set by what the two cite — see [below](#duplicate-what-the-two-cite-sets-the-bar) | one index probe; two for an unanswerable question |
 | `answerable_after_all` | was written to have no answer and turns out to have one: an accepted answerable question resting on the same fact sits near it, or its own passages settle it | the same probe, or one `settles` call |
 | `leaks_source` | names the material its answer is in | nothing, or one question-only call |
 | `unanchored` | nobody could have asked without the passage in front of them | nothing, or up to two question-only calls |
@@ -334,18 +334,26 @@ probed twice, once among the unanswerable questions for a twin and once among
 the answerable ones for a question on its own fact, so the nearest of one
 kind cannot hide the other.
 
+Since the bar depends on what the two cite, the nearest question is not
+always the one that refuses: a closer question on another fact can sit under
+its bar while a farther one on the same fact is over its own. So beside the
+nearest stored question, the gate reads every question the run has already
+written that is over the lowest bar a pair can be held to. And the index
+probe reads on past the rows its filters drop — another language, the other
+answerability, a rejected draft — so a near question behind many closer ones
+that do not count is still found.
+
 It does not catch every twin. Most of the twins it misses share only a
 passage, or ask with a different question word, and no rule built on cosine,
 citations or question words separated them from sound neighbours. The
 release checks for twins again; see [The balanced release](#the-balanced-release).
 
-The other half of the gate belongs to retries. A draft a gate refused for
-how it was written is written again, and since v0.2.2 an accepted draft never
-is. Should two drafts of one slot both be accepted, the first is kept and the
-other is stored as `duplicate`, with `superseded` after the gates it passed
-in `gates_ran`, so lineage blames none of them. The retry it replaced kept
-the second draft and filed the first, often the better one, as the
-duplicate.
+Two drafts of one slot are never both accepted, so none is refused as the
+other's duplicate. A draft a gate refused for how it was written is written
+again, and since v0.2.2 an accepted draft never is: the drafts of a slot
+before its last were all refused, and the last is the one kept. The widen
+retry this replaced asked an accepted draft again, kept the second draft and
+filed the first, often the better one, as the duplicate.
 
 ### `compound`, and the gate that was deleted
 
@@ -384,7 +392,8 @@ subjects the question names, and it states a difference when:
   which take a day*;
 - across a seam that divides the subjects, each side has a comparative of
   its own, or one comparative stands where the seam opens a subordinate
-  clause — *…, while …*;
+  clause — *…, while …*, or a *while* or *whereas* with no comma before it,
+  as in *Card payments take one day while bank transfers take three*;
 - or the two sides share a word the question does not.
 
 An answer with no seam and no dividing comparative is refused. A sound
@@ -429,7 +438,14 @@ Changed in v0.2.2:
   where the tagger marks the word a number, for the languages whose number
   words the gates hold;
 - the `recall` reading stored beside the verdict is held to the bar that
-  applied: all of it for a `value`, `QUESTIONS_ANSWER_OVERLAP` otherwise.
+  applied: all of it for a `value`, `QUESTIONS_ANSWER_OVERLAP` otherwise. For
+  a `list` or an `explanation` it is measured over what the key adds to the
+  question, the same share the verdict reads, so a key that says the question
+  back before it answers is not held to the restatement;
+- the counts written out are read off one table of cardinals, nought to
+  twelve, which the fact dedup's number guard reads too, so *one replacement
+  card* agrees with *1 replacement card*. An ordinal stays out of the gates,
+  so *second half* is not read as a count.
 
 The same read the other way is `answer_incomplete`: a list whose key names
 much less than the verifier found in the same passages
@@ -441,7 +457,9 @@ decides whether it is checked at all. Three items punctuated apart make a
 list. Since v0.2.2 two items carrying no verb make one too, where the type
 asks for a list first, so a `condition` answered with two of its passage's
 conditions is held to `answer_incomplete` rather than compared as a value.
-Two clauses carrying verbs stay an explanation where the type takes one.
+Two clauses carrying verbs stay an explanation where the type takes one. A
+comma between two digits separates no items, so *49,90 €* is one amount and
+*von 6,4 % auf 6,1 %* two values rather than three items.
 
 `unanchored` and `leaks_source` are not on that call. They are asked of
 `QUESTIONS_PHRASING_MODEL`, one judgement per call, **before** it, because
@@ -478,6 +496,11 @@ one is checkable against the passage rather than a matter of taste. The
 entailment pass, which can only rescue an answer recall missed, sits with the
 verifier — the `NLI_MODEL` encoder, or the verifier where no encoder is
 named — and is off when the verifier is the writer's own.
+
+Before the pass is asked, every number the key asserts must be in the
+passages, read as the round trip reads them. Since v0.2.2 that includes a
+count the key writes out in German, so *zehn Sekunden* against a passage
+saying *höchstens 6 Sekunden* is refused before the encoder sees it.
 
 The pass reads the key alone against the passages. Reading the question
 beside the key was tried for v0.2.2, over several multilingual encoders and
@@ -553,12 +576,16 @@ refuted premise, a closed list and a general rule all went unnoticed.
 It is asked first over the passages the question cites, and where they are
 silent, over the probe. The probe reads the passages beside each cited one
 because the rest of a rule sits beside the passage it starts in, wherever the
-vector ranks it.
+vector ranks it. Its index scan reads on past the passages its filters drop,
+so a language holding a small share of the corpus still gets its nearest
+passages, where it used to get none and fall back to the lemma probe.
 
-An `answers` whose quote only says the question back reads as `silent`: a
-*why* the passage gives no reason for comes back as the rule itself, and
-declining it is what a chatbot should do. A `refutes` or a `rule` is not read
-so, because its quote is the rule.
+An `answers` whose quote only says a question asked with a question word
+back reads as `silent`: a *why* the passage gives no reason for comes back as
+the rule itself, and declining it is what a chatbot should do. A yes-or-no
+question is not read so, because saying it back is the answer: *May a card
+be used abroad?* is answered yes by *A card may be used abroad.* Nor is a
+`refutes` or a `rule`, because its quote is the rule.
 
 Each verdict is stored in `gate_scores`, as `settles` and
 `settles_elsewhere`, so a row says what the verifier made of it. It is an
@@ -570,7 +597,8 @@ since v0.2.2 nearness refuses it only when the two rest on the **same fact**,
 and otherwise the checks that read passages decide.
 
 `make questions-rejudge` asks `settles` of the unanswerable questions already
-accepted and rejects those the material settles; see
+accepted, through the same sequence the checker runs, and rejects those the
+material settles; see
 [Stage: Question Generation](Stage-Question-Generation#two-more-since-v022).
 
 ### `off_topic`, and why it ships off
@@ -651,7 +679,7 @@ whole, a root bringing its turns. Four shares are held at once:
 | `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. **A ceiling, not a target** |
 | `QUESTIONS_RELEASE_DIFFICULTY` | How it spreads over the bands, over the whole set |
 | `QUESTIONS_RELEASE_TYPES` | How it spreads over the kinds. Unset reuses `QUESTIONS_TYPE_MIX`, so a type a deployment turned off gets no quota it cannot fill |
-| `QUESTIONS_RELEASE_LANGUAGES` | How it spreads over the languages. New in v0.2.2. Unset weighs every language the pool holds alike |
+| `QUESTIONS_RELEASE_LANGUAGES` | How it spreads over the languages. New in v0.2.2. Unset follows the pool's own language split, so a corpus mostly in one language releases in proportion |
 
 They are **marginals, not a joint distribution**, and that is deliberate. An
 even spread of kinds *within* each band is not reachable: a `factoid` answers
@@ -672,8 +700,12 @@ read by the [`duplicate` gate's own rule](#duplicate-what-the-two-cite-sets-the-
 over each accepted question's few nearest of its language and answerability,
 so a twin the gate let past behind a closer question is caught here. A root
 whose twin is already in is skipped, a thread ends at a turn that twins what
-is already in, and of a group the question the gates were surest of, by
-`confidence`, is the one kept where it fits.
+is already in, and of a group the question the draw's hash ranks first is
+the one kept where it fits. Not the one the gates were surest of: a later
+twin's weakest margin is its near-duplicate reading against the earlier one,
+so preferring confidence kept the earlier twin nearly every time and let
+creation order back into the draw. The twin read probes the index as the
+gate does, past the rows its filters drop.
 
 **Beyond that, the draw does not judge quality.** Every accepted question in
 a bucket is as good as another to it, a bucket short of its quota is drained
