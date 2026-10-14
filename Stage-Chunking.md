@@ -43,6 +43,20 @@ Every kind of block is serialised into the passage text as Markdown, tables
 included — because a block either renders into the text or it does not exist,
 and evidence has to be a span of the passage text.
 
+**A list keeps its lead-in.** Since v0.2.2. The chunker closes a chunk
+wherever the budget runs out, which can fall between a paragraph ending in
+":" and the list it introduces — and every item of that list then reads as a
+rule of its own, without its condition. Where a chunk ends on such a lead-in
+and the next, under the same headings, opens with a list item:
+
+- the lead-in **moves into the list's passage** when the two fit the budget
+  together, measured as the chunker measures;
+- otherwise it is **appended to that passage's heading trail**, which
+  extraction and question generation both show the model.
+
+A list cut from its lead-in by a sub-heading is left as it is: its own
+heading says what it is under.
+
 ## Step 2 — Number and count
 
 Drops chunks holding only whitespace, numbers the rest **from 1
@@ -64,6 +78,40 @@ table.
 
 The table handling is the fiddliest part of the stage and is spelled out in
 [What Is A Passage](What-Is-A-Passage#tables).
+
+**The heading trail starts in its own chapter.** Since v0.2.2. Docling's
+heading tree misses a chapter that opens on a decorative title, so the last
+numbered heading of one chapter used to head every passage of the next. The
+page's running heads and feet name the chapter, so they are read first, from
+the document's own `page_header` and `page_footer` items:
+
+- each is split into fields — on its bars when it has any, otherwise on tabs
+  and runs of spaces;
+- page numbers are dropped, and so are fields printed on every page that
+  prints any (the title, the edition) and fields printed on a single page;
+- what is left, printed on a run of pages and changing from one run to the
+  next, is the **chapter label**.
+
+A page printing only the title is in the chapter of the page before it. A
+page printing only single-page fields is in the chapter printed either side
+of it when both sides print the same one, as a facing page is; otherwise it
+is in none, and its passages keep the trail Docling's heading tree gives. If
+a field comes back after another took over, as on pages whose
+heads alternate between title and chapter, the heads name no chapter at all.
+
+Each chapter then starts with an **empty heading trail**, never merged with
+the passage before it, and its label leads every trail in it. A document
+with no running head or foot keeps the trail Docling's heading tree gives.
+
+**Debris is not passage text.** Since v0.2.2 these are dropped too:
+
+- a paragraph that starts with one of the document's own running heads or
+  feet — Docling reading furniture as body text;
+- a paragraph of one letter followed by text starting with that letter — a
+  glossary's index divider. A lone letter followed by anything else, such as
+  an energy class, is content and stays;
+- a trail segment with no letter or digit, such as an ellipsis, and one that
+  is a lone conjunction, unless it is written in capitals.
 
 ## Step 4 — Read the linguistic surface
 
@@ -191,11 +239,11 @@ that does not exist.
 | **docling-core** | `HybridChunker`, which cuts on structure before merging by token count; and the Markdown serialisers, which put table and picture content into the passage text |
 | **transformers** (tokenizer only) | Sizes a passage with the tokenizer of the model that will embed it. **No model weights are loaded here** |
 | **lingua** | Per-passage language detection, over the languages `NLP_MODELS` names |
-| **spaCy** | Sentence boundaries, the finite-verb count, and the content lemmas |
+| **spaCy** | Sentence boundaries, the finite-verb count, the content lemmas, and whether a heading trail segment is a lone conjunction |
 | **SQLAlchemy** | The queue, the transactional passage replacement, the listings |
 | **boto3** | Reads the `parsed` bucket. Writes nothing |
 
-spaCy's three uses here, and the three deliberate choices inside the
+spaCy's four uses here, and the three deliberate choices inside the
 vocabulary rule, are in [The NLP Layer](The-NLP-Layer).
 
 ## Known edges
@@ -208,6 +256,29 @@ vocabulary rule, are in [The NLP Layer](The-NLP-Layer).
 - **A passage too short to detect a language for, in a document with none,
   gets `NULL`**, which puts it outside every topic model and outside question
   generation. That is intended.
+- **A lead-in that cannot travel with its list is repeated as a heading.**
+  When the two do not fit one budget, the lead-in stays at the end of the
+  passage before and becomes the last segment of the list passage's
+  `section_path`. A lead-in that does not end in ":", or one split across two
+  chunks, is not carried.
+- **A chapter is only as good as its running heads.** One whose opening
+  pages print none stays in the chapter before until its first page that
+  does. Heads that come back out of order, or differ on every page, name no
+  chapter, and those passages keep the trail Docling's heading tree gives.
+- **A running foot is recognised by the document's own.** One the converter
+  read as body text is dropped only when it repeats one the document prints
+  as furniture. Another document's foot printed over a page is kept as text.
+- **A lone conjunction is told by the language's pipeline.** In a language
+  `NLP_MODELS` names no pipeline for, only a segment with no letter or digit
+  leaves the trail.
+- **Text an illustration prints is passage text.** A diagram whose labels
+  are real text, rather than part of the image, is read as body text, and
+  the chunker keeps all body text. Not fixed in v0.2.2; see
+  [docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#signal-diagram-labels-become-passage-text).
+- **v0.2.2's chunking reaches stored passages only through a re-chunk.** The
+  lead-in, the chapter-led trails and the dropped debris are written when a
+  document is cut, so a corpus chunked earlier keeps its old passages until
+  `make chunk-rerun`, which takes their facts with it.
 - **`revocabulary` does not renumber sentences.** A change to how sentences
   are split reaches the corpus only through a re-chunk.
 

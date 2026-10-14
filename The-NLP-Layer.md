@@ -135,6 +135,13 @@ Three deliberate exclusions sit inside that:
 | **Lemmas with no letter, or of one character** | A lemmatiser handed a word from another language returns the placeholder `--`. Any letter rather than every one, so a hyphenated compound such as `KI-Verordnung` is kept |
 | **Lower-case nouns in a `NLP_CAPITALISED_NOUNS` language** | The German pipeline tags the English `the`, `and` and `of` as proper nouns, **and they otherwise reach the top terms of a German topic**. A capital after the first letter, as in `eGovernment`, marks a name and is kept |
 
+### Lone conjunctions in the heading trail
+
+Since v0.2.2 chunking also asks the document language's pipeline about each
+segment of a passage's heading trail: one that is a single conjunction, such
+as a stray *or*, is dropped from the trail, unless it is written in capitals.
+A language with no pipeline drops only a segment with no letter or digit.
+
 ### Language detection
 
 Detected on the **passage**, not inherited from its document.
@@ -160,13 +167,60 @@ The fact checks are **structural**, read off a dependency parse:
 | Read | Used for |
 |---|---|
 | Finite verbs | `not_atomic`, `asserts_nothing`, `wrong_form` |
-| POS tags | Finding numbers and proper nouns for `unsupported_addition` |
-| Morphology | Telling a referring pronoun from a reflexive or an expletive, for `unresolved_reference` |
-| Interrogatives | `compound` — **more than one interrogative word is two questions** |
-| Lemmas | The overlap measures behind `off_topic` and `answerable_elsewhere` |
+| POS tags | Finding numbers and proper nouns for `unsupported_addition`, and the numbers the `duplicate` refusal compares |
+| Morphology | Telling a referring pronoun from a reflexive or an expletive, and whether a noun before it agrees with it, for `unresolved_reference` |
+| Dependency labels | Where a pronoun's own clause starts, and whether a German `es` is a correlate, for `unresolved_reference` |
+| Interrogatives | `compound` — **a further question word a conjunction introduces is a second question** |
+| Lemmas | The overlap behind `off_topic`, which ships off, and the `answerable_elsewhere` probe on a corpus with no vectors |
 
 **No fact check reads a similarity.** The one similarity threshold in
 extraction is the `duplicate` refusal, which compares vectors, not a parse.
+Since v0.2.2 it reads one thing off the parse first: the numbers each side
+names.
+
+### When a pronoun resolves itself
+
+Changed in v0.2.2. `unresolved_reference` used to refuse every third-person
+pronoun, including one whose noun sits earlier in the same statement. Now a
+**personal** pronoun is resolved, and not recorded at all, when:
+
+- **a noun before it, outside its own clause, agrees with it.** Gender and
+  number are compared where both carry them, so English *it* agrees with any
+  singular noun and German *er* with a masculine singular one. Where they
+  share neither, the noun has to be a subject or an object. A clause starts
+  at a subordinator (`mark`, `cp`) or at a verb attached as an adverbial or
+  relative clause (`advcl`, `relcl`, `acl`, `rc`); a parser naming none of
+  them reads the statement as one clause, which is the safe side;
+- **it is a correlate**: a German `es` with an object or clause beside it,
+  under a verb that disagrees with it in number. Where that verb agrees, the
+  `es` is its subject and stands for a noun the passage named;
+- **it is a possessive determiner and a noun before it agrees with it**, in
+  its own clause or not, as in *The bank replaces its cards*.
+
+A noun of its own clause never resolves any other personal pronoun, because
+that clause would take a reflexive: *it* in *The customer must return it* is
+something the passage named before, and so is a standalone *hers*. A
+demonstrative, and a pronoun with no noun before it, stay flagged.
+
+The correlate list is German only. A language missing from it flags its
+correlates as it always has.
+
+### The numbers a statement names
+
+The `duplicate` refusal compares the numbers two statements name before it
+reads their cosine, and two statements naming different numbers are never
+twins. It reads them as a multiset, so a value named twice is not a value
+named once:
+
+- **a digit keeps its surface form**, read off the token, so a figure glued
+  to its unit (`45m`) or written as a time (`08:00`) still counts;
+- **a number word reads as the digits it names**, German and English from
+  nought to twelve and their ordinals, and only where the tagger reads it as
+  a numeral: a verb or a name spelled like a number names no value.
+
+A language with no number words listed compares its digits and, where they
+are tagged as numerals, whatever words `like_num` reads as numbers, as
+written.
 
 ### What `unsupported_addition` compares, and why it is narrow
 
@@ -277,7 +331,11 @@ looks like nothing happening.
   old split.
 - **A spelled-out number counts as a unit.** spaCy's `like_num` is true of
   *one* and *two*, so `two parties` drawn from a source writing `2 parties`
-  is refused as an unsupported addition.
+  is refused as an unsupported addition. The `duplicate` refusal reads a
+  number word as its digits; `unsupported_addition` does not.
+- **Correlates are listed for German only, and number words for German and
+  English.** A language missing from those lists keeps flagging its
+  correlates as dangling, and compares its number words as written.
 - **Title-cased foreign text defeats the capitalisation rule**, which is how
   English function words reached the German topic vocabulary. See
   [What Is A Topic](What-Is-A-Topic#known-limits-of-the-output).

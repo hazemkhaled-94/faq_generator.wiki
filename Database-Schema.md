@@ -90,7 +90,7 @@ Two stages own different columns of this one row. Chunking reads
 | `gate_scores`, `confidence` | Each measuring check's reading and margin, and the smallest margin. NULL when no measuring check read it |
 | `reviewed_verdict`, `reviewed_at` | A person's decision. **Its own column** |
 | `embedding` | `vector(1024)`, for the dedup gate, served by an HNSW index |
-| `extraction_model`, `prompt_version`, `extraction_temperature` | Model provenance |
+| `extraction_model`, `prompt_version`, `extraction_temperature` | Model provenance. A capped atomic prompt is recorded as `10+cap4`: the cap `EXTRACTION_MIN_OTHER_SHARE` works out to, which a passage stating more sentences and list items was asked to replace with its own count |
 | `spacy_model`, `spacy_version` | Parser provenance — **the parser decides the verdict** |
 | `settings_version` | What configuration produced it |
 | `run_id`, `trace_id`, `span_id`, `created_at` | Which run wrote it, the trace it was checked in, and when |
@@ -104,7 +104,7 @@ gone with nothing saying it had been.
 
 | Column | Holds |
 |---|---|
-| `fact_id`, `passage_id`, `position` | The link, in the order the model was shown them |
+| `fact_id`, `passage_id`, `position` | The link, in the order the model was shown them, from 0. A position above 0 on anything but a bridge is a citation an earlier version's duplicate refusal added to the fact it repeated |
 | `sentence_ids` | `list[int]` — what the checks work from |
 | `evidence_start`, `evidence_end` | `int?` — NULL exactly when `sentence_ids` is, so a citation naming its sentences carries both bounds |
 
@@ -115,7 +115,10 @@ passages.text[evidence_start:evidence_end] == the text the claim was read in
 ```
 
 One row for an atomic fact, a summary and an outline; **two or more for a
-bridge**.
+bridge**. Before v0.2.2 a duplicate refusal also added its own citation to
+the fact it repeated, so a corpus extracted earlier can hold further rows on
+the other three kinds. v0.2.2 writes none, and `make extract-dedup` takes
+them out.
 
 ### `topics`
 
@@ -151,8 +154,8 @@ documents.
 | `language` | |
 | `embedding` | `vector(1024)`, served by an HNSW index |
 | `status`, `rejected_reason`, `status_changed_at` | Draft, accepted or rejected, and which gate |
-| `gates_ran`, `gates_abstained`, `attempt` | Every gate that read it, every gate that could not answer, and which attempt at its slot wrote it |
-| `gate_scores`, `confidence` | Each measuring gate's reading and margin, and the smallest margin |
+| `gates_ran`, `gates_abstained`, `attempt` | Every gate that read it, every gate that could not answer, and which attempt at its slot wrote it. A draft another accepted draft of its slot was kept over ends `gates_ran` with `superseded`, which is not a gate: no gate refused it |
+| `gate_scores`, `confidence` | Each measuring gate's reading and margin, and the smallest margin. The verifier's `settles` verdicts on a question written to have no answer are kept here too, as opinions with no margin, and move no confidence |
 | `reviewed_verdict`, `reviewed_at` | A person's decision, beside the gate's |
 | `release_id` | Which balanced release drew it. NULL for the rest. **Only an accepted question carries one** |
 | `writer_model`, `verifier_model`, `phrasing_model` | The models that wrote it, verified it and judged its phrasing. NULL for a question written before they were recorded |
@@ -189,7 +192,8 @@ rejected as `source_changed` instead, and leaves the release.
 A second trigger, on `fact_passages`, deletes a **bridge** once **any** passage
 it rests on is gone — its spans are the whole of what it rests on, so losing
 one is losing part of the claim. Any other fact goes only with its **last**
-passage.
+passage: a further citation is one an earlier version's duplicate refusal
+added, and the fact still rests on its own.
 
 Both triggers lock the fact or the question before deciding, so two
 deletions at once leave neither a fact with no citation nor a question with
@@ -264,9 +268,11 @@ A revision's docstring says **why**, not what — the diff says what.
 head the code carries: until they match, `/status` says so and no queue
 claims anything.
 
-### The fourteen revisions
+### The seventeen revisions
 
-Oldest first:
+Oldest first, in the order the chain applies them. The three v0.2.2 adds
+change column comments only: no table, column or constraint moves, and each
+downgrades cleanly.
 
 | File | Changes |
 |---|---|
@@ -284,6 +290,9 @@ Oldest first:
 | `20261009_1000_settings_version_comments.py` | Comments only: `settings_version` on `facts`, `topics` and `assessments`, and `questions.prompt_version` |
 | `20261009_1200_column_comments_after_the_fixes.py` | Comments only: `prompts.version`, `prompts.digest`, `facts.prompt_version`, `topics.embedding` |
 | `20261009_2000_refit_and_reader_comments.py` | Comments only: `topics.question_status`, `assessments.topic_id`, `prompts.service`, and the `service_settings` table |
+| `20261013_2300_superseded_and_opinion_comments.py` | Comments only: `questions.gates_ran` can end with `superseded`, and `questions.gate_scores` carries `settles` verdicts as opinions |
+| `20261013_1200_a_refusal_cites_nothing.py` | Comment only: `fact_passages.position` says what a later position on an atomic fact, a summary or an outline is |
+| `20261013_1210_a_capped_prompt_names_its_floor.py` | Comments only: `facts.prompt_version` and `prompts.version` name the capped atomic prompt as `10+cap4` |
 
 ## Connections
 

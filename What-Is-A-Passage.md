@@ -35,7 +35,7 @@ the checks need no rule of their own.
 | `lemmas` | Content lemmas — nouns, proper nouns, adjectives — the topic vocabulary |
 | `language` | Detected **per passage**; a table, or a passage too short to judge, takes its document's |
 | `ordinal` | Its position in the document, from 1, contiguous |
-| `section_path` | The heading trail it sat under |
+| `section_path` | The heading trail it sat under, led by its chapter where the running heads name one |
 | `block_type` | `text`, `table`, `list_item`, `formula`, `code`… |
 | `page_from`, `page_to` | The pages it spans |
 | `bbox` | One bounding box per page, normalised to a top-left origin |
@@ -59,6 +59,40 @@ too little to draw a fact from.
 Every kind of block is serialised into the passage text as Markdown, **tables
 included** — because a block either renders into the text or it does not
 exist, and evidence has to be a span of the passage text.
+
+### The heading trail
+
+`section_path` is the headings a passage sat under, and both model stages are
+shown it beside the text.
+
+**Since v0.2.2 it starts in its own chapter.** Where the document's running
+heads or feet name the chapter, its label leads every trail in it, and a new
+chapter starts with an empty trail rather than inheriting the last heading of
+the one before. A document with no running heads keeps the trail Docling's
+heading tree gives.
+
+**A list keeps its lead-in.** When the token budget falls between a paragraph
+ending in ":" and the list it introduces, the lead-in moves into the list's
+passage. When the two do not fit together, it becomes the last segment of
+that passage's trail instead, so no item reads as a rule without its
+condition. How both are read is on [Stage: Chunking](Stage-Chunking).
+
+### What is not passage text
+
+Docling's furniture — running heads and feet, page numbers — never is. Since
+v0.2.2, neither is:
+
+- a word the PDF **strikes through**, which [parsing](Stage-Parsing) removes;
+- a running foot Docling read as body text;
+- a glossary's one-letter index divider, and a trail segment that is a lone
+  conjunction or holds no letter or digit.
+
+Text an illustration prints as real text, such as a diagram's labels, is
+still kept, because the chunker keeps all body text: see
+[docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#signal-diagram-labels-become-passage-text).
+
+Passages stored before v0.2.2 keep their old trails and debris until their
+document is re-chunked, and their struck words until it is re-parsed first.
 
 ### One tokenizer, one embedder
 

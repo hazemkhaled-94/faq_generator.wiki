@@ -17,6 +17,11 @@ against this.
 **Atomic** — A fact carrying **exactly one claim**, measured as exactly one
 finite verb. The unit a question is generated from.
 
+**Atomic cap** — The most atomic facts one passage keeps, which
+`EXTRACTION_MIN_OTHER_SHARE` works out to. **Since v0.2.2 never below what the
+passage states**: its sentences plus its list items. A fact past it is refused
+as `over_cap`.
+
 **Bridge** — A fact stating a claim **no single passage states**, resting on
 two. Produced by a separate pass over topic groups, not by the passage queue.
 
@@ -38,6 +43,10 @@ or `code`. Routes a passage to an extractor. A passage is labelled `table` if
 **Catalogue** — A stage's read-side repository, as opposed to its *queue*. The
 API imports only one of the two per route.
 
+**Chapter label** — The fields of a document's running heads or feet that
+change from one run of pages to the next. Since v0.2.2 it leads every *section
+path* in its chapter, and a new chapter starts with an empty trail.
+
 **Citation** — **A sentence number, not a quote.** Resolved to a character
 span from stored offsets.
 
@@ -48,11 +57,17 @@ from the question's kind**, never judged per row. A different axis from
 *difficulty*: what has to be **done** with an answer, not how hard it is to
 find.
 
-**Compound** — A question using more than one interrogative word, which makes
-it two questions. A gate.
+**Compound** — A question asking two things: a further question word that a
+conjunction introduces, as in *When is it due and for how long?* **Since
+v0.2.2** a question word anywhere else opens a clause inside the one question
+and does not count. A gate.
 
 **Content lemma** — A noun, proper noun or adjective, reduced to dictionary
 form. The vocabulary a topic model is fitted over.
+
+**Correlate** — A pronoun standing in for the clause or object beside it
+rather than for a noun: German `es` in *sofern es die Bedingungen gestatten*.
+Since v0.2.2 **not read as dangling**.
 
 **Corpus** — Every document in one deployment.
 
@@ -99,6 +114,22 @@ addresses and host names; the eight model settings, so the host and the
 containers each keep their own; the three spaCy pipeline settings and
 `WORKER_POLL_SECONDS`.
 
+**Fold** — A citation a `duplicate` refusal added to the fact it repeated,
+before v0.2.2: a `fact_passages` row at a position above 0 on anything but a
+bridge. It counted the refused passage towards the scope of every question
+asked of that fact. **v0.2.2 writes none**, and `make extract-dedup` takes
+them out.
+
+**Furniture** — What a page prints around its content: running heads and
+feet, page numbers. Docling keeps it out of the body and chunking keeps it
+out of the passages, since v0.2.2 also where Docling read it as body text. In
+question generation, the corpus's own boilerplate — a contents page, a
+copyright notice — found as a passage whose vector nearly matches one in
+another document, and never offered to the writer. A passage's translation
+can match that closely, so in a corpus of one document per language it reads
+as furniture too: **not fixed in v0.2.2**, see
+[docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#a-translation-read-as-furniture).
+
 ---
 
 **Gate** — A check a candidate question must pass. Eighteen of them, applied
@@ -110,10 +141,18 @@ a served model. Read by both the pytest layer and Phoenix.
 
 ---
 
+**Heading trail** — See *section path*.
+
+---
+
 **Kind** — Of a fact: `atomic`, `summary`, `outline`, `bridge`. Of a question:
 one of the thirteen forms. **Always a form, never a subject.**
 
 ---
+
+**Lead-in** — A paragraph ending in ":" that introduces a list. **Since v0.2.2
+it travels with its list** across a passage boundary: into the list's passage,
+or onto its heading trail when the two do not fit together.
 
 **Lease** — How many heartbeats a claim may miss before another run sweeps it
 and fails the row. **One for every stage**, neither configured nor derived: a
@@ -167,6 +206,10 @@ which it happens is the measurement.
 
 **Release** — See *balanced release*.
 
+**Rescore** — Rewrite stored questions' scopes and difficulty from the facts
+they cite now, **without calling a model**. Run before *reverify* once a
+citation has moved, or re-verify rejects the question as `source_changed`.
+
 **Revalidate** — Re-judge stored facts **without calling the model**, because
 the checks are structural.
 
@@ -188,6 +231,17 @@ accepts is its own.
 The three criteria difficulty is derived from.
 **`cross_document` is the one a retriever cannot fake.**
 
+**Section path** — The headings a passage sat under, stored as
+`section_path` and shown to both model stages. Since v0.2.2 it is led by its
+*chapter label* where the document's running heads name one.
+
+**Settles** — The verifier's judgement on a question written to have no
+answer: the passages `answers` it, `refutes` its premise (a closed list or an
+exception included), cover its case by a general `rule`, or are `silent`.
+**Only `silent` keeps the question.** Kept in `gate_scores` as an opinion,
+with no margin, so it moves no confidence. New in v0.2.2;
+`make questions-rejudge` asks it of questions already accepted.
+
 **Shape (of a sample)** — `single`, `cross` or `bridge`. What the band asked
 for actually chooses.
 
@@ -200,6 +254,10 @@ modelling, question generation, with assessment a seventh run after them.
 Each but ingestion runs off a queue, drained by a worker of its own;
 ingestion is synchronous.
 
+**Superseded** — The marker that closes `gates_ran` on a draft another
+accepted draft of its slot was kept over. **Not a gate**: no gate refused it.
+The draft is stored as `duplicate`.
+
 **Sweep** — Failing a claim that outlived its lease, so a row a dead worker
 held is recoverable rather than invisible.
 
@@ -210,6 +268,11 @@ carry it. **A follow-up may lean on the conversation** — that is the point.
 
 **Topic** — A group of words the corpus uses together. **The unit of work for
 question generation**, and the unit of coverage reporting.
+
+**Twin** — Of a fact, the stored fact a `duplicate` refusal names; since
+v0.2.2 the refusal writes nothing onto it. Of a question, an accepted question
+near enough to refuse it as `duplicate`; the release keeps one question of
+each twin group.
 
 ---
 

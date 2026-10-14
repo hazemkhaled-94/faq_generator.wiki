@@ -75,9 +75,34 @@ the finished pages **without raising**; a conversion that did not end in
 success is failed with Docling's errors rather than stored as the whole
 document.
 
-## Step 4 — Repair the text
+## Step 4 — Remove struck-through words, then repair the text
 
-Before anything reads it, every string is rewritten:
+**Since v0.2.2, a word the page strikes through is removed.** A PDF can mark
+a deletion with nothing but a line drawn through the word: no annotation, no
+font flag, no colour. Docling keeps the word, so *"a limit of 500 1,000 EUR"*
+reached a passage where the page shows only *1,000 EUR*, and a deleted rule
+read as a current one.
+
+So the source is read again with pymupdf, and every word a stroke runs
+through is found. A stroke qualifies when it:
+
+- is **horizontal** — one level line, or a filled bar — and longer than 2 pt
+- covers **at least 60%** of the word's width
+- runs **through the x-height**: between 0.15 and 0.55 × the font size above
+  the word's baseline, in any colour
+
+So an underline, a table rule and the frame of a highlight remove nothing.
+The struck words come out of every text item and its `orig`, **section
+headers included**, and out of every table cell. An item left with no text
+moves to Docling's invisible layer but keeps its place, so a struck heading
+heads nothing and no other item's reference moves.
+
+A page that strikes nothing is never touched. A source pymupdf cannot open,
+or a page the two readers measure at different sizes, is left as converted,
+with a warning. A document parsed before v0.2.2 keeps its struck words until
+it is re-parsed and then re-chunked.
+
+Then, before anything reads it, every string is rewritten:
 
 - compose to **NFC**
 - **rejoin words the page broke across two lines** — both the soft-hyphen
@@ -197,6 +222,7 @@ The values are in
 | Tool | Why this one |
 |---|---|
 | **Docling** | Layout, reading order, heading hierarchy and TableFormer cell grids, with a confidence score per document and per page |
+| **pymupdf** | The lines a page draws and where each word sits, which is how a struck-through word is found. Docling does not carry drawn lines into its document |
 | **lingua** | The document's language, over the languages `NLP_MODELS` names and no others |
 | **SQLAlchemy** | The queue, the claim sweep, and the columns this stage owns |
 | **boto3** | Both buckets: read from `documents`, write to `parsed` |
@@ -223,6 +249,12 @@ carrying one arrives split around a bare `f`.
   until somebody deletes it.
 - **Scanned documents are refused, not OCR'd.** See the placeholder in
   `backend/preprocessing/parsing/pipelines/pdf.py`.
+- **Only a drawn strike is read.** A deletion marked by a strikeout
+  annotation, by a font, or on a line of text that is not horizontal stays
+  as text. So does a struck word the converter and pymupdf split or spell
+  differently, because the two are aligned word by word.
+- **A struck word is removed, not reported.** Nothing in the converted
+  document records that the page deleted it.
 
 ## Next
 

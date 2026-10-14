@@ -83,6 +83,25 @@ who cannot see the passage is unable to resolve, or opening on a
 demonstrative that points back at it (*Diese Bibliotheken*), unless that
 demonstrative names the source document.
 
+**Since v0.2.2, a pronoun the statement resolves itself is not dangling**,
+and is not recorded at all. Refusing it threw away the facts that carry a
+condition. A pronoun counts as resolved when:
+
+- **an earlier noun outside its own clause agrees with it** — *The card is
+  blocked if it is reported stolen*. Gender and number are compared where
+  both words carry them; where they share neither, the noun has to be a
+  subject or an object;
+- **it stands in for the clause or object beside it** — a German correlate
+  `es`, as in *sofern es die Bedingungen gestatten*, read so only under a
+  verb that disagrees with it in number.
+
+A noun of the pronoun's own clause never resolves it: *The customer must
+return it* still points outside. A possessive determiner is the exception,
+as in *The bank replaces its cards*; a standalone *hers* is not. A
+demonstrative, and a pronoun opening its statement with no noun before it,
+are refused as before. How the parse is read is on
+[The NLP Layer](The-NLP-Layer#when-a-pronoun-resolves-itself).
+
 Both are **CHECK constraints as well as checks**, so a bug in the checker
 cannot store a fact that contradicts them.
 
@@ -122,6 +141,15 @@ those two. The span stored in `fact_passages` still covers all three, because
 that is what a reader sees highlighted; `sentence_ids` is what the checks work
 from.
 
+### What no check reads
+
+**Whether a statement keeps its sentence's scope.** A statement that drops a
+restrictive clause, a negation, an *only*, one of two conditions or most of a
+list still validates, because nothing compares what it leaves out. A
+deterministic check was built and measured for v0.2.2 and did not reach the
+precision bar, so it did not ship. See
+[docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#a-fact-may-drop-its-sentences-scope).
+
 ## The atomic cap
 
 `over_cap` is the service refusing what the checks already passed.
@@ -132,9 +160,14 @@ much it says — one per digest kind `EXTRACTION_KINDS` names — so the floor
 works out to a **cap on the atomic ones**: at a third with both kinds named,
 four of them.
 
-Read without a cap, a passage yields as many atomic facts as it has
-sentences — an author list becomes one fact per author — and the digests are
-lost among them.
+Read without a cap, a model splits a sentence into as many facts as it can
+name parts of, and the digests are lost among them.
+
+**Since v0.2.2 a passage's cap is never below what it states**: its
+sentences, a line with no verb included, plus its list items. The sentence
+splitter reads a list as one sentence, so a cap of four cut a long list to
+its first few items, and those then read as the whole rule. The share now
+binds only where a model writes more facts than the passage states.
 
 The ones asserting a number, a date or a name are kept first; the rest are
 refused rather than dropped, like every other refusal.
@@ -143,22 +176,48 @@ refused rather than dropped, like every other refusal.
 make extract-recap   # apply the cap to stored facts. No model call
 ```
 
-The capped atomic prompt asks for no more than the cap, and is recorded
-under its version with the cap appended, as `9+cap4`. See
-[Prompts And Versions](Prompts-And-Versions).
+The capped atomic prompt asks each passage for no more than its own cap, and
+is recorded under its version with the configured cap appended, as
+`10+cap4`. A passage stating more is sent the same text with its own count,
+under the same version. See [Prompts And Versions](Prompts-And-Versions).
 
 ## The duplicate refusal
 
 `duplicate` is the service refusing a statement the corpus already holds.
 
 Each validated candidate's vector is probed through the HNSW index against
-every validated passage fact in the corpus that carries a vector, bar those
-citing only the passage being re-read, and against the facts this passage
-already kept. `EXTRACTION_DUPLICATE_COSINE` is how alike two may be. **A
-bridge is never a twin**: a passage fact is not refused for repeating one.
+every validated passage fact in the corpus **of its own language and kind**
+that carries a vector, bar those citing only the passage being re-read, and
+against the facts **of another kind** this passage already kept — a summary
+or an outline repeating one of its claims. `EXTRACTION_DUPLICATE_COSINE` is
+how alike two may be, and it sits near identity: the vector is read off the
+bare statement, and two statements about one subject score high on the
+subject alone.
 
-The refused fact is stored like every other refusal, and its citation is
-added to the stored fact it repeats, with its evidence.
+Some facts are never twins, whatever the cosine:
+
+- **a bridge**: a passage fact is not refused for repeating one;
+- **a fact naming other numbers** — another value, or the same one a
+  different number of times. A number word counts as the value it names
+  where the tagger reads it as a numeral, so *two* and *2* are one number;
+- **two atomic facts of one passage**: two items of a list, two conditions,
+  a least and a most differ by a word and are two claims;
+- **a fact in another language**: a translation is its own language's fact.
+
+The last three, and the probe's own language and kind, are new in v0.2.2,
+and so is this: **the refusal writes
+nothing onto the fact it repeats.** It is stored like every other refusal,
+naming that fact in its `validation_error`, and the stored fact rests on its
+own passage alone. Before, the refused fact's citation and evidence were
+added to the stored one — a *fold* — so a passage stating a different rule
+counted towards the scope and difficulty of every question asked of it.
+
+```bash
+make extract-dedup   # re-decide stored refusals and take the folds out. No model call
+```
+
+A corpus extracted earlier is repaired with it; the order to run it in is on
+[Stage: Extraction](Stage-Extraction#replaying-without-redoing).
 
 ## Tables are read by a reader, not a model
 
@@ -201,8 +260,9 @@ one passage.
 
 A trigger deletes a bridge once **any** passage it rests on is gone. The
 spans are the whole of what a bridge rests on, so losing one is losing part
-of the claim. Any other fact goes with its last citation: each further one
-is a duplicate stating the whole claim again.
+of the claim. Any other fact goes with its last citation. It is written with
+one; a further one is a fold an earlier version's duplicate refusal added,
+and the fact still rests on its own.
 
 ```bash
 make extract-bridge   # needs topics fitted first
@@ -247,7 +307,7 @@ All for the same reason: **there is nothing for the checks to read.**
   `EXTRACTION_MIN_OTHER_SHARE` across the corpus. `make extract-recap` is
   what re-applies it.
 - **A fact refused as a duplicate.** The dedup probe decided that, and no
-  check reproduces it.
+  check reproduces it. `make extract-dedup` is what re-decides it.
 - **A fact whose citation resolved to no sentence** — a refusal for
   `evidence_absent`, or a bridge drawn before prompt version 2. What such a
   fact cited survives nowhere but its own `validation_error`, because the link
@@ -266,7 +326,7 @@ claim cites there to the last
 It holds once per row and for all four kinds, and the database refuses a row
 naming its sentences without both bounds. `facts.evidence_text` is the cited
 sentences alone: a gap between two of them, or a second passage, is a line
-break, and a citation a refused duplicate adds brings its evidence with it.
+break.
 
 ## Reading the quality report
 

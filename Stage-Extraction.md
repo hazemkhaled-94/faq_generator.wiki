@@ -125,6 +125,12 @@ facts already stored.
 The full matrix, the exemptions and the reasoning are in
 [What Is A Fact](What-Is-A-Fact#the-checks).
 
+Changed in v0.2.2: a pronoun the statement resolves itself is no longer
+`unresolved_reference`; the `duplicate` refusal probes only facts of the
+candidate's own language and kind, and never refuses one naming other
+numbers; and the atomic cap is never below what a passage states. Each is
+described on [What Is A Fact](What-Is-A-Fact).
+
 ## Step 6 — Store
 
 **One transaction.** The passage's existing citations are deleted and the new
@@ -137,8 +143,13 @@ bridge pass.
 
 Every fact is written with one `fact_passages` row per passage it rests on.
 That link is the only route from a fact to a passage, and so to a document and
-to a topic. A refused duplicate's citation is added to the stored fact it
-repeats, with its evidence.
+to a topic.
+
+**Since v0.2.2 a refused duplicate writes nothing onto the stored fact it
+repeats**; its refusal only names that fact. Before, its citation and
+evidence were added there, so a passage that stated another rule counted
+towards the scope and difficulty of every question asked of the stored fact.
+`make extract-dedup` takes those citations out of a corpus extracted earlier.
 
 ## Step 7 — The bridge pass
 
@@ -167,6 +178,7 @@ one question first, and deletes nothing if the model does not answer.
 |---|---|---|
 | `make extract-revalidate` | Re-judges every stored fact | no |
 | `make extract-recap` | Re-applies the atomic cap | no |
+| `make extract-dedup` | Re-decides every `duplicate` refusal, and takes out the citations an earlier version's refusal added to the fact it repeated | no |
 | `make extract-bridge` | Reads every topic's groups | **yes** |
 | `make extract-rerun` | Reads every passage again | **yes** |
 
@@ -174,6 +186,25 @@ one question first, and deletes nothing if the model does not answer.
 counts the checks read and the parser and settings version it judged under —
 leaving the statement, the kind, the method and the model's provenance alone. Three kinds it steps over, and why, are in
 [What Is A Fact](What-Is-A-Fact#three-kinds-it-steps-over).
+
+`extract-dedup` is new in v0.2.2, and is how a corpus extracted before it is
+repaired without reading it again:
+
+1. Every citation an earlier refusal added to the fact it repeated is taken
+   out, and that fact's evidence is rebuilt from the citation it keeps. A
+   fact whose own citation is gone, because its passage was read again,
+   keeps them: taking them out would delete it and the questions resting on
+   it. The command logs how many, and `make extract-rerun` over those
+   passages replaces them.
+2. Every `duplicate` refusal is probed again under the rule as it stands,
+   and one the rule would no longer make is given back, validated as it was
+   judged when extracted.
+
+A fact given back has not faced today's checks or the cap, so run
+`make extract-revalidate` and `make extract-recap` after it. Its questions'
+scopes were read off the citations it lost, so run `make questions-rescore`
+before `make questions-reverify`, or re-verify rejects them as
+`source_changed`.
 
 ## Routes and commands
 
@@ -195,6 +226,7 @@ make extract-retry
 make extract-rerun
 make extract-revalidate             # re-judge stored facts; no model call
 make extract-recap                  # re-apply the atomic cap; no model call
+make extract-dedup                  # re-decide the duplicate refusals; no model call
 make extract-bridge                 # read every topic's groups
 make extract-bridge FORCE=1         # even over bridges accepted questions cite
 make extract-embed                  # write vectors onto rows already stored
@@ -238,7 +270,9 @@ which defeats the point.
 ### `EXTRACTION_MIN_OTHER_SHARE`
 
 The floor on the share of a passage's facts that are **not** atomic, which
-works out to a **cap on the atomic ones**. See
+works out to a **cap on the atomic ones**. Since v0.2.2 a passage's cap is
+never below its own sentences plus list items, so the share binds only where
+a model writes more facts than the passage states. See
 [What Is A Fact](What-Is-A-Fact#the-atomic-cap).
 
 ### `EXTRACTION_BRIDGES_PER_TOPIC` and `EXTRACTION_BRIDGE_PASSAGES`
@@ -255,7 +289,7 @@ checks cannot catch because the claim is supported.
 | Setting | What it does |
 |---|---|
 | `EXTRACTION_DIGEST_MIN_CHARS` | The shortest passage worth digesting |
-| `EXTRACTION_DUPLICATE_COSINE` | How alike two facts may be before the second is refused as `duplicate`. 0 turns the gate and the vectors off |
+| `EXTRACTION_DUPLICATE_COSINE` | How alike two facts may be before the second is refused as `duplicate`. Set near identity, because the vector is read off the bare statement and two statements about one subject score high on the subject alone; v0.2.2 raised it. 0 turns the gate and the vectors off |
 | `EXTRACTION_DUPLICATE_FLOOR` | The cosine two unrelated facts score. Calibrates the stored confidence; refuses nothing |
 | `EXTRACTION_MODEL` | A different reader. Unset means `LLM_MODEL` |
 | `EXTRACTION_DIGEST_MODEL` | The model the digest call goes to. Unset means the reader's |
@@ -268,7 +302,7 @@ checks cannot catch because the claim is supported.
 | `EXTRACTION_DIGEST_MAX_SHARE` | `make extract-revalidate` — **no model call** |
 | `EXTRACTION_MIN_OTHER_SHARE` | `make extract-recap` — no model call |
 | either bridge setting | the next `make extract-bridge`, which replaces every bridge |
-| `EXTRACTION_DUPLICATE_COSINE` | the next read of each passage; `make extract-rerun` reads them all. `make extract-embed` writes vectors onto rows stored without one and does **not** apply the dedup gate retroactively: a fact accepted before that gate existed was accepted |
+| `EXTRACTION_DUPLICATE_COSINE` | the next read of each passage; `make extract-rerun` reads them all. `make extract-dedup` re-decides the stored refusals under it with no model call, but only gives back: it never refuses a fact stored as validated. `make extract-embed` writes vectors onto rows stored without one and does **not** apply the dedup gate retroactively: a fact accepted before that gate existed was accepted |
 
 ## Tools
 
@@ -303,6 +337,16 @@ Properties of the approach, recorded rather than fixed.
   reasoning over several atomic facts, not by a bridge.
 - **An outline is checked on its shape, not its content.** Two lines of labels
   with nothing invented will pass.
+- **A fact may drop its sentence's scope.** No check compares what a
+  statement leaves out of its sentence, so one that drops a restrictive
+  clause, a negation, an *only*, one of two conditions or most of a list
+  still validates. A check was built and measured for v0.2.2, and did not
+  reach the precision bar, so none shipped; see
+  [docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#a-fact-may-drop-its-sentences-scope).
+- **A restatement inside one passage is kept twice.** Two atomic facts of one
+  passage are never duplicates of each other, so a claim the model wrote
+  twice survives as two facts. The question `duplicate` gate refuses the
+  second question it yields.
 - **A very short passage gets no digest.** Below `EXTRACTION_DIGEST_MIN_CHARS`
   none is asked for, because a digest of fixed size cannot be shorter than
   it.
