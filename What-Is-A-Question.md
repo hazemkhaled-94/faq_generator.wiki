@@ -87,6 +87,24 @@ source, name the subject, one question, the language of the facts — and each
 kind adds what it asks for, what its answer looks like, and one worked
 example. **Two prompts for one rule is how the two come to disagree.**
 
+### A `reason` needs a stated reason
+
+A `reason` question is only as good as the reason the material states. Dealt
+a bare rule, the writer returns the rule restated or a reason it invented,
+and no gate tells either from a sound answer.
+
+So since v0.2.2 an answerable `reason` slot is dealt from a passage holding a
+fact whose **evidence** states a purpose — *so that*, *in order to*,
+*because*; *um … zu*, *damit* — read per language as lemmas and tokens, so
+*For the purposes of* is not one. Those facts are offered first, and which
+ones the question cites is still the writer's answer. Where no passage left
+in the topic states a reason, the slot is written as another kind of the mix
+that does not span, and the swap is logged. A thread whose material states
+none drops `reason` from its follow-up cycle.
+
+It is a **preference over what is dealt, not a gate**, and a language with no
+marker table is dealt as before.
+
 ## The answer form, and why it is a column
 
 `answer_form` is `value`, `list` or `explanation`. **The kind declares the
@@ -140,6 +158,12 @@ subjects — the hardest thing a retriever faces — only medium.
 **Nothing is weighted**, because a weighting is an opinion, and the point of
 deriving difficulty rather than judging it is that nobody has to hold one.
 
+What the band grades is **retrieval spread, not hardness**. `hard` says the
+answer is spread over passages, documents or topics, or is long; it does not
+say the question is hard to answer once the material is found. Whether the
+band should grade hardness instead is a product decision, and v0.2.2 leaves
+it as it is.
+
 ### `cognitive_level` — what has to be **done** once found
 
 Also derived, declared once per kind. `recall`, `understand`, `apply`,
@@ -161,7 +185,10 @@ is not**, so answering means reasoning. `aggregation`'s total is not in the
 material either. Recoverability asks those three the wrong question, so each
 faces one of its own instead: whether the figures come to the total, for
 `aggregation`, and whether the conclusion follows from the premises, for the
-other two.
+other two. Since v0.2.2 a count is asked of the model rather than refused as
+a sum that does not add up where there is no sum to compute: the passages
+hold fewer than two figures, or every figure in them counts something else,
+as a height in metres does beside a question asking how many.
 
 The column is NULL on questions written before it existed, and **deliberately
 not backfilled**: a kind's level can change, and a column filled in afterwards
@@ -185,6 +212,12 @@ because the rule it applies sits in one, and is still not a lookup, because
 the case it puts that rule to is not in the material. So a type declares its
 own **floor** and the passage count supplies the default.
 
+Since v0.2.2 that floor is the work the type asks for, not a wider sample:
+at `medium` and `hard` an `application` is still dealt the one passage its
+rule sits in, and is never told to use two. Sent through the two-passage deal
+with an instruction to span it, it welded unrelated facts more often than any
+other kind.
+
 The band asked for is stored as `planned_difficulty` beside the `difficulty`
 the question turned out to be. **The two disagreeing is a measurement of the
 plan, not a fault in the row** — it means the writer cited fewer facts than it
@@ -192,7 +225,16 @@ was offered.
 
 A topic sitting in one document has no cross-document question in it. The deal
 falls back to the widest sample it can give rather than writing nothing about
-that subject.
+that subject. Since v0.2.2 that is the passage of the same document **most
+like** the first, by the same likeness, and reading order only breaks a tie.
+It used to be the nearest passage by reading order, with no check that the
+two had anything in common, and the further apart they sat, the more often
+the question welded unrelated facts.
+
+An accepted draft that cited fewer passages than it was offered **stands**.
+Since v0.2.2 nothing asks it to widen: asking a writer that narrowed because
+the facts did not meet to cite them all asks for the weld the span rules
+forbid.
 
 ## What the deal offers
 
@@ -233,24 +275,24 @@ document — runs in it too.
 
 | Gate | Rejects a question that | Costs |
 |---|---|---|
-| `malformed` | is not a question, carries no target answer when it claims one, is in the wrong language, is one of its own facts handed back, or asks how many and answers with the number of facts it cites | nothing |
+| `malformed` | is not a question, carries no target answer when it claims one, is in the wrong language, is one of its own facts handed back, or answers with the number of facts it cites where no cited fact states that number — whether it asks how many or the answer is that count alone | nothing |
 | `compound` | asks two things, so half an answer is neither right nor wrong | nothing |
 | `answer_too_short` | is scored against an answer below its form's floor | nothing |
 | `answer_too_long` | answers past its form's ceiling — a value answered with a paragraph | nothing |
 | `wrong_form` | answers in the wrong shape: a value describing an action, an explanation explaining nothing | nothing |
-| `off_topic` | was written to have no answer and is about nothing the material mentions | nothing |
+| `off_topic` | was written to have no answer and is about nothing the material mentions. **Off** as shipped — see [Unanswerable questions](#unanswerable-questions) | nothing |
 | `wrong_type` | is not the kind it was planned as, where a rule can say so | nothing |
-| `restates_question` | is answered with almost no content word the question did not already carry. An answer with a number, and a `comparison`, are not read | nothing |
-| `explanation_unusable` | carries a long answer that is the wrong length, asserts a figure the passages do not, or only restates the key | nothing |
+| `restates_question` | is answered with almost no word the question did not already carry, counting nouns, adjectives, verbs and adverbs. An answer with a number, one saying a yes or no the question did not to a question asked with no question word, and a `comparison`, are not read | nothing |
+| `explanation_unusable` | carries a long answer that is the wrong length, asserts a figure or a name the passages do not — every proper noun it carries counts as a name — or only restates the key | nothing |
 | `asks_nothing_new` | is a follow-up citing nothing its root did not | nothing |
 | `off_thread` | is a follow-up resting on no passage the turn before it used | nothing |
-| `duplicate` | is a near twin of one already accepted, or is an accepted draft a retry replaced | one index probe |
-| `answerable_after_all` | was written to have no answer and turns out to have one | the same probe, or the round trip |
+| `duplicate` | is a near twin of one already accepted in its own language and of its own answerability, by a bar set by what the two cite — see [below](#duplicate-what-the-two-cite-sets-the-bar) — or is a second accepted draft of a slot whose first was kept | one index probe; two for an unanswerable question |
+| `answerable_after_all` | was written to have no answer and turns out to have one: an accepted answerable question resting on the same fact sits near it, or its own passages settle it | the same probe, or one `settles` call |
 | `leaks_source` | names the material its answer is in | nothing, or one question-only call |
 | `unanchored` | nobody could have asked without the passage in front of them | nothing, or up to two question-only calls |
 | `not_recoverable` | cites evidence its own answer is not in | the round trip |
-| `answer_incomplete` | has a key naming far less than the verifier found | the same round trip |
-| `answerable_elsewhere` | was written to have no answer and a passage it does **not** cite answers it | a passage probe and a second call |
+| `answer_incomplete` | has a `list` key naming far less than the verifier found | the same round trip |
+| `answerable_elsewhere` | was written to have no answer and a passage it does **not** cite settles it | a passage probe and a second `settles` call |
 | `source_changed` | rests on a fact that no longer passes its own checks or that a person rejected, or whose citations no longer match its stored passage or document scope | nothing |
 
 `source_changed` is the one no run of the writer produces — it is
@@ -262,13 +304,64 @@ The length bounds are per form. The `value` floor is kept as low as it goes:
 any higher refuses the most unambiguously scoreable answers there are —
 `70%`, `2025`, a single proper noun.
 
+The count rule in `malformed` catches a question about the prompt rather than
+the corpus: a key that is only the number of facts the writer was shown.
+Since v0.2.2 a count that a cited statement states is exempt, because the
+material gives it, and a bare count of the citations is refused whatever the
+question opens with — *Which two…?* counts the prompt as surely as *How
+many…?*. A count word counts only where the tagger marks it a number.
+
+### `duplicate`: what the two cite sets the bar
+
+A cosine over the question text alone does not tell a twin from a neighbour:
+two questions about one subject sit close whatever they ask for. So since
+v0.2.2 the bar depends on what the two questions cite:
+
+| The two share | Refused at or above |
+|---|---|
+| a cited fact | `QUESTIONS_DUPLICATE_SHARED_COSINE` |
+| a cited passage, but no fact | `QUESTIONS_DUPLICATE_COSINE` |
+| nothing | halfway from `QUESTIONS_DUPLICATE_COSINE` to identical |
+
+A different question word lifts any pair to the last bar: a *when* and then
+a *why* about one fact is what a thread is.
+
+Only questions in the same language are compared, so a translation is never
+a duplicate. And an answerable question is **never the duplicate of an
+unanswerable one**: refusing it would keep the claim that there is no answer
+and throw away the question that has one. An unanswerable candidate is
+probed twice, once among the unanswerable questions for a twin and once among
+the answerable ones for a question on its own fact, so the nearest of one
+kind cannot hide the other.
+
+It does not catch every twin. Most of the twins it misses share only a
+passage, or ask with a different question word, and no rule built on cosine,
+citations or question words separated them from sound neighbours. The
+release checks for twins again; see [The balanced release](#the-balanced-release).
+
+The other half of the gate belongs to retries. A draft a gate refused for
+how it was written is written again, and since v0.2.2 an accepted draft never
+is. Should two drafts of one slot both be accepted, the first is kept and the
+other is stored as `duplicate`, with `superseded` after the gates it passed
+in `gates_ran`, so lineage blames none of them. The retry it replaced kept
+the second draft and filed the first, often the better one, as the
+duplicate.
+
 ### `compound`, and the gate that was deleted
 
-`compound` is read off the tagger: **a question using more than one
-interrogative word is two questions.** A finite-verb count does not separate
-them — `Welche Arten von Kryptowerten gelten als reguliert?` carries two verbs
-and is one question — and over the real questions it was measured on, the
-interrogatives separated nearly all of them.
+`compound` is read off the tagger: **a further question word that a
+conjunction introduces is a second question** — *When is it due and for how
+long?* A finite-verb count does not separate them — `Welche Arten von
+Kryptowerten gelten als reguliert?` carries two verbs and is one question —
+and over the real questions it was measured on, the interrogatives separated
+nearly all of them.
+
+Changed in v0.2.2: it used to count every question word, so one opening a
+clause inside the question read as a second question — *How do the two
+accounts differ in where they can be opened?*, *Wovon hängt ab, wann …?*.
+Now only one after a conjunction counts. The trade-off is a comma splice
+with no conjunction, *When is it due, how much does it cost?*, which passes
+as one question.
 
 It replaced a model-judged `wrong_type`, and the reason is worth recording.
 The verifier was asked whether a question was the kind it had been planned as,
@@ -282,6 +375,22 @@ answer against it. `wrong_type` came back as rules a parse can settle — a
 question word asking for another kind, an `entity` question asking after no
 party, an `enumeration` answered with one thing, a `comparison` stating no
 difference, a `temporal` answer carrying fewer than two periods.
+
+Since v0.2.2 a `comparison` answer is split at the seam between the two
+subjects the question names, and it states a difference when:
+
+- a comparative has one subject before it and the other after, within its
+  stretch between seams — *Card payments settle faster than bank transfers,
+  which take a day*;
+- across a seam that divides the subjects, each side has a comparative of
+  its own, or one comparative stands where the seam opens a subordinate
+  clause — *…, while …*;
+- or the two sides share a word the question does not.
+
+An answer with no seam and no dividing comparative is refused. A sound
+comparison whose axis only the question carries — each side gives a value,
+and only the question says what they are values of — is still refused: the
+rule that would read the axis out of the question was deferred.
 
 ### There is no gate for "the question is its own fact rearranged"
 
@@ -311,10 +420,28 @@ of prose survive a paraphrase refuses answers the verifier plainly found.
 **Numbers are always exact whatever the form**, so `4 hours` never passes for
 `48 hours`.
 
+Changed in v0.2.2:
+
+- a `value` is compared on its **verbs** as well as its nouns and
+  adjectives, so *a report* is what a passage saying *must be reported*
+  says;
+- a count written out is its figure — *two conditions* is *2 conditions* —
+  where the tagger marks the word a number, for the languages whose number
+  words the gates hold;
+- the `recall` reading stored beside the verdict is held to the bar that
+  applied: all of it for a `value`, `QUESTIONS_ANSWER_OVERLAP` otherwise.
+
 The same read the other way is `answer_incomplete`: a list whose key names
 much less than the verifier found in the same passages
 (`QUESTIONS_ANSWER_COVERAGE`) would mark a chatbot that names everything
 wrong.
+
+Only a `list` is checked for completeness, so the form an answer is read as
+decides whether it is checked at all. Three items punctuated apart make a
+list. Since v0.2.2 two items carrying no verb make one too, where the type
+asks for a list first, so a `condition` answered with two of its passage's
+conditions is held to `answer_incomplete` rather than compared as a value.
+Two clauses carrying verbs stay an explanation where the type takes one.
 
 `unanchored` and `leaks_source` are not on that call. They are asked of
 `QUESTIONS_PHRASING_MODEL`, one judgement per call, **before** it, because
@@ -352,6 +479,15 @@ entailment pass, which can only rescue an answer recall missed, sits with the
 verifier — the `NLI_MODEL` encoder, or the verifier where no encoder is
 named — and is off when the verifier is the writer's own.
 
+The pass reads the key alone against the passages. Reading the question
+beside the key was tried for v0.2.2, over several multilingual encoders and
+phrasings, and none rescued more sound answers than it let bad ones through
+in both languages, so the rescue is unchanged.
+
+The verifier's `settles` verdicts on unanswerable questions are opinions too,
+kept on the row with no margin; see
+[Settled, not stated](#settled-not-stated).
+
 ### What it catches that nothing else did
 
 > *"Ein Liquiditätsmanagementtool ist eine einjährige Rückgabefrist"*
@@ -375,20 +511,82 @@ is the same one in ten on a re-run.
 
 An unanswerable question is always planned `easy` and from one passage: it is
 written by moving one fact out of reach, so a second passage has nothing to do
-with it.
+with it. Since v0.2.2 it is dealt an **atomic** fact first: a summary
+perturbed moves a whole passage's claims at once, and the move lands on one
+of them.
+
+**Not stated is not unanswered.** The material answers a question when it
+states the answer, and also when it **contradicts its premise**, names a
+**closed list or rule** its case falls outside — *only*, *every*, *no other*
+— or states a **general rule** that covers its case. Since v0.2.2 the writer
+is told so, with a wrong example of a swapped party that an *only* refutes.
+Swapping the party or the period is the move that most often lands on one of
+those, so neither the prompt nor the retry note after `answerable_after_all`
+prescribes it.
 
 Three gates exist only for these, and each closes a different hole:
 
 | | |
 |---|---|
-| `answerable_after_all` | the corpus answers it after all |
-| `answerable_elsewhere` | a passage it does **not** cite answers it — the nearest `QUESTIONS_ELSEWHERE_PASSAGES` by cosine, or by lemma where the corpus is not embedded, then one verifier call |
-| `off_topic` | it is about nothing the material mentions at all |
+| `answerable_after_all` | the passages it cites settle it after all, or an accepted answerable question resting on the same fact sits near it |
+| `answerable_elsewhere` | a passage it does **not** cite settles it — the nearest `QUESTIONS_ELSEWHERE_PASSAGES` by cosine plus the passages two ordinals either side of each cited one, or the nearest by lemma where the corpus is not embedded |
+| `off_topic` | it is about nothing the material mentions at all. **Off** as shipped |
 
-The last matters more than it looks. An unanswerable question that is also
-off-topic is **not a test**: a chatbot refusing *"What is the capital of
+### Settled, not stated
+
+Since v0.2.2 the first two ask the verifier one question, `settles`, rather
+than the round trip's *what is the answer*: do the passages settle this
+question, and how?
+
+| Verdict | The passages |
+|---|---|
+| `answers` | state the answer |
+| `refutes` | contradict its premise, or decide its case by a closed list or an exception |
+| `rule` | cover its case by a general rule, though none names it |
+| `silent` | settle nothing. **The only verdict that keeps the question** |
+
+*Only account holders may raise a request* settles a question about a
+visitor's request as surely as a sentence naming the visitor would. The
+reading it replaced asked only whether an answer was stated outright, so a
+refuted premise, a closed list and a general rule all went unnoticed.
+
+It is asked first over the passages the question cites, and where they are
+silent, over the probe. The probe reads the passages beside each cited one
+because the rest of a rule sits beside the passage it starts in, wherever the
+vector ranks it.
+
+An `answers` whose quote only says the question back reads as `silent`: a
+*why* the passage gives no reason for comes back as the rule itself, and
+declining it is what a chatbot should do. A `refutes` or a `rule` is not read
+so, because its quote is the rule.
+
+Each verdict is stored in `gate_scores`, as `settles` and
+`settles_elsewhere`, so a row says what the verifier made of it. It is an
+**opinion**: kept with no margin, it moves no confidence.
+
+Being near an accepted answerable question is not an answer by itself. A
+perturbation sits near the question about its own fact by construction, so
+since v0.2.2 nearness refuses it only when the two rest on the **same fact**,
+and otherwise the checks that read passages decide.
+
+`make questions-rejudge` asks `settles` of the unanswerable questions already
+accepted and rejects those the material settles; see
+[Stage: Question Generation](Stage-Question-Generation#two-more-since-v022).
+
+### `off_topic`, and why it ships off
+
+The last gate matters more than it looks. An unanswerable question that is
+also off-topic is **not a test**: a chatbot refusing *"What is the capital of
 Mars?"* has demonstrated nothing about whether it knows the limits of **this**
 corpus.
+
+It ships **off** since v0.2.2 (`QUESTIONS_OFF_TOPIC_OVERLAP=0`), because what
+it compares against is too small to tell. It read the lemmas of the cited
+passages' text, usually one short passage and never its section heading. A
+perturbation moves one fact out of that passage by design, so it always
+carries words the passage lacks: the gate refused questions about the
+material and found none about anything else. Measured against the vocabulary
+of the corpus's language, headings included, it could be turned back on.
 
 ## Follow-up threads
 
@@ -419,6 +617,11 @@ A thread stops at the first follow-up a gate refuses: the refused one is
 stored as drop-rate evidence, but a third turn after a discarded second is a
 conversation with a hole in it.
 
+`asks_nothing_new` reads citations, not words. So a follow-up citing an
+outline or summary fact its root also cited is refused even when it asks
+about another item of it. The gate works as specified; keeping those facts
+out of a follow-up's deal is the proposed fix, and v0.2.2 does not make it.
+
 Each follow-up is another writer call **and** another verifier call, so a
 thread multiplies what a topic costs.
 
@@ -441,13 +644,14 @@ make questions-balance
 It fills a quota out of everything accepted and writes `questions.release_id`
 on what it drew. It always draws over **every** accepted question: `--only` is
 refused, and `make questions-balance` takes no `TOPIC=`. Threads are drawn
-whole, a root bringing its turns. Three shares are held at once:
+whole, a root bringing its turns. Four shares are held at once:
 
 | | |
 |---|---|
 | `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. **A ceiling, not a target** |
 | `QUESTIONS_RELEASE_DIFFICULTY` | How it spreads over the bands, over the whole set |
 | `QUESTIONS_RELEASE_TYPES` | How it spreads over the kinds. Unset reuses `QUESTIONS_TYPE_MIX`, so a type a deployment turned off gets no quota it cannot fill |
+| `QUESTIONS_RELEASE_LANGUAGES` | How it spreads over the languages. New in v0.2.2. Unset weighs every language the pool holds alike |
 
 They are **marginals, not a joint distribution**, and that is deliberate. An
 even spread of kinds *within* each band is not reachable: a `factoid` answers
@@ -456,11 +660,33 @@ point a `hard` question generally needs. Asking for both marginals is
 achievable; asking for their product is asking the corpus to be something it
 is not.
 
+**The draw order says nothing about when a row was written.** Within a
+bucket the draw goes in the order of an md5 of the question's id, since
+v0.2.2. Ids are creation order, and a run writes one language's topics
+before the next, so the id-order draw it replaced, with no language share,
+filled every bucket with whichever language was written first. The hash is
+as reproducible: the same pool and settings draw the same release twice.
+
+**A release holds one question of each twin group**, since v0.2.2. Twins are
+read by the [`duplicate` gate's own rule](#duplicate-what-the-two-cite-sets-the-bar),
+over each accepted question's few nearest of its language and answerability,
+so a twin the gate let past behind a closer question is caught here. A root
+whose twin is already in is skipped, a thread ends at a turn that twins what
+is already in, and of a group the question the gates were surest of, by
+`confidence`, is the one kept where it fits.
+
+**Beyond that, the draw does not judge quality.** Every accepted question in
+a bucket is as good as another to it, a bucket short of its quota is drained
+whole, and the turns a thread brings can overdraw their kind's quota. The
+stored signals are too weak to rank by, so v0.2.2 leaves this as it is: the
+levers are upstream.
+
 `QUESTIONS_RELEASE_SIZE=0` draws the **largest release the pool can fill to
 within a fixed tolerance of every quota**, which is usually what is wanted:
 the size a balanced set can reach is fixed by whichever bucket is furthest
 from supplying its share, and that is a property of the run rather than a
-number to pick. The command reports any quota the pool came up short on.
+number to pick. The command reports its spread over every share, the
+languages included, and any quota the pool came up short on.
 
 Nothing is deleted. The draw **re-checks first**, as `questions-reverify`
 does, so a question that no longer passes the free gates is rejected before it

@@ -31,6 +31,39 @@ Then, separately and by hand:
 make questions-balance    # draw the release out of everything accepted
 ```
 
+## Changed in v0.2.2
+
+What v0.2.2 changed, step by step. What each defect was, and why its fix
+takes the shape it does, is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
+The fixes change what the next run writes; rows already stored change only
+through the commands in [Replaying without redoing](#replaying-without-redoing).
+
+| Step | What changed |
+|---|---|
+| Plan | `application` is dealt the one passage its rule sits in at every band, and is never told to use two |
+| Deal | An answerable `reason` slot prefers facts whose evidence states a purpose, and becomes another kind where the topic states none |
+| Deal | A topic in one document pairs its passages by likeness, with reading order only breaking a tie. `QUESTIONS_MEETS_FLOOR` weighs the fact the deal actually offers first, and stays off |
+| Deal | An unanswerable slot is dealt an atomic fact first |
+| Write | The perturbation prompt says that a refuted premise, a case outside a closed list and a case a general rule covers are all answered |
+| Write | An accepted draft is never asked to widen. Should two drafts of one slot both be accepted, the first is kept and the other is marked `superseded` |
+| Gate | `duplicate` sets its bar by what the two questions cite, compares only questions in one language, and never refuses an answerable question as the twin of an unanswerable one |
+| Gate | `answerable_after_all` and `answerable_elsewhere` ask the verifier whether the passages **settle** the question, not only whether they state an answer, and the probe also reads the passages beside each cited one |
+| Gate | `off_topic` ships off |
+| Gate | `malformed` exempts a count that a cited statement states, and refuses a bare count of the citations whatever the question opens with |
+| Gate | `compound` counts a further question word only after a conjunction |
+| Gate | `restates_question` reads verbs, adverbs and interjections too, and takes a yes or no to a question asked with no question word as an answer |
+| Gate | `wrong_type` splits a `comparison` answer at the seam between the two subjects the question names |
+| Gate | The round trip compares a value on its verbs as well, reads a written-out count as its figure, leaves a count of something else to the model, and records the bar that applied. A two-item answer with no verb is a list for a type that asks for a list first, so it is checked for completeness |
+| Release | A share of each language, a draw order that ignores when a row was written, and one question per twin group |
+
+The concepts behind each are on [What Is A Question](What-Is-A-Question):
+[the kinds](What-Is-A-Question#the-thirteen-kinds),
+[the gates](What-Is-A-Question#the-gates),
+[the round trip](What-Is-A-Question#the-round-trip),
+[unanswerable questions](What-Is-A-Question#unanswerable-questions) and
+[the release](What-Is-A-Question#the-balanced-release).
+
 ## The queue
 
 One row per **topic**, on `topics.question_status`, with
@@ -52,10 +85,11 @@ This is the stage to budget for.
 | | |
 |---|---|
 | Base | `QUESTIONS_PER_TOPIC` × topic count × **2 calls** (writer + verifier) |
-| Plus retries | `QUESTIONS_RETRIES` further attempts per root candidate a rewrite can help: refused by such a gate, or below its planned band |
+| Plus retries | `QUESTIONS_RETRIES` further attempts per root candidate that a gate a rewrite can answer refused. Since v0.2.2 an accepted draft is never asked again |
 | Plus threads | `QUESTIONS_FOLLOWUP_SHARE` of accepted questions get up to `QUESTIONS_MAX_FOLLOWUPS` turns, each another **pair** of calls |
 | Plus phrasing | up to three short `QUESTIONS_PHRASING_MODEL` calls per candidate reaching the phrasing gates, where no rule settled the wording |
-| Plus `answerable_elsewhere` | one extra verifier call on the unanswerable share only |
+| Plus `answerable_elsewhere` | one extra verifier call, a second `settles`, on the unanswerable share only |
+| Re-judging, by hand | `make questions-rejudge`: up to two verifier calls per accepted unanswerable question no run has judged yet |
 
 At the defaults this is a large number of model calls, and **how many topics
 there are follows the corpus** rather than being fixed: see
@@ -128,6 +162,36 @@ questions resting on it — a fact that changed underneath, or a scope that no
 longer holds, is recorded as `source_changed`; any other gate that now fires
 records its own name.
 
+### Two more, since v0.2.2
+
+```bash
+make questions-rescore               # rewrite stored scopes and bands; no model call
+make questions-rejudge               # re-judge accepted unanswerables; calls the verifier
+```
+
+Both take `TOPIC=<id>`.
+
+**`questions-rescore`** rewrites each stored question's three scopes and its
+band from the facts it cites now, with no model call. Run it **before**
+`questions-reverify` when a citation moved for a reason the question did not:
+`make extract-dedup` taking out a citation that a duplicate refusal had folded
+into a fact is the case it was written for. Without it, re-verify rejects
+those questions as `source_changed`. A question citing a fact that has only
+such a folded citation left, its own being gone, is left as it is, and
+re-verify rejects it.
+
+**`questions-rejudge`** asks the verifier's `settles` judgement (see
+[Settled, not stated](What-Is-A-Question#settled-not-stated)) of every
+accepted unanswerable question, over the passages it cites and then over the
+corpus probe, and rejects those the material settles as
+`answerable_after_all` or `answerable_elsewhere`, released ones included. It
+is the one re-check that **calls a model**, at most two calls a question,
+which is why it is not part of `questions-reverify`. Like re-verify it only
+ever rejects, and it leaves a question a person accepted alone. Each verdict
+is written to the row's `gate_scores`, and a row already carrying one is
+skipped, so a second run pays only for what no run has judged. Run
+`make questions-balance` after it.
+
 ### What a refit and a re-extraction do
 
 | | |
@@ -163,6 +227,8 @@ make questions-retry
 make questions-rerun
 make questions-start TOPIC=7    # any of the five, over one topic
 make questions-reverify         # re-check stored questions; no model call
+make questions-rejudge          # ask whether the passages settle each accepted unanswerable; calls the verifier
+make questions-rescore          # rewrite stored scopes and bands; no model call
 make questions-balance          # draw the balanced release
 make questions-export           # write what a filter selects to an .xlsx
 make questions-export FILTER="--released"   # the release alone
@@ -185,30 +251,32 @@ restart.
 | `QUESTIONS_FACT_KINDS` | Which kinds of fact a question may be written from |
 | `QUESTIONS_FACT_SAMPLE` | How many facts are offered per call, divided between the passages the sample holds |
 | `QUESTIONS_SAMPLES_PER_PASSAGE` | How many times one passage is dealt before the stride moves on |
-| `QUESTIONS_TYPE_MIX` | Which kinds are planned and in what proportion. A weight of 0, or a name left out, is **never planned**; a follow-up takes its kind from `QUESTIONS_FOLLOWUP_TYPES` instead |
+| `QUESTIONS_TYPE_MIX` | Which kinds are planned and in what proportion. A weight of 0, or a name left out, is **never planned**; a follow-up takes its kind from `QUESTIONS_FOLLOWUP_TYPES` instead. Since v0.2.2 an answerable `reason` slot whose topic states no reason is written as another kind of the mix, and the swap is logged |
 | `QUESTIONS_DIFFICULTY_MIX` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
 | `QUESTIONS_ANSWER_CHARS` | Shortest and longest target answer per form |
 | `QUESTIONS_EXPLANATION_CHARS` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
-| `QUESTIONS_ANSWER_OVERLAP` | How much of a list or explanation must come back for the verifier to have recovered it. **Numbers are always exact** |
+| `QUESTIONS_ANSWER_OVERLAP` | How much of a list or explanation must come back for the verifier to have recovered it. **Numbers are always exact**, and a count written out is its figure |
 | `QUESTIONS_ANSWER_COVERAGE` | How much of what the verifier found in the passages the target answer must account for. Below it the target is an incomplete key rather than a wrong one. Lists only; `0` turns the reading off |
 | `QUESTIONS_BOILERPLATE_COSINE` | How alike a passage must be to one in **another** document before it is read as the corpus's furniture and never asked about. `0` turns it off, and a corpus of one document excludes nothing |
 | `QUESTIONS_PARTY_DENSITY` | How much of a passage may be the names of people before it is read as a credits page. The furniture the repetition reading cannot see. `0` turns it off |
-| `QUESTIONS_MEETS_FLOOR` | How much a candidate fact must have in common with the head of its sample before a second passage is offered at all. **Off**: the sweep found no threshold that removes the welds without throwing away sound questions |
+| `QUESTIONS_MEETS_FLOOR` | How much a candidate fact must have in common with the fact the head of its sample offers first before a second passage is offered at all. **Off**: the sweep found no threshold that removes the welds without throwing away sound questions. Since v0.2.2 the second passage is already the likeliest one, in one document as across two |
 | `QUESTIONS_UNANSWERABLE_SHARE` | What share are **attempted** with no answer in the corpus. Set above the share a release should hold, because their own gates bite. Over-setting is safe — `QUESTIONS_RELEASE_UNANSWERABLE` is a ceiling |
-| `QUESTIONS_OFF_TOPIC_OVERLAP` | Below this share of shared lemmas, an unanswerable question is about nothing the material covers |
-| `QUESTIONS_ELSEWHERE_PASSAGES` | How many uncited passages the `answerable_elsewhere` probe reads |
+| `QUESTIONS_OFF_TOPIC_OVERLAP` | Below this share of shared lemmas, an unanswerable question is about nothing the material covers. **Off** (`0`) since v0.2.2: see [Unanswerable questions](What-Is-A-Question#unanswerable-questions) |
+| `QUESTIONS_ELSEWHERE_PASSAGES` | How many uncited passages, nearest by vector, the `answerable_elsewhere` probe shows the verifier. Since v0.2.2, where the corpus is embedded, the passages two ordinals either side of each cited one are read on top |
 | `QUESTIONS_ENTAILMENT_OVERLAP` | How much of what a question asks **about** must occur in its passages before the entailment encoder may rescue its answer. `0` turns the guard off |
 | `QUESTIONS_FOLLOWUP_SHARE` | What share of the accepted, **answerable roots** get a thread |
 | `QUESTIONS_MAX_FOLLOWUPS` | How far a thread may run past its root |
 | `QUESTIONS_FOLLOWUP_TYPES` | The kinds the turns take, cycled |
-| `QUESTIONS_RETRIES` | Further attempts a root question gets when a gate a rewrite can answer refuses it, or it comes out below its planned band. **Every attempt is stored** |
+| `QUESTIONS_RETRIES` | Further attempts a root question gets when a gate a rewrite can answer refuses it. **Every attempt is stored**. Since v0.2.2 an accepted draft is never asked again, however narrow it came out |
 | `QUESTIONS_LONG_ANSWER_CHARS` | Where an answer starts counting towards the band. **Not a gate** |
-| `QUESTIONS_DUPLICATE_COSINE` | How alike two questions must be before the later one is thrown away |
+| `QUESTIONS_DUPLICATE_COSINE` | How alike two questions that share a cited passage but no fact must be before the later one is thrown away. Halfway from it to identical is the bar for two that cite nothing in common, or that ask with different question words |
+| `QUESTIONS_DUPLICATE_SHARED_COSINE` | How alike two questions resting on the same fact must be before the later one is thrown away. New in v0.2.2, and lower than `QUESTIONS_DUPLICATE_COSINE`, because a shared fact is the strongest sign two questions ask the same thing |
 | `QUESTIONS_DUPLICATE_FLOOR` | The cosine two unrelated questions score, which a question's stored confidence is measured from. Moves no verdict |
 | `QUESTIONS_RELEASE_SIZE` | How many to draw. `0` is the largest the pool can fill |
 | `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. A **ceiling** |
 | `QUESTIONS_RELEASE_DIFFICULTY` | How a release spreads over the bands |
 | `QUESTIONS_RELEASE_TYPES` | How a release spreads over the kinds. Unset reuses `QUESTIONS_TYPE_MIX` |
+| `QUESTIONS_RELEASE_LANGUAGES` | How a release spreads over the languages, as `language:weight` with ISO 639-1 codes. New in v0.2.2 and optional: unset weighs every language the pool holds alike. A language the pool holds and this leaves out is not drawn, and the draw warns |
 | `QUESTIONS_MODEL` | A different writer. Unset means `LLM_MODEL` |
 | `QUESTIONS_VERIFIER_MODEL` | The second model. Unset means `LLM_MODEL`. **Where it comes out the writer's own, the entailment pass is off, and so are the opinion gates while `QUESTIONS_PHRASING_MODEL` is unset**; the worker warns on every start |
 | `QUESTIONS_PHRASING_MODEL` | The model asked what a question's wording amounts to, where a rule has not settled it. Never sees a passage, so it can be far smaller than the verifier. Unset means the verifier's. Where it comes out the writer's own, the opinion gates are off |
@@ -242,6 +310,13 @@ so that setting does not apply to it unless set below 512. See
   plan.
 - **`questions-reverify` only ever rejects**, and no rule gate overrules a
   person's accept: only a fact that no longer holds does.
+- **`questions-rejudge` calls the verifier and only ever rejects**, released
+  questions included. A person's accept stands.
+- **After `make extract-dedup`, run `questions-rescore` before
+  `questions-reverify`**, or re-verify rejects the questions whose citations
+  moved as `source_changed`.
+- **`off_topic` is off as shipped.** `QUESTIONS_OFF_TOPIC_OVERLAP=0` since
+  v0.2.2.
 - **Re-extracting one document rejects the cross-document questions resting
   on it** as `source_changed`, a person's acceptance included.
 - **`QUESTIONS_PER_TOPIC` is what a run costs, twice over.**

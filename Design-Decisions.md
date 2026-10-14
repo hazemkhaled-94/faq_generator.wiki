@@ -88,6 +88,11 @@ lost among them.
 out to a cap on the atomic ones. The facts asserting a number, a date or a
 name are **kept first**.
 
+Since v0.2.2 a passage's cap is **never below what it states**: its
+sentences and its list items together. A cap set for a passage of a few long
+sentences cut a list to its first few items, and a few items read as the
+whole rule.
+
 ---
 
 ## NMF, not LDA
@@ -185,6 +190,10 @@ medium.
 **Nothing is weighted**, because a weighting is an opinion, and the point of
 deriving difficulty rather than judging it is that **nobody has to hold one**.
 
+What the band grades is retrieval spread, not how hard a question is.
+Whether it should grade hardness instead is a product decision, and v0.2.2
+leaves it open.
+
 ---
 
 ## `cognitive_level` is a second axis, not a merge
@@ -213,12 +222,35 @@ scope existed and was **unreachable**.
 
 ---
 
+## One document's passages are paired by likeness
+
+A topic sitting in one document can have no cross-document question, so a
+wide sample falls back to a second passage of the same document. That
+passage used to be the **nearest in reading order**, with no check that the
+two had anything in common, and the further apart they sat, the more often
+the question welded unrelated facts.
+
+Since v0.2.2 it is the passage **most like** the first, by the same likeness
+a cross-document deal ranks by, and reading order only breaks a tie.
+
+`QUESTIONS_MEETS_FLOOR` still ships off. The sweep that found no threshold
+worth setting was run on pairs the new ranking no longer deals, so a floor
+would have to be measured again before it is turned on.
+
+---
+
 ## The writer's citation is the truth, not the sample's
 
 Facts paired only because they came from different documents have nothing to
 do with each other. The writer answers one and ignores the rest, and the row
 was stored with a `cross_document` label **earned by a fact the question never
 used**.
+
+**So a draft that narrowed stands.** A draft citing one passage where its
+slot planned two used to be asked again to cite them all, and the accepted
+retry replaced it. That asked for the weld the span rules forbid: the writer
+narrowed because the facts did not meet. Since v0.2.2 an accepted draft is
+never asked again, and its band is read off what it cited.
 
 ---
 
@@ -240,6 +272,31 @@ measured is the dataset, not a retriever.
 
 ---
 
+## An unanswerable question is one nothing settles
+
+**"Not stated" is not "no answer".** A passage that refutes a question's
+premise, closes a list its case falls outside, or states a general rule that
+covers it, answers the question, and a chatbot that says so is right. The
+unanswerable checks used to ask only whether an answer was stated outright.
+
+Since v0.2.2 the verifier is asked whether the passages **settle** the
+question — `answers`, `refutes`, `rule` or `silent` — over what it cites and
+then over a corpus probe. The probe reads the passages beside each cited one
+as well as the nearest by vector, because the rest of a rule sits beside the
+passage it starts in, wherever the vector ranks it. The writer is told the
+same thing, so that fewer of its questions are answered by the very passage
+it was shown.
+
+The verdict is an **opinion**, kept on the row with no margin, so it moves no
+confidence: a model's verdict is not a measurement.
+
+`off_topic` ships off. It measured an unanswerable question against the
+lemmas of one short passage, and a perturbation carries words that passage
+lacks by design, so it refused questions about the material and found none
+about anything else.
+
+---
+
 ## `wrong_type` was deleted
 
 The verifier was asked whether a question was the kind it had been planned
@@ -251,8 +308,10 @@ accepted.
 survives is structural: a kind declares an answer form, and `wrong_form` reads
 the answer against it.
 
-`compound` replaced it, read off the tagger — **more than one interrogative
-word is two questions**.
+`compound` replaced it, read off the tagger — **a further question word that
+a conjunction introduces is a second question**. Until v0.2.2 every question
+word counted, and one opening a clause inside the question read as a second
+question.
 
 ---
 
@@ -280,6 +339,27 @@ shape is checked instead of the length.
 
 ---
 
+## A twin is judged by what the two cite
+
+A cosine over question text cannot tell a twin from a neighbour.
+`EMBEDDING_MODEL` puts every question about one subject close together,
+whatever it asks for, and a false duplicate can score above a real twin.
+
+Since v0.2.2 the bar is set by what the two questions cite: a shared fact
+takes the lowest, a shared passage a higher one, and nothing in common only
+a near-identical pair. A different question word lifts any pair to the
+highest. Never across languages, because a question and its translation are
+one item each in a bilingual set. And never an answerable question against
+an unanswerable one: refusing it keeps the claim that there is no answer and
+throws away the question that has one.
+
+**It does not catch every twin.** Most of the ones it misses share only a
+passage, or ask with a different question word, and no rule built on cosine,
+citations or question words separated them from sound neighbours without
+refusing sound questions too.
+
+---
+
 ## The release is drawn after the run, not during it
 
 Every gate can do its job and still leave a set skewed to one band or one
@@ -293,6 +373,17 @@ So the run overgenerates and the composition is chosen afterwards.
 each band is not reachable, because a `factoid` answers with a value, a value
 is short, and a short answer cannot earn the length point a `hard` question
 generally needs.
+
+**Four marginals since v0.2.2**: answerability, band, kind and language.
+Without a language share a release takes whichever language the run wrote
+first, because a run writes one language's topics before the next and the
+draw went in id order, which is creation order. The draw now goes in the
+order of an md5 of the id, which is as reproducible and blind to when a row
+was written. It also holds one question of each twin group, read by the
+duplicate gate's own rule.
+
+**It does not judge quality** beyond preferring the surer of two twins. The
+stored signals are too weak to rank a bucket by, so the levers are upstream.
 
 ---
 

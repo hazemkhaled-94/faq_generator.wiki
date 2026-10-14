@@ -34,12 +34,47 @@ worker rebuilds itself for a changed setting. It never fails a start.
 |---|---|---|
 | [Extraction](Stage-Extraction) | `atomic`, `digest`, `bridge` | per module — three decisions, bumped separately |
 | [Topic modelling](Stage-Topic-Modelling) | `label`, recorded only where a naming model is configured | one module |
-| [Question generation](Stage-Question-Generation) | a prompt per question type, `perturb`, `follow`, the phrasing judgements, the verifier's four | per module, three of them |
+| [Question generation](Stage-Question-Generation) | a prompt per question type, `perturb`, `follow`, the phrasing judgements, the verifier's five | per module, three of them |
 | Assessment | one per kind and metric the judge is asked | one version over all of them, and over which metrics a kind is judged on |
 
 A version is **per module, not per stage**: extraction's digest extractor
 and question generation's phrasing judgements are both at version 3 and are
 unrelated, which is why the service is part of the key.
+
+### The versions as of v0.2.2
+
+| Service | Module | Prompts | Version | Changed in v0.2.2 |
+|---|---|---|---|---|
+| `extraction` | atomic | `atomic` | **10**, recorded as `10+cap<n>` | The cap paragraph states each passage's own room; see [below](#stored-as-composed-not-as-the-pieces) |
+| `extraction` | digest | `digest` | 3 | — |
+| `extraction` | bridge | `bridge` | 4 | — |
+| `topics` | label | `label` | 1 | — |
+| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **12** | `perturb` says what "answered" means |
+| `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | 3 | — |
+| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles` | **3** | `settles` is new |
+| `assessment` | templates | one per kind and metric | 2 | — |
+
+A bump moves **every** prompt in its module, so a version says which module
+changed, not which prompt in it. Under questions 12 only `perturb` reads
+differently from 11: it now says that a refuted premise, a case outside a
+closed list and a case a general rule covers are all answered, and gives a
+swapped party that an *only* refutes as a wrong example. The retry note sent
+after `answerable_after_all` stopped prescribing a party swap in the same
+release; the service writes it, so it is not recorded here.
+
+Under verifier 3 the four round-trip prompts read as they did under 2, and
+`settles` is added: what a question written to have no answer is asked
+instead — whether the passages answer it, refute its premise, settle it by a
+general rule, or say nothing about it. See
+[Settled, not stated](What-Is-A-Question#settled-not-stated).
+
+The pins show which prompts moved: the digests of the unchanged ones are the
+same under the new version.
+
+Rows written before the upgrade keep the version they were written under,
+and that version still resolves to the prompt it named: a question written
+under 11 and one written under 12 are two datasets, and the table says how
+they differ.
 
 ### Stored as composed, not as the pieces
 
@@ -51,6 +86,14 @@ The atomic prompt is recorded with the cap paragraph
 `EXTRACTION_MIN_OTHER_SHARE` works out to, under its version with that cap
 appended (`<version>+cap<n>`), because a record of the uncapped text would be
 a record of something the model was never given.
+
+Since version 10 (v0.2.2) a passage is never capped below its own sentences
+and list items, and the cap paragraph a passage is sent states that passage's
+own room. Version 9 stated the cap to every passage alike. So the row under
+`10+cap4` holds the text sent to a passage stating four sentences and list
+items or fewer; a passage stating more is sent the same text with its own
+count, under the same version. The cap in the version names the floor that a
+longer passage's own count replaces.
 
 Each row carries all three halves of a call — the system prompt, the user
 message as its template, and the JSON schema the answer must come back in —
