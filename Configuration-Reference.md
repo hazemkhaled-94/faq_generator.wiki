@@ -122,7 +122,9 @@ there — see [the full reference](#the-full-reference).
 [`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env),
 [`configs/env/deployment.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/deployment.env), and
 [`.env.example`](https://github.com/hazemkhaled-94/qa_generator/blob/main/.env.example) for what `.env` holds. A table here
-repeating them would be a copy free to disagree with the file.
+repeating them would be a copy free to disagree with the file. The one
+exception is [Changed in v0.2.2](#changed-in-v022), which records what that
+release shipped beside what it replaced.
 
 A **fixed** setting is the deployment's: served read-only, never stored, and
 refused `fixed_setting` by a settings write. Changing one means changing its
@@ -216,8 +218,8 @@ Plus `EMBEDDING_MODEL` and `EMBEDDING_MAX_TOKENS`.
 | `EXTRACTION_KINDS` | Which kinds a run writes. `atomic` is mandatory. Only `summary` and `outline` are read off it: **`bridge` is read by nothing**, and `make extract-bridge` runs whatever this names |
 | `EXTRACTION_DIGEST_MAX_SHARE` | Longest a digest may be, as a share of its passage |
 | `EXTRACTION_DIGEST_MIN_CHARS` | Floor below which a passage is not digested |
-| `EXTRACTION_MIN_OTHER_SHARE` | Floor on the non-atomic share — **which works out to the atomic cap**. `make extract-recap` re-applies it with no model call |
-| `EXTRACTION_DUPLICATE_COSINE` | How alike two facts may be, cosine over `EMBEDDING_MODEL`. **The one similarity threshold in extraction**: it decides the `duplicate` refusal |
+| `EXTRACTION_MIN_OTHER_SHARE` | Floor on the non-atomic share — **which works out to the atomic cap**. Since v0.2.2 a passage's cap is **never below what it states**, its sentences and list items, so the share binds only where a model writes more facts than that. `make extract-recap` re-applies it with no model call |
+| `EXTRACTION_DUPLICATE_COSINE` | How alike two facts may be, cosine over `EMBEDDING_MODEL`, against the corpus's facts of the candidate's own language and kind and the facts of another kind its passage already kept. **The one similarity threshold in extraction**: it decides the `duplicate` refusal. Two facts naming different numbers are never twins, and since v0.2.2 a refusal writes nothing onto the fact it repeats. `make extract-dedup` re-decides the stored refusals with no model call |
 | `EXTRACTION_DUPLICATE_FLOOR` | Where the stored margin of that reading is measured from. Moves no verdict; `make confidence-recalibrate` takes every margin again after it changes |
 | `EXTRACTION_BRIDGES_PER_TOPIC` | Groups per topic. × topic count = model calls a bridge run makes |
 | `EXTRACTION_BRIDGE_PASSAGES` | Passages per group. **Must be at least 2** |
@@ -264,6 +266,10 @@ ones that decide what a run costs:
 | `QUESTIONS_FOLLOWUP_SHARE` | What share of the accepted, answerable **roots** get a thread |
 | `QUESTIONS_ENTAILMENT_OVERLAP` | How much of what a question asks about must occur in its passages before the entailment encoder may rescue its answer |
 | `QUESTIONS_RETRIES` | Further attempts per refused candidate |
+
+The duplicate bars, the release's language share, the two unanswerable
+gates and the meets floor changed in v0.2.2: see
+[Changed in v0.2.2](#changed-in-v022).
 
 ### The assessment phase
 
@@ -313,6 +319,23 @@ Each reaches the container only through the `streamlit` service's
 `environment` in `compose.yaml` — a value in a file compose reads is not
 enough on its own, and the error says so.
 
+## Changed in v0.2.2
+
+Eight settings in `configs/env/backend.env` are new, or mean something new.
+A deployment that copied the file keeps its old values until it takes the
+new ones. The comments in the file are the long form of each.
+
+| Setting | v0.2.1 → v0.2.2 | What it does now |
+|---|---|---|
+| `EXTRACTION_DUPLICATE_COSINE` | 0.95 → **0.985** | Set near identity. The vector is read off the bare statement, with no passage, heading or kind around it, so two statements about one subject score high on the subject alone — a standard and an urgent request, the least and the most of one measure — and a lower bar refuses claims that assert different things. The probe reads only the corpus's facts of the candidate's language and kind, and the facts of another kind its own passage already kept. Two atomic facts of one passage are never twins, and nor are two facts naming different numbers. What the bar lets through is a restatement kept as a second fact, and the question dedup refuses the second question it yields |
+| `EXTRACTION_MIN_OTHER_SHARE` | 0.33, **new meaning** | Still the floor on the non-atomic share, which works out to the atomic cap. But a passage's cap is never below what it states — its sentences, a line with no verb included, and its list items — because below that a list is cut to its first few items and those then read as the whole rule. The cap is asked for in the prompt as each passage's own number |
+| `QUESTIONS_DUPLICATE_COSINE` | 0.93, **new meaning** | The bar for two questions that cite a passage in common but no fact. Two that cite nothing in common are held to the bar halfway from this one to identical, which still catches a question restated from another passage or document. Two asking with different question words are held to that halfway bar on every tier. Never compared across languages, and an answerable question is never the duplicate of an unanswerable one |
+| `QUESTIONS_DUPLICATE_SHARED_COSINE` | **new**, 0.88 | The bar for two questions resting on the same cited fact. Lower, because sharing a fact is the strongest sign two questions ask the same thing. Set it level with `QUESTIONS_DUPLICATE_COSINE` to make a shared fact count for no more than a shared passage |
+| `QUESTIONS_RELEASE_LANGUAGES` | **new**, optional | How the release spreads over the languages, as `language:weight` with ISO 639-1 codes; the file carries `de:1,en:1` commented out. Absent weighs every language the accepted pool holds alike. A language the pool holds none of is dropped from the quota; one the pool holds and this leaves out, or weighs 0, is not drawn at all, and the draw warns that it was left out |
+| `QUESTIONS_OFF_TOPIC_OVERLAP` | 0.3 → **0**, which turns `off_topic` off | It compared a question against the lemmas of its cited passages alone, usually one short passage without its heading. A perturbation moves one fact out of that passage by design, so it always carries words the passage lacks, and the gate refused questions about the material. Comparing against the vocabulary of the corpus's language, headings included, is what could turn it back on. Raise it only with a measurement beside it |
+| `QUESTIONS_ELSEWHERE_PASSAGES` | 4 → **10** | The passages nearest the question's vector that the probe shows the verifier before an unanswerable question is accepted. Where the corpus is embedded, the passages two ordinals either side of each cited one are shown on top, because the rest of a rule sits beside the passage it starts in. The answer to a question moved just out of reach is often a few ranks down, which is why the count is not smaller |
+| `QUESTIONS_MEETS_FLOOR` | 0, **new meaning** | Still off. It now measures the fact the head of a sample offers first — the condensed one for a type whose answer is a reading, the claim carrying a number for a value — and the second passage it is a floor under is already ranked by likeness, in one document as across two |
+
 ## What is not configurable, on purpose
 
 **The fixed settings.** The eight model settings, `LLM_BASE_URL`,
@@ -340,7 +363,9 @@ where it is defined. None is a decision a deployment has been asked to make.
 citation is an index. The one similarity threshold in extraction is the
 `duplicate` refusal, `EXTRACTION_DUPLICATE_COSINE`, which compares a
 candidate's vector with the facts already stored; `EXTRACTION_DUPLICATE_FLOOR`
-only sets where its stored margin is measured from. Chunking has none.
+only sets where its stored margin is measured from. Since v0.2.2 that refusal
+writes no citation onto the fact it repeats, so it decides none either.
+Chunking has none.
 
 ## Two settings with traps
 

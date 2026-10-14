@@ -24,7 +24,7 @@ make mutation         # change a gate and ask whether a test notices. Hours
 | `static/` | **The repository against itself**: settings declared where they are read, the migration chain, the extensions the schema needs, the locks, the workflows, the env files and the compose file, the Makefile's recipes, the provisioned dashboards against the datasources and fields that serve them, the pinned surface of five services, every prompt pinned by digest, the frontend's gate list, the two import contracts, every relative link and heading a README names, and pyright at zero | nothing |
 | `unit/` | One module at a time, no I/O. Includes the Dagster code location, the review round trip and the experiment evaluators | spaCy, for some |
 | `property/` | Invariants over generated input, with Hypothesis | spaCy, for some |
-| `regression/` | The verdicts the checks have always reached, **pinned as a table** | spaCy |
+| `regression/` | The verdicts the checks have always reached, **pinned as a table**, and since v0.2.2 the `duplicate` and `over_cap` refusals extraction makes of facts the checks passed. A defect still open is pinned as a **strict expected failure**, so its fix fails the table until the row is moved | spaCy, and the embedder for the fact refusals |
 | `contract/` | The OpenAPI surface, the paths the frontend builds, the refusals each route declares, and generated calls against every read route | a container |
 | `integration/` | The database, the object store and the HTTP surface, against the images compose runs | a container |
 | `e2e/` | One document through every stage in this process, with the PDF converter, the served models, the embedder and the topic fit stood in for | a container |
@@ -48,6 +48,29 @@ silently never runs.
 | `smoke` | Builds images and reads the compose file |
 | `eval` | Scores a real served model; **never gates** |
 | `perf` | Times the ceilings the code names; **never gates** |
+
+## New in v0.2.2
+
+No new marker and no new layer. The fixes brought these modules:
+
+| Module | Covers |
+|---|---|
+| `unit/parsing/test_strikethrough.py` | Removing the words a PDF strikes through. An underline or a table rule removes nothing, and a page with no strokes comes out unchanged |
+| `unit/chunking/test_furniture.py` | What a document's running heads and feet change about its passages: the chapter each page is in, and a running foot read as body text |
+| `unit/extraction/test_dedup.py` | `make extract-dedup`: re-deciding every stored `duplicate` refusal, and taking the folded citations out first |
+| `unit/nlp/test_numbers.py` | The numbers a statement states, a number word read as the value it names |
+| `unit/nlp/test_references.py` | When a German correlate `es` is read as standing for no noun |
+| `unit/questions/test_reasons.py` | Whether the evidence states a purpose, which is what a `reason` slot is dealt |
+| `unit/questions/test_settles.py` | The verifier's `settles` judgement: what it is asked, and what is made of its answer |
+| `unit/questions/test_rejudge.py` | `make questions-rejudge` over the accepted unanswerable questions |
+| `unit/questions/test_rescore.py` | `make questions-rescore`, and the re-verify after it |
+| `regression/test_fact_refusals.py` | The `duplicate` and `over_cap` refusals on stored rows, with the real checker and embedder |
+| `regression/test_reason_markers.py` | Which stored `reason` questions rested on evidence that states a reason |
+
+`integration/database/test_question_queue.py` follows a folded citation
+`make extract-dedup` takes out through `questions-rescore` and
+`questions-reverify` against PostgreSQL. It replaced a unit test that could
+not tell a fold from a single citation.
 
 ## What the static layer catches
 
@@ -149,10 +172,11 @@ Every eval test skips only when `LLM_MODEL` is unset.
 budget on a shared runner measures the runner. It runs nightly, and by hand
 with `make test-perf`.
 
-## Two tests that skip rather than download 2.2 GB
+## Three tests that skip rather than download 2.2 GB
 
 - `unit/nlp/test_embedding.py` skips unless `EMBEDDING_MODEL` is already
   in the Hugging Face cache.
+- `regression/test_fact_refusals.py`, new in v0.2.2, skips the same way.
 - `e2e/test_pipeline.py` stands the embedder in for with a digest.
 
 The entailment and QA tests load **no** weights at all. What they cover is

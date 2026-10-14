@@ -22,6 +22,11 @@ Symptoms, and what they usually are.
 | A scanned PDF is refused | OCR is not enabled |
 | A worker will not start, naming a variable | A setting missing from its file |
 | Every conversion fails instantly | `DOCLING_ARTIFACTS_PATH` set to an empty value |
+| `make questions-reverify` rejects many questions as `source_changed` after `make extract-dedup` | Their stored scope still counts the citations dedup took out. `make questions-rescore` first |
+| `make questions-balance` warns that `QUESTIONS_RELEASE_LANGUAGES` gives a language no weight | The setting leaves out a language the pool holds, so none of it is released |
+| The release is almost all one language | Drawn before v0.2.2, in creation order. `make questions-balance` again |
+| No question is rejected as `off_topic` | By design since v0.2.2: `QUESTIONS_OFF_TOPIC_OVERLAP=0` turns the gate off |
+| Struck-through words are still in the passages | Parsed before v0.2.2. Re-parse, then re-chunk |
 
 ---
 
@@ -127,6 +132,22 @@ when embedded**. It should always read 0.
 
 Check that `EMBEDDING_MAX_TOKENS` matches the model's real context window.
 
+### Struck-through words are still in the passages
+
+Since v0.2.2, conversion removes a word with a horizontal line drawn through
+it, from the text, the headings and the table cells. A document parsed before
+the upgrade keeps the word until it is converted again, and its passages
+until they are cut again:
+
+```bash
+make parse-rerun SHA=<sha256>
+make chunk-rerun SHA=<sha256>     # takes the facts with it
+```
+
+**Only a drawn strike is read.** A deletion marked by a strikeout
+annotation, by a font, or on a line of text that is not horizontal is kept
+as text.
+
 ### Facts are being refused as `unsupported_addition` for obvious words
 
 Likely a **spelled-out number**. spaCy's `like_num` is true of *one*, *two*,
@@ -169,6 +190,35 @@ whatever the material happened to offer.
 make questions-balance
 ```
 
+### The release is almost all one language
+
+**A release drawn before v0.2.2.** The draw read no language and took each
+bucket in id order, which is creation order, and a run writes one language's
+topics before the next — so the language written first filled the release.
+Since v0.2.2 the release holds a share of each language beside its other
+shares, and draws each bucket in the order of a hash of the question's id.
+A stored release keeps its rows until it is drawn again:
+
+```bash
+make questions-balance
+```
+
+### `make questions-balance` warns that a language has no weight
+
+```text
+the pool holds questions in <language>, which QUESTIONS_RELEASE_LANGUAGES gives no weight, so the release holds none of it.
+```
+
+`QUESTIONS_RELEASE_LANGUAGES` is set, and it leaves out, or weighs 0, a
+language the accepted pool holds. That language is not drawn at all. It is
+what the setting asks for, and the draw says so. Give the language a weight,
+or unset the setting to weigh every language the pool holds alike, and draw
+again.
+
+The other way round — a language the setting weighs and the pool holds none
+of — is dropped from the quota with the warning a band or a kind with no
+questions gets: `no accepted question is of language …`.
+
 ### The verifier rejects good questions
 
 Check whether `QUESTIONS_VERIFIER_MODEL` is set — in the containers,
@@ -177,6 +227,39 @@ own work.**
 
 The factory turns the opinion gates off when no second model is named, **and
 the worker warns on every start.**
+
+### `make questions-reverify` rejects many questions as `source_changed` after `make extract-dedup`
+
+**The scopes were not rescored first.** Before v0.2.2 a `duplicate` refusal
+wrote its passage onto the fact it repeated, and every question asked of that
+fact counted the extra passage in its passage, document and topic scope.
+`make extract-dedup` takes those citations out, and re-verify rejects a
+question whose stored scope no longer matches its citations. Rewrite the
+scopes from what each question cites now, before re-verifying:
+
+```bash
+make extract-dedup
+make questions-rescore     # no model call, and no verdict moves
+make questions-reverify
+```
+
+A question re-verify has already rejected stays rejected: it never gives one
+back.
+
+A few are rejected even after the rescore. `make extract-dedup` warns that it
+left the folded citations on facts whose own citation is gone, because their
+passage was read again: taking the rest out would delete those facts and the
+questions resting on them. The rescore leaves a question citing such a fact
+as it is, and re-verify rejects it. `make extract-rerun` over those passages
+replaces the facts.
+
+### No question is rejected as `off_topic` any more
+
+**By design.** Since v0.2.2 `QUESTIONS_OFF_TOPIC_OVERLAP` ships at 0, which
+turns the gate off. It compared an unanswerable question with the vocabulary
+of its cited passages alone, and a perturbation always carries words its
+passage lacks, so it refused questions about the material. See
+[Configuration Reference](Configuration-Reference#changed-in-v022).
 
 ---
 
@@ -334,7 +417,8 @@ the reason it printed.
 ### `test_embedding.py` skipped
 
 It skips unless `EMBEDDING_MODEL` is already in the Hugging Face cache, rather
-than triggering a 2.2 GB download.
+than triggering a 2.2 GB download. So does
+`regression/test_fact_refusals.py`, new in v0.2.2.
 
 ### The contract test fails after adding a route
 

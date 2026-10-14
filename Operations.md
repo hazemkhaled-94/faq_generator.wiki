@@ -122,6 +122,7 @@ value, the surface you used says so and **names the stage**. Then:
 |---|---|
 | a fact check or a digest bound | `make extract-revalidate` — **no model call** |
 | `EXTRACTION_MIN_OTHER_SHARE` | `make extract-recap` — no model call |
+| `EXTRACTION_DUPLICATE_COSINE` | `make extract-dedup`, then `extract-revalidate`, `extract-recap` and `questions-rescore` — no model call. It only gives refusals back, so a lowered bar reaches new facts alone |
 | how vocabulary or language is read | `make chunk-revocabulary` — no re-chunk |
 | a question gate's bounds | `make questions-reverify` — no model call |
 | `EXTRACTION_KINDS`, or a prompt | `make extract-rerun` — **hours** |
@@ -242,6 +243,61 @@ podman compose build api
 
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
+
+### Upgrading to v0.2.2
+
+Rebuild the image, since the code it runs has changed, then bring the schema
+up:
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build api
+make up
+make schema
+```
+
+The three new revisions change column comments only. No table, column or
+constraint moves, and each downgrades cleanly.
+
+These settings changed in `configs/env/backend.env`. A deployment that copied
+the file keeps its old values until it takes the new ones:
+
+| Setting | v0.2.1 | v0.2.2 |
+|---|---|---|
+| `EXTRACTION_DUPLICATE_COSINE` | 0.95 | 0.985 |
+| `QUESTIONS_OFF_TOPIC_OVERLAP` | 0.3 | 0, which turns the gate off |
+| `QUESTIONS_ELSEWHERE_PASSAGES` | 4 | 10 |
+| `QUESTIONS_DUPLICATE_SHARED_COSINE` | — | 0.88, new |
+| `QUESTIONS_RELEASE_LANGUAGES` | — | optional, new; unset weighs the pool's languages equally |
+
+What each now means is in
+[Configuration Reference](Configuration-Reference#changed-in-v022).
+
+Three prompts changed, so the runs after the upgrade record new prompt
+versions: question writing 12, the verifier 3 and atomic extraction 10. See
+[Prompts And Versions](Prompts-And-Versions).
+
+**What the stored data needs.** The fixes change what the next run writes.
+Rows already stored improve only through a re-run. In this order, the
+commands that call no model come first:
+
+| Command | Calls a model | What it carries into stored rows |
+|---|---|---|
+| `make extract-dedup` | no | Duplicate refusals the new rule would not make are given back, and fold citations come off the facts they were written onto |
+| `make extract-revalidate` | no | Facts refused for a pronoun their own statement resolves are validated, and the facts given back are judged by today's checks |
+| `make extract-recap` | no | The atomic cap, now never below a passage's sentences plus list items |
+| `make questions-rescore` | no | Each question's scope and difficulty, from the facts it cites now. Run it before re-verify |
+| `make questions-reverify` | no | The new gates, on every accepted question. It only rejects |
+| `make questions-rejudge` | yes, the verifier | The `settles` judgement, on every accepted unanswerable question |
+| `make questions-balance` | no | A release with the language share, hash order and twin check |
+
+Struck-through text, list lead-ins and chapter-aware section paths change
+the passages themselves. They reach stored rows only through a rebuild:
+`make parse-rerun`, `make chunk-rerun`, then extraction, topics and questions
+again, all of which call models. A fresh question generation also carries
+the fixes that live in how questions are written: the widen retry, the deal,
+the reason and application slots, the perturbation prompt, and the gates that
+only ever rejected. `make questions-reverify` never gives back a rejected
+question.
 
 ## Next
 

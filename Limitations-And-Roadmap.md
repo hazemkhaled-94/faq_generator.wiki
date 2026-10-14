@@ -4,6 +4,42 @@ Everything here is **known, recorded and deliberate**. Most are properties of
 the approach rather than defects. Defects in what a run produced are in
 [`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
 
+## Closed in v0.2.2
+
+v0.2.2 fixed the defects a hand review of one run traced to their causes in
+the code. What each was, and what the fix does, is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
+In short:
+
+- **Parsing** removes a word struck through with a drawn line.
+- **Chunking** keeps a list with its lead-in, reads each page's chapter off
+  the document's own running heads and feet, and drops running feet read as
+  body text, index letters, and heading segments that are a lone conjunction
+  or no word at all.
+- **Extraction** keeps two items of one list as two claims, and never caps a
+  passage below its own sentences and list items. A `duplicate` refusal
+  never pairs two facts naming different numbers, reads only the candidate's
+  own language and kind, and writes nothing onto the fact it repeats. A
+  pronoun an earlier noun of its statement resolves is no longer dangling.
+- **The release** holds a share of each language, draws in hash order rather
+  than creation order, and keeps one question of each twin group.
+- **The duplicate gate** sets its bar by what two questions cite, and never
+  refuses an answerable question as the duplicate of an unanswerable one.
+- **Unanswerable questions** face a verifier judgement, `settles`, that reads
+  a refuted premise, a closed list and a general rule as answers, over a
+  wider probe.
+- **Generation** no longer replaces an accepted draft with a widened retry. It
+  pairs passages by likeness rather than reading order, deals `application`
+  one passage, deals a `reason` slot facts whose evidence states a purpose,
+  and tells the perturbation prompt what "answered" means.
+- **The gates**: the count rule, the comparison seams, the two-item list,
+  `restates`, the round trip and `compound` were each corrected, and
+  `off_topic` is off.
+
+Stored rows improve only through the re-runs
+[Operations](Operations#upgrading-to-v022) lists. What v0.2.2 left open is
+below, under its stage, marked **Open after v0.2.2**.
+
 ## Not implemented
 
 ### OCR
@@ -71,7 +107,33 @@ This is why the English topics separate more cleanly than the German ones on
 the same corpus. **A decompounder in the chunking pipeline would be the fix**,
 and it would be a substantial change in another service.
 
+## Chunking limits
+
+### Another document's running foot printed over a page stays as text
+
+**Open after v0.2.2.** A running foot the converter read as body text is
+dropped only when it repeats one the document prints as its own furniture. A
+foot from another document — another language's edition, say — printed over
+one of its pages repeats none of the document's own, so it is kept as text
+in that passage.
+
+### Diagram labels become passage text
+
+**Open after v0.2.2.** An illustration that prints its labels as text puts
+them in a passage, because the chunker keeps all body text. A narrow filter
+for runs of short, verbless, upper-case items is the proposed fix.
+
 ## Extraction limits
+
+### A fact may drop its sentence's scope
+
+**Open after v0.2.2.** Validation never checks that a statement keeps its
+sentence's scope, so a fact that drops a restrictive clause, a negation,
+"only", one condition of two or most of a list still validates. A
+deterministic check was built and measured, and missed the precision bar:
+a marker in another clause or another list line looks the same to it. An
+entailment version did worse. **A check that aligns clause by clause**, each
+list line its own unit, is the next step.
 
 ### A spelled-out number counts as a unit
 
@@ -161,6 +223,89 @@ passage.
 **Deliberately not backfilled** from `question_type`: a kind's level can
 change, and a column filled in afterwards would say a row was judged when
 nothing had judged it.
+
+### Near-twin questions that share only a passage
+
+**Open after v0.2.2.** The duplicate bar now follows what two questions cite.
+Twins that share only a passage and sit below `QUESTIONS_DUPLICATE_COSINE`,
+or ask with a different question word, still pass: no rule built on cosine,
+citations or question words separated them from sound neighbours without
+rejecting usable questions. They are pinned as strict expected failures in
+`tests/regression/test_question_verdicts.py`.
+
+### A comparison whose axis only the question names
+
+**Open after v0.2.2.** `_contrasts` now splits an answer at the seam between
+the two subjects the question names. A sound comparison whose axis lives only
+in the question — each side gives a value on it, and the answer never says
+what is compared — is still refused, because the rule that would subtract the
+question's words was deferred. These rows are pinned as expected failures.
+
+### A list answer's item count is not checked against its passage
+
+**Open after v0.2.2.** `fitting` now reads a two-item answer with no verb as
+a list, for a type that asks for a list first. Checking the number of items
+against an enumerated passage waits for re-extracted facts: until a corpus is
+extracted again, the evidence itself can be incomplete.
+
+### A passage beside its own translation reads as furniture
+
+**Open after v0.2.2.** The boilerplate filter calls a passage furniture when
+a passage of another document scores above `QUESTIONS_BOILERPLATE_COSINE`
+against it. In a corpus holding one document in two languages, subject
+passages sit just above that bar against their own translation, and are
+never offered to the writer. Requiring the twin to share a language would
+turn the filter off on a corpus of one document per language and let the
+real furniture back in. Telling the two apart needs another reading first.
+
+### The band grades spread, not hardness
+
+**Open after v0.2.2.** Difficulty adds a point each for spanning passages,
+documents and topics, for a long answer and for being a follow-up. That is
+retrieval spread, not how hard a question is to answer, and the release's
+band share is drawn on it. Which of the two the band should grade is a
+product decision, not yet taken. The spread the fold citations used to add
+is gone: see `make questions-rescore`.
+
+### The entailment rescue scores a bare answer
+
+**Open after v0.2.2.** When the round trip fails, the entailment pass scores
+the bare key against the passage. The alternatives were calibrated — other
+multilingual entailment models, the key read with its question, other
+hypothesis shapes — and none rescued more sound rows than it admitted bad
+ones in both languages without being tuned to the rows it was measured on.
+The rescue is unchanged.
+
+### The release reads no quality signal
+
+**Open after v0.2.2.** Beyond keeping the more confident of two twins, the
+draw reads answerability, band, kind, language and thread, and not how good
+a question is. It drains any bucket short of its quota, so a scarce kind is
+released whole, and a thread is debited for its turns without checking them,
+so a kind can be released past its quota. The stored confidence is too weak
+to order by. The levers are upstream.
+
+### `explanation_unusable` reads any proper noun as a name
+
+**Open after v0.2.2.** The gate treats every proper-noun token as a name the
+passages must carry, and a tagger marks some common nouns as proper nouns, so
+a sound question can be refused. Neither matching entities only nor reading
+the section paths as well measured cleanly.
+
+### A refusal used as a key
+
+**Open after v0.2.2.** A writer that answers with a refusal sentence — "I
+cannot write a valid total from these facts" — writes a key that, as a
+reason, procedure, condition or factoid, would pass every structural gate. A
+`declined` field in the writer's answer shape is the proposed fix.
+
+### `asks_nothing_new` on outline and summary facts
+
+**Open after v0.2.2.** A follow-up citing an outline or summary fact that its
+root also cited reads as asking nothing new, even when it asks about another
+item of it. The gate works as specified; the deal offers it those facts.
+Keeping outline and summary facts out of follow-up deals is the proposed
+fix.
 
 ## Platform limits
 
