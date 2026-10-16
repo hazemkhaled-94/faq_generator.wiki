@@ -6,6 +6,19 @@ Answers one question about a corpus: **what is it about?**
 > [What Is A Topic](What-Is-A-Topic). This page is the eleven steps, the
 > settings and how each default was measured.
 
+## Changed in v0.3.0
+
+What v0.3.0 changed. Each defect and what the fix measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
+It reaches stored topics through the next `make topics-discover`.
+
+| Where | What changed |
+|---|---|
+| The corpus fitted | Only the passages that carry a validated fact, so headings, page numbers and contents pages no longer pad or name topics; a language with no fact yet is fitted whole |
+| Unplaced passages | A passage the fit places in no topic joins its language's topic whose centroid is nearest, held as weakly as the fit holds any passage |
+| Excerpts named off | The passages a topic is strongest in that carry a validated fact, ranked by weight times lemma count |
+| Naming (prompt 2) | All of a language's topics in one call, asked for distinct names that leave out the domain they share and spell every word as the excerpts do. Each name is then held to the excerpts' spelling, and two or more trailing words that more than half of three or more names share are taken off |
+
 ## This stage is different from the other five
 
 | | |

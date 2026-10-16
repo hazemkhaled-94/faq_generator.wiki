@@ -181,7 +181,7 @@ make extract-recap   # apply the cap to stored facts. No model call
 
 The capped atomic prompt asks each passage for no more than its own cap, and
 is recorded under its version with the configured cap appended, as
-`10+cap4`. A passage stating more is sent the same text with its own count,
+`11+cap4`. A passage stating more is sent the same text with its own count,
 under the same version. See [Prompts And Versions](Prompts-And-Versions).
 
 ## The duplicate refusal

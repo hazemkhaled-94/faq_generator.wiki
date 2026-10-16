@@ -14,6 +14,22 @@ original PDF**, so re-chunking never re-parses.
 > For what a passage *is*, see [What Is A Passage](What-Is-A-Passage). This
 > page is the mechanics.
 
+## Changed in v0.3.0
+
+What v0.3.0 changed. Each defect and what the fix measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
+All of it reaches stored passages only through `make chunk-rerun`.
+
+| Where | What changed |
+|---|---|
+| Chapters | A field a running foot prints on one page names a chapter of one page when the foot is laid out as the feet naming longer chapters, and no page beside it prints a field of its own, so guide words still name none |
+| Chapters | A label set in a tracked font (`Sav ings ac counts`) takes the spaces the body puts in the same words, keeping its own letters and case |
+| Lead-ins | A lead-in followed by a sub-heading travels into the chunk the sub-heading opens and heads each later list under a heading below it, until a heading at its own depth. A full-width colon counts |
+| Sentences | A paragraph or list item a page or column break cut mid-sentence takes the paragraph that finishes it, opening in lower case on the next page or column |
+| Debris | A paragraph that only repeats a running field or a heading of its document heads the passage after it; a paragraph of figures with no letter, a page number, is dropped; an elision mark such as `(…)` stays |
+| Index letters | Read from the headings the converter made of some of them as well as from its paragraphs; the longest run in order is the index, so one stray letter no longer keeps them all |
+| Lists | An item printed indented under the one before it nests under it, and is rendered indented, as a list the converter nested itself is |
+
 ## The shape of a run
 
 One worker process, `chunk-worker`, running
@@ -281,11 +297,11 @@ vocabulary rule, are in [The NLP Layer](The-NLP-Layer).
   chapter's opening page printing just *Part 1*, after pages printing
   *Part 1* and *Chapter A*, is filed into the chapter before, and the one it
   opens starts on the page after it.
-- **One index letter out of order keeps them all.** A document whose index
-  letters are not in code-point order keeps every one of them as text. That
-  is the safe side to fall on: an index whose language files a letter
-  outside code-point order, as Swedish files *Å* before *Ä*, keeps its
-  dividers rather than losing a value.
+- **An index letter out of order stays as text.** Since v0.3.0 the longest
+  run of the document's index letters in code-point order is its index, and
+  a letter outside the run stays as text — a stray one the page hides, or a
+  letter an index whose language files it outside code-point order puts
+  there, as Swedish files *Å* before *Ä*.
 - **A running foot is recognised by the document's own.** One the converter
   read as body text is dropped only when it repeats one the document prints
   as furniture. Another document's foot printed over a page is kept as text.
@@ -294,12 +310,15 @@ vocabulary rule, are in [The NLP Layer](The-NLP-Layer).
   leaves the trail.
 - **Text an illustration prints is passage text.** A diagram whose labels
   are real text, rather than part of the image, is read as body text, and
-  the chunker keeps all body text. Not fixed in v0.2.2; see
+  the chunker keeps all body text. Since v0.3.0 the parser drops text the
+  PDF clips out of view, which cleans most of them; a label printed in view
+  is still kept. See
   [docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#signal-diagram-labels-become-passage-text).
-- **v0.2.2's chunking reaches stored passages only through a re-chunk.** The
-  lead-in, the chapter-led trails and the dropped debris are written when a
-  document is cut, so a corpus chunked earlier keeps its old passages until
-  `make chunk-rerun`, which takes their facts with it.
+- **A release's chunking reaches stored passages only through a re-chunk.**
+  The lead-ins, the chapter-led trails, the nested lists and the dropped
+  debris are written when a document is cut, so a corpus chunked earlier
+  keeps its old passages until `make chunk-rerun`, which takes their facts
+  with it.
 - **`revocabulary` does not renumber sentences.** A change to how sentences
   are split reaches the corpus only through a re-chunk.
 

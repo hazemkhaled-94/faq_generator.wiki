@@ -28,6 +28,20 @@ Completing deliberately writes **neither** `page_count`, which is ingestion's
 column, **nor** `chunk_status`, which is chunking's — so a re-parse leaves the
 old passages standing until somebody asks for them to be rebuilt.
 
+## Changed in v0.3.0
+
+What v0.3.0 changed after Docling converts a PDF. Each defect and what the
+fix measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
+It reaches stored documents only through `make parse-rerun`.
+
+| Pass | What changed |
+|---|---|
+| Strike-through | Only the struck letters of a word go, read per character; a bracket or comma printed beside a deletion stays; a struck word is matched however the converter spelled its apostrophe or dash |
+| Hidden text | Text the page clips out of view is dropped; an OCR layer drawn invisible is kept |
+| Ordinals | A raised ordinal suffix printed after a number joins it, so the text reads `1st` where the converter wrote `1 st` |
+| Tables | A table with no header row, right after a table of its width on the same page or the next (a picture between them allowed), joins it as its rest. A row with no label, a cell of which goes on in lower case under a cell ending no sentence, rejoins the row above; a label alone on a row joins the label below it that opens in lower case |
+
 ## The shape of a run
 
 One worker process, `parse-worker`, running

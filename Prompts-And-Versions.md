@@ -41,32 +41,29 @@ A version is **per module, not per stage**: extraction's digest extractor
 and question generation's phrasing judgements are both at version 3 and are
 unrelated, which is why the service is part of the key.
 
-### The versions as of v0.2.2
+### The versions as of v0.3.0
 
-| Service | Module | Prompts | Version | Changed in v0.2.2 |
+| Service | Module | Prompts | Version | Changed in v0.3.0 |
 |---|---|---|---|---|
-| `extraction` | atomic | `atomic` | **10**, recorded as `10+cap<n>` | The cap paragraph states each passage's own room; see [below](#stored-as-composed-not-as-the-pieces) |
-| `extraction` | digest | `digest` | 3 | — |
+| `extraction` | atomic | `atomic` | **11**, recorded as `11+cap<n>` | The fact unit is the smallest statement true read alone; a rule keeps its conditions, its exception and the set an *only* closes; a list's lead-in is restated in each item and cited; *should* stays *should*; claims about the document itself are left out |
+| `extraction` | digest | `digest` | **4** | The summary states what the excerpt establishes and opens on its subject, never on "the excerpt" |
 | `extraction` | bridge | `bridge` | 4 | — |
-| `topics` | label | `label` | 1 | — |
-| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **12** | `perturb` says what "answered" means |
-| `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | 3 | — |
-| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles` | **3** | `settles` is new |
+| `topics` | label | `label` | **2** | All of a language's topics are named in one call, with distinct names that leave out the domain they share and spell every word as the excerpts do |
+| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **15** | The retry note quotes the refused draft; the writer may set `declined`, and writes about the subject, never about the facts or the task; `perturb` shows the passage as what the chatbot will read and the passages either side of it |
+| `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | **4** | `source` is shown that a clause or a procedure a question asks about is its subject |
+| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **5** | `settles` weighs the cost of each mistake and holds its quote to words the passages carry; `same answer` is new |
 | `assessment` | templates | one per kind and metric | 2 | — |
 
 A bump moves **every** prompt in its module, so a version says which module
-changed, not which prompt in it. Under questions 12 only `perturb` reads
-differently from 11: it now says that a refuted premise, a case outside a
-closed list and a case a general rule covers are all answered, and gives a
-swapped party that an *only* refutes as a wrong example. The retry note sent
-after `answerable_after_all` stopped prescribing a party swap in the same
-release; the service writes it, so it is not recorded here.
+changed, not which prompt in it. Questions moved three times in this
+release (13, 14 and 15) and verifier twice (4 and 5); only the last of each
+was ever run, and the earlier ones are recorded under the pins of the
+commits that made them.
 
-Under verifier 3 the four round-trip prompts read as they did under 2, and
-`settles` is added: what a question written to have no answer is asked
-instead — whether the passages answer it, refute its premise, settle it by a
-general rule, or say nothing about it. See
-[Settled, not stated](What-Is-A-Question#settled-not-stated).
+Under verifier 5, `same answer` asks whether two released questions, each
+with its key, want one answer; `make questions-balance` asks it of each
+released question and its nearest released neighbour. See
+[Stage: Question Generation](Stage-Question-Generation).
 
 The pins show which prompts moved: the digests of the unchanged ones are the
 same under the new version.
@@ -90,7 +87,7 @@ a record of something the model was never given.
 Since version 10 (v0.2.2) a passage is never capped below its own sentences
 and list items, and the cap paragraph a passage is sent states that passage's
 own room. Version 9 stated the cap to every passage alike. So the row under
-`10+cap4` holds the text sent to a passage stating four sentences and list
+`11+cap4` holds the text sent to a passage stating four sentences and list
 items or fewer; a passage stating more is sent the same text with its own
 count, under the same version. The cap in the version names the floor that a
 longer passage's own count replaces.

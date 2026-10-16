@@ -267,9 +267,11 @@ ones that decide what a run costs:
 | `QUESTIONS_ENTAILMENT_OVERLAP` | How much of what a question asks about must occur in its passages before the entailment encoder may rescue its answer |
 | `QUESTIONS_RETRIES` | Further attempts per refused candidate |
 
-The duplicate bars, the release's language share, the two unanswerable
-gates and the meets floor changed in v0.2.2: see
-[Changed in v0.2.2](#changed-in-v022).
+The release's band split, its unanswerable share, the probe's size, the
+follow-up kinds and the second passage's floor changed in v0.3.0: see
+[Changed in v0.3.0](#changed-in-v030). The duplicate bars, the release's
+language share, the two unanswerable gates and the meets floor changed in
+v0.2.2: see [Changed in v0.2.2](#changed-in-v022).
 
 ### The assessment phase
 
@@ -318,6 +320,21 @@ Off by default. It judges and decides nothing — see
 Each reaches the container only through the `streamlit` service's
 `environment` in `compose.yaml` — a value in a file compose reads is not
 enough on its own, and the error says so.
+
+## Changed in v0.3.0
+
+Six settings in `configs/env/backend.env` are new, or mean something new.
+A deployment that copied the file keeps its old values until it takes the
+new ones. The comments in the file are the long form of each.
+
+| Setting | v0.2.2 → v0.3.0 | What it does now |
+|---|---|---|
+| `QUESTIONS_RELEASE_DIFFICULTY` | `easy:1,medium:1,hard:1` → **unset** | Unset follows the band split of the answerable questions the pool holds, as the language share follows the pool's languages. Equal thirds drew every hard question the pool had, and a band that mostly means "cites several passages" brought the welded ones in with it. Set it for any other split |
+| `QUESTIONS_RELEASE_UNANSWERABLE` | 0.10 → **0** | No question written to have no answer is released until the `settles` judgement keeping them can be trusted: on the labelled calibration set it read too many of the unanswerable questions the material does answer as silent ([the rates](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#unanswerable-questions-the-passages-answer)). Raise it once a re-measured rate is at or below 0.15 in every release language |
+| `QUESTIONS_ELSEWHERE_PASSAGES` | 10 → **20** | The probe now fuses the passages nearest the question's vector with those sharing most of its content words, by reciprocal rank, and shows the verifier this many, plus the passages two ordinals either side of each cited one |
+| `QUESTIONS_FOLLOWUP_TYPES` | `condition,reason,comparison` → **`condition,reason`** | A follow-up comparison was refused nearly every time: a thread's second turn rarely names two things to compare |
+| `QUESTIONS_RELEASE_TYPES` | `aggregation:4` → **`aggregation:1`**, the other kinds unchanged | The scarcest kind against its weight caps the whole release. A count whose key holds no single figure is now stored as the enumeration or factoid it is, which leaves few true totals, and at the others' weight they set the size of everything else |
+| `QUESTIONS_MEETS_SHARE` | **new**, 0.02 | A second passage is dealt beside the first only where their closest facts are among the topic's closest pairs: this share of its cross-passage pairs, by cosine, with a pair restating one claim never counted. 0 turns it off. A relative bar, so it holds for any corpus and any embedder |
 
 ## Changed in v0.2.2
 

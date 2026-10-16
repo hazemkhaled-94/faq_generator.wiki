@@ -63,7 +63,7 @@ order somebody runs them, and none can do anything those cannot.
 | Target | Does |
 |---|---|
 | `make all` | Bring the stack up, wait for Dagster to list the corpus job, and launch it. It only queues: the container workers drain every stage but the topic fit |
-| `make corpus` | Every stage but the topic fit, drained on the host in order, then the release draw and the judge, stopping at the first failure. For developing a stage. Incremental: a stage with nothing queued costs one call. Says how many passages are in no topic |
+| `make corpus` | Every stage but the topic fit, drained on the host in order — with the bridge pass for the topics holding no bridge after extraction — then the release draw and the judge, stopping at the first failure. For developing a stage. Incremental: a stage with nothing queued costs one call. Says how many passages are in no topic |
 | `make pipeline-status` | Where the corpus has got to, every stage in one call |
 | `make services` | Every container, whether it is listening, and where to open it |
 | `make open` | The same, and open the application |
@@ -240,7 +240,7 @@ Nine operations re-derive what a stage computed, over rows already stored,
 | `make chunk-revocabulary` | Re-reads every passage's language and vocabulary. Only `language` and `lemmas` change | **no** |
 | `make questions-reverify` | Puts every stored question through the gates that need no model | **no** |
 | `make questions-rescore` | Rewrites every stored question's passage, document and topic scope and its difficulty from the facts it cites now, as generation bands a new one. **No verdict moves**. **For after `extract-dedup` only**. New in v0.2.2 | **no** |
-| `make extract-bridge` | Reads each topic's passage groups for claims spanning passages. Asks the model first and deletes nothing if it does not answer. Refuses while an accepted question cites a bridge it would replace; `FORCE=1` replaces them anyway, and those questions are rejected or deleted with them | yes |
+| `make extract-bridge` | Reads each topic's passage groups for claims spanning passages. Asks the model first and deletes nothing if it does not answer. Refuses while an accepted question cites a bridge it would replace; `FORCE=1` replaces them anyway, and those questions are rejected or deleted with them. `MISSING=1` reads only the topics holding no bridge yet and deletes nothing, which is how `make corpus` runs it | yes |
 | `make confidence-recalibrate` | Takes every stored margin again after a change to `QUESTIONS_DUPLICATE_FLOOR` or `EXTRACTION_DUPLICATE_FLOOR`. **No verdict moves** | **no** |
 
 `chunk-revocabulary` and `extract-revalidate` take `SHA`;
@@ -297,7 +297,7 @@ calls and tens of thousands.
 
 | Target | Does |
 |---|---|
-| `make questions-balance` | Draw the balanced release out of what was accepted. Always over every topic: `TOPIC=` does not narrow it, and the module refuses `--only` |
+| `make questions-balance` | Draw the balanced release out of what was accepted, with the verifier judging which released questions want one answer — about one call per released question. Always over every topic: `TOPIC=` does not narrow it, and the module refuses `--only` |
 | `make questions-reverify` | Re-check stored questions; no model is called |
 | `make questions-rescore` | Rewrite stored scopes and difficulty from current citations, after `extract-dedup` only; no model is called |
 | `make questions-rejudge` | Ask the verifier whether the passages settle each accepted unanswerable question, and reject those they do. **Calls the verifier model**; takes `TOPIC` |

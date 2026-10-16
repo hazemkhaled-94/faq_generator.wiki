@@ -10,6 +10,24 @@ a fact being true of the corpus and traceable to a place in it.
 > For what a fact *is*, the four kinds, and every check, see
 > [What Is A Fact](What-Is-A-Fact). This page is the mechanics.
 
+## Changed in v0.3.0
+
+What v0.3.0 changed. Each defect and what the fix measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
+The prompts reach stored facts only through a re-extraction; the checks
+apply to every fact written after the upgrade.
+
+| Where | What changed |
+|---|---|
+| Atomic prompt (11) | The fact unit is the smallest statement whose truth read alone equals its truth in the excerpt: a rule stays whole with its conditions, its exception and the set an *only* closes; a list's lead-in is restated in each item and cited; *should* stays *should*; claims about the document itself are left out |
+| Digest prompt (4) | The summary states what the excerpt establishes and opens on its subject, never on "the excerpt" |
+| `not_atomic` | Counts claims structurally: a rule with its exception (*unless*, *außer*, *es sei denn*) and two alternatives joined by *or* are one claim |
+| `unresolved_reference` | Resolves a pronoun by its language's grammar: a singular *their*, the *es* of *es sei denn*, a placeholder subject before its clause, German *sie* for a feminine or a plural noun |
+| `asserts_nothing` | A statement whose one verb the tagger read as a bare form still counts when its root verb has a subject, or stands second with words after it in a language whose plural is spelled as the infinitive |
+| Sentence boundaries | No cut inside a slash-joined word, before a clause opened by a comma, after an abbreviation followed by a lower-case word, or between an item's number and the item |
+| `unsupported_addition` | Names and numbers are read against the cited sentences, the passage's section path and the document's title, and a number in any spelling |
+| Bridges | `make corpus` runs the bridge pass for the topics holding no bridge once the topics are known; `make extract-bridge MISSING=1` does the same on its own |
+
 ## Two passes, and they are independent
 
 ### The passage pass — a queue

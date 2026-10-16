@@ -31,6 +31,36 @@ Then, separately and by hand:
 make questions-balance    # draw the release out of everything accepted
 ```
 
+## Changed in v0.3.0
+
+What v0.3.0 changed, step by step. Each defect, its fix and what it measured
+is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
+Most of it reaches stored rows only through a rebuild; see
+[Upgrading to v0.3.0](Operations#upgrading-to-v030).
+
+| Step | What changed |
+|---|---|
+| Deal | A second passage is dealt only where its closest fact to the head's is among the topic's closest cross-passage pairs (`QUESTIONS_MEETS_SHARE`), and never one that only restates the head's fact |
+| Deal | A slot written as a reading or a list is offered a list's other items with the one it chose, up to eight facts, so the writer sees the whole set |
+| Deal | A passage that quotes another with parts elided, as a change log does, is dealt after the primary passages and never to a list, procedure or condition slot while a primary is left |
+| Deal | A passage the topic fit placed in no topic is now in the topic whose centroid is nearest, so its facts are dealt |
+| Write | A retry note quotes the refused draft as a reviewer's feedback; a retry that comes back unchanged where the gate read it is not checked or stored again |
+| Write | A prompt the provider refuses under its content policy costs its one slot or thread, not the whole topic |
+| Write | The writer may decline a slot whose facts cannot answer the kind asked (`declined`); the slot is written as another kind on the same facts. It writes about the subject, never about the facts or the task |
+| Write | The writer of an unanswerable question is shown its passage as what the chatbot will read, and the passages either side that the probe reads too |
+| Write | A thread's follow-ups cycle through `condition` and `reason` only |
+| Gate | A question whose opening asks for another kind than its slot (`Wann`, `What happens if`) is typed by its opening, from a per-language table, and held to that kind's rules instead of refused as `wrong_type`. A count whose key holds no single number is stored as an enumeration or a factoid |
+| Gate | `wrong_type` counts each part of a suspended compound (`Junioren-, Senioren- und Breitenfussball`) as an item of an enumeration |
+| Gate | `restates_question` takes a negative the question did not state (unless it asks why), and any answer to a question asking who, as an answer |
+| Gate | `explanation_unusable` holds an explanation to the figures it states, not to every name it uses |
+| Gate | `leaks_source` reads a numbered article, clause or rule as the question's subject, and a numbered section, chapter or page as its source, from per-language word lists; the source judge is shown the same contrast |
+| Gate | `off_thread` reads the passages of every earlier turn of the thread; `asks_nothing_new` lets a turn citing only its root's summary or outline move on when a quarter of its key's words are new to the thread |
+| Gate | The round trip refuses a `why` whose recovery only says the question's rule back, before the entailment rescue; a rescued key is still held to completeness; a prose key's completeness is stored in shadow |
+| Gate | `answerable_after_all` and `answerable_elsewhere` read a `settles` quote only where the passages carry it, under verifier prompt 5, over a probe of twenty passages fused from the nearest by vector and by shared words. `make questions-rejudge` asks again a question judged under another prompt version |
+| Recycle | An unanswerable question a passage of its own topic answers or settles by a rule is followed at once by an answerable question written from that passage's facts |
+| Release | The band split follows the answerable pool unless `QUESTIONS_RELEASE_DIFFICULTY` is set; no unanswerable question is released (`QUESTIONS_RELEASE_UNANSWERABLE=0`); and the verifier judges whether each released question and its nearest released neighbour want one answer, the release holding one of each such pair |
+
 ## Changed in v0.2.2
 
 What v0.2.2 changed, step by step. What each defect was, and why its fix
@@ -277,25 +307,26 @@ restart.
 | `QUESTIONS_ANSWER_CHARS` | Shortest and longest target answer per form |
 | `QUESTIONS_EXPLANATION_CHARS` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
 | `QUESTIONS_ANSWER_OVERLAP` | How much of a list or explanation must come back for the verifier to have recovered it. **Numbers are always exact**, and a count written out is its figure |
-| `QUESTIONS_ANSWER_COVERAGE` | How much of what the verifier found in the passages the target answer must account for. Below it the target is an incomplete key rather than a wrong one. Lists only; `0` turns the reading off |
+| `QUESTIONS_ANSWER_COVERAGE` | How much of what the verifier found in the passages the target answer must account for. Below it the target is an incomplete key rather than a wrong one. Lists only, whether recall found the key or the entailment pass rescued it; `0` turns the reading off. Since v0.3.0 a prose key to a condition, procedure, enumeration, consequence or definition question is read too, in **shadow**: stored as `coverage` with this bar beside it, refusing nothing |
 | `QUESTIONS_BOILERPLATE_COSINE` | How alike a passage must be to one in **another** document before it is read as the corpus's furniture and never asked about. `0` turns it off, and a corpus of one document excludes nothing |
 | `QUESTIONS_PARTY_DENSITY` | How much of a passage may be the names of people before it is read as a credits page. The furniture the repetition reading cannot see. `0` turns it off |
-| `QUESTIONS_MEETS_FLOOR` | How much a candidate fact must have in common with the fact the head of its sample offers first before a second passage is offered at all. **Off**: the sweep found no threshold that removes the welds without throwing away sound questions. Since v0.2.2 the second passage is already the likeliest one, in one document as across two |
+| `QUESTIONS_MEETS_FLOOR` | How much a candidate fact must have in common with the fact the head of its sample offers first before a second passage is offered at all. **Off**: the sweep found no fixed threshold that removes the welds without throwing away sound questions. Since v0.2.2 the second passage is already the likeliest one, in one document as across two |
+| `QUESTIONS_MEETS_SHARE` | New in v0.3.0: the relative bar that replaced a fixed one. A second passage is dealt beside the first only where their closest facts are among the topic's closest pairs — this share of its cross-passage fact pairs, by cosine — and a pair restating one claim never counts. `0` turns it off |
 | `QUESTIONS_UNANSWERABLE_SHARE` | What share are **attempted** with no answer in the corpus. Set above the share a release should hold, because their own gates bite. Over-setting is safe — `QUESTIONS_RELEASE_UNANSWERABLE` is a ceiling |
 | `QUESTIONS_OFF_TOPIC_OVERLAP` | Below this share of shared lemmas, an unanswerable question is about nothing the material covers. **Off** (`0`) since v0.2.2: see [Unanswerable questions](What-Is-A-Question#unanswerable-questions) |
-| `QUESTIONS_ELSEWHERE_PASSAGES` | How many uncited passages, nearest by vector, the `answerable_elsewhere` probe shows the verifier. Since v0.2.2, where the corpus is embedded, the passages two ordinals either side of each cited one are read on top |
+| `QUESTIONS_ELSEWHERE_PASSAGES` | How many uncited passages the `answerable_elsewhere` probe shows the verifier. Since v0.3.0 the passages nearest by vector and those sharing most of the question's content words are fused by reciprocal rank, and the default is 20. Where the corpus is embedded, the passages two ordinals either side of each cited one are read on top, and the writer of an unanswerable question is shown them first |
 | `QUESTIONS_ENTAILMENT_OVERLAP` | How much of what a question asks **about** must occur in its passages before the entailment encoder may rescue its answer. `0` turns the guard off |
 | `QUESTIONS_FOLLOWUP_SHARE` | What share of the accepted, **answerable roots** get a thread |
 | `QUESTIONS_MAX_FOLLOWUPS` | How far a thread may run past its root |
-| `QUESTIONS_FOLLOWUP_TYPES` | The kinds the turns take, cycled |
+| `QUESTIONS_FOLLOWUP_TYPES` | The kinds the turns take, cycled. `condition,reason` since v0.3.0: a follow-up comparison was refused nearly every time |
 | `QUESTIONS_RETRIES` | Further attempts a root question gets when a gate a rewrite can answer refuses it. **Every attempt is stored**. Since v0.2.2 an accepted draft is never asked again, however narrow it came out |
 | `QUESTIONS_LONG_ANSWER_CHARS` | Where an answer starts counting towards the band. **Not a gate** |
 | `QUESTIONS_DUPLICATE_COSINE` | How alike two questions that share a cited passage but no fact must be before the later one is thrown away. Halfway from it to identical is the bar for two that cite nothing in common, or that ask with different question words |
 | `QUESTIONS_DUPLICATE_SHARED_COSINE` | How alike two questions resting on the same fact must be before the later one is thrown away. New in v0.2.2, and lower than `QUESTIONS_DUPLICATE_COSINE`, because a shared fact is the strongest sign two questions ask the same thing. Optional: unset holds them to `QUESTIONS_DUPLICATE_COSINE`, so a `backend.env` copied from v0.2.1 still loads |
 | `QUESTIONS_DUPLICATE_FLOOR` | The cosine two unrelated questions score, which a question's stored confidence is measured from. Moves no verdict |
 | `QUESTIONS_RELEASE_SIZE` | How many to draw. `0` is the largest the pool can fill |
-| `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. A **ceiling** |
-| `QUESTIONS_RELEASE_DIFFICULTY` | How a release spreads over the bands |
+| `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. A **ceiling**. `0` since v0.3.0, until the `settles` judgement can be trusted with them |
+| `QUESTIONS_RELEASE_DIFFICULTY` | How a release spreads over the bands. Unset since v0.3.0, which follows the band split of the answerable pool |
 | `QUESTIONS_RELEASE_TYPES` | How a release spreads over the kinds. Unset reuses `QUESTIONS_TYPE_MIX` |
 | `QUESTIONS_RELEASE_LANGUAGES` | How a release spreads over the languages, as `language:weight` with ISO 639-1 codes. New in v0.2.2 and optional: unset follows the pool's own language split, so a corpus mostly in one language releases in proportion. Set it for any other split, an equal one included. A language the pool holds and this leaves out is not drawn, and the draw warns |
 | `QUESTIONS_MODEL` | A different writer. Unset means `LLM_MODEL` |
