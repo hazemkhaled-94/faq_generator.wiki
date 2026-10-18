@@ -79,6 +79,7 @@ the six verbs.
 | `extraction.run` | `--revalidate` | Re-judge every stored fact. **No model call** |
 | `extraction.run` | `--bridge` | Read each topic's passage groups for bridges. Checks the model answers before it deletes any bridge, and refuses while an accepted question cites a bridge it would replace |
 | `extraction.run` | `--bridge --force` | The same, deleting those cited bridges anyway. `--force` is read off before the shared parser, so `--help` does not list it |
+| `extraction.run` | `--bridge --missing` | Read only the topics holding no bridge yet, and delete no bridge. `make extract-bridge MISSING=1` runs it, and `make corpus` runs that. `--missing` is read off before the shared parser too |
 | `extraction.run` | `--recap` | Re-apply the atomic cap. No model call |
 | `extraction.run` | `--dedup` | Re-decide every stored `duplicate` refusal under today's rule, and take out the citations an earlier refusal folded into the fact it repeated, then re-judge and re-cap the passages of the refusals it gave back. No model call. New in v0.2.2 |
 | `extraction.run` | `--embed` | Write the vectors onto passages and facts already stored. No model call, and **it does not apply the dedup gate** |
@@ -216,8 +217,10 @@ the worker runs** — there is no second path.
 
 `make` refuses a host drain while that stage's container worker is running,
 and prints the command that stops it. **The container workers build the
-dataset**: a host drain is for developing a stage, and host parse, chunk and
-extract runs are kept off the dataset.
+dataset**: a host drain is for developing a stage. Nothing keeps a host run
+out of the dataset: a host parse, chunk or extract drain writes the same
+tables in the same database as the workers, and the refusal checks only that
+the stage's worker is stopped. Do not build the dataset with one.
 
 ## Exit codes
 

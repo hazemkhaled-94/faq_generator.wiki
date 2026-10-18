@@ -34,11 +34,11 @@ worker rebuilds itself for a changed setting. It never fails a start.
 |---|---|---|
 | [Extraction](Stage-Extraction) | `atomic`, `digest`, `bridge` | per module — three decisions, bumped separately |
 | [Topic modelling](Stage-Topic-Modelling) | `label`, recorded only where a naming model is configured | one module |
-| [Question generation](Stage-Question-Generation) | a prompt per question type, `perturb`, `follow`, the phrasing judgements, the verifier's five | per module, three of them |
+| [Question generation](Stage-Question-Generation) | a prompt per question type, `perturb`, `follow`, the phrasing judgements, the verifier's six | per module, three of them |
 | Assessment | one per kind and metric the judge is asked | one version over all of them, and over which metrics a kind is judged on |
 
 A version is **per module, not per stage**: extraction's digest extractor
-and question generation's phrasing judgements are both at version 3 and are
+and question generation's phrasing judgements are both at version 4 and are
 unrelated, which is why the service is part of the key.
 
 ### The versions as of v0.3.0

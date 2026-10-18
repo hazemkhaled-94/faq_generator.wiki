@@ -246,9 +246,10 @@ make questions-balance                 # draw the balanced release
 Each `-start` moves rows onto the queue; each bare target drains that queue
 **in the foreground on your host**, against the same database the containers
 use. A drain refuses while that stage's container worker is running, and
-prints the command that stops it. Host parse, chunk and extract runs are kept
-off the dataset. `make corpus` runs every stage but the topic fit this way,
-in order. See [Make Reference](Make-Reference).
+prints the command that stops it. A host parse, chunk or extract run writes
+the same tables as the workers, so it is for developing a stage: the container
+workers build the dataset. `make corpus` runs every stage but the topic fit
+this way, in order. See [Make Reference](Make-Reference).
 
 ### Watch it
 

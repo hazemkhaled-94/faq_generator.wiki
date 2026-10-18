@@ -181,8 +181,11 @@ identical code in a host process against the same database. Each, every
 is running**, and prints the command that stops it, so the host and the
 containers never drain one queue at once.
 
-The container workers build the dataset. A host drain is for developing a
-stage, and host parse, chunk and extract runs are kept off the dataset.
+The container workers build the dataset; a host drain is for developing a
+stage. Nothing keeps a host run out of the dataset: a host parse, chunk or
+extract drain writes the same tables in the same database as the workers, and
+the refusal checks only that the stage's worker is stopped. Do not build the
+dataset with one.
 
 ## Configuration flows one way
 

@@ -102,7 +102,9 @@ through is found. A stroke qualifies when it:
 
 - is **horizontal** — a line of a stroked path made of nothing but level
   lines, or a filled bar — and longer than 2 pt
-- covers **at least 60%** of the word's width
+- covers **at least 60%** of a run of letters or digits within the word, or
+  50% of a punctuation mark. Only the struck segments go, so a stroke through
+  *six* in *six/eight* leaves the rest of the word standing
 - runs **through the x-height**: between 0.15 and 0.55 × the font size above
   the word's baseline, in any colour
 

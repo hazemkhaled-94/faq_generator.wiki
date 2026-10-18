@@ -275,7 +275,9 @@ make extract-rerun SHA=<sha256>     # or to one document
 ```
 
 `make extract` refuses while the extraction worker container is running. The
-container workers build the dataset; a host extract run is kept off it.
+container workers build the dataset. Nothing keeps a host extract run out of
+it: it writes the same tables in the same database, so do not build the
+dataset with one.
 
 ## Configuration
 
@@ -363,12 +365,12 @@ checks cannot catch because the claim is supported.
 
 Properties of the approach, recorded rather than fixed.
 
-- **A spelled-out number counts as a unit.** spaCy's `like_num` is true of
-  *one* and *two*, so a statement saying `two parties` drawn
-  from a source writing `2 parties` is refused as an unsupported addition.
-  Narrowing to digit-bearing tokens would fix it, at the cost of missing an
-  invented spelled-out number — and the field is shared with question
-  generation, so the change is not this service's alone to make.
+- **A number word counts as a unit in a bridge, and past the table.** Since
+  v0.3.0 a fact drawn from one passage reads a number word the language's
+  table names as its figure, so `two parties` drawn from `2 parties` is
+  supported. A bridge's check reads no number word as a figure, so the same
+  claim as a bridge is still refused as an unsupported addition, and a number
+  word outside the table is read as written for any fact.
 - **A bridge cannot aggregate.** A total, a difference or an average appears
   in no passage, so it is refused. Bridges **relate** what is written; they do
   not compute over it. This is deliberate — nothing here can verify arithmetic

@@ -12,9 +12,13 @@ configs/env/*.env, .env   ──▶  the default, and required
 ```
 
 **The files stay required.** A variable missing from its file stops the
-service at start-up **naming itself**. There are no defaults in code, and
-there is no stored copy of a default — the file is the copy, and deleting the
-override row is what returns a setting to it.
+service at start-up **naming itself**. There are no defaults in code bar four
+exceptions: a setting whose absence means something is read as optional, an
+absent `QUESTIONS_MEETS_SHARE` reads its shipped 0.02 (since v0.3.1),
+`LOG_LEVEL` falls back to `INFO`, and `DATABASE_POOL_SIZE` and
+`DATABASE_POOL_OVERFLOW` fall back to 5. There is no stored copy of a default
+— the file is the copy, and deleting the override row is what returns a
+setting to it.
 
 ## Precedence
 
@@ -93,7 +97,13 @@ under the settings it began with.
 
 **Nothing is requeued.** If the change means what a stage already produced was
 made under the old value, whichever surface you used **says so and names the
-stage**, and that stage's own `-rerun` is what rebuilds it.
+stage**. Where every setting changed that stales something has a cheaper
+rebuild in its catalogue entry — `make questions-balance` for the release
+shares, `make questions-reverify`, `make extract-revalidate`, `make
+confidence-recalibrate` — the page and the API name that command, and
+otherwise say to rerun the stage: its own `-rerun`, or `make topics-discover`
+for topics, which have none. `make settings-set` and `make settings-unset`
+print the same and add, either way, that rerunning the stage rebuilds it.
 
 Every fact, topic and question records the configuration it was produced
 under, so a corpus built across a change can still be read.
@@ -136,7 +146,7 @@ file and restarting.
 |---|---|---|
 | `LLM_MODEL` | `.env` | LiteLLM model id; **the prefix picks the provider**. Fixed |
 | `LLM_BASE_URL` | `.env` | Where that model is served. Fixed |
-| `LLM_CONTAINER_MODEL` | `.env` | **Required by compose.** The model the *containers* call, which is not always the host's. It must name an Ollama model, `make doctor` checks it, and it does not inherit `LLM_MODEL`: a container holds no interactive cloud credential, and one that inherits a hosted model restarts on every authentication failure |
+| `LLM_CONTAINER_MODEL` | `.env` | **Required by compose.** The model the *containers* call, which is not always the host's. It must name an Ollama model, `make doctor` checks it, and it does not inherit `LLM_MODEL`: a container holds no interactive cloud credential, and one given a hosted model it cannot authenticate to does not restart: its worker waits in place, claims nothing, and logs that it cannot reach its model, again every ten minutes |
 | `QUESTIONS_VERIFIER_CONTAINER_MODEL` | `.env` | The verifier as the containers reach it. It does **not** inherit: unset in the containers, the writer marks its own work, which is a run of questions the independent gates never read |
 | `OLLAMA_CONTAINER_URL` | `.env` | Ollama's address as a container sees it. **Required by compose** and not overridable per stage — there is nowhere else a container may send a prompt. It also reaches Phoenix as `OLLAMA_BASE_URL`, which is what gives the playground a model it can use without an API key |
 | `LLM_TIMEOUT_SECONDS` | `backend.env` | How long one call may take. Size it against the slowest call in [Measurements](Measurements); a locally served model needs far more than a hosted one. **No lease is derived from it**: a claimed row is held by a heartbeat, a flat five-minute lease refreshed every 30 seconds, for every stage |
@@ -154,8 +164,14 @@ file and restarting.
 The eight model settings — `LLM_MODEL`, `EXTRACTION_MODEL`,
 `EXTRACTION_DIGEST_MODEL`, `TOPIC_MODEL`, `QUESTIONS_MODEL`,
 `QUESTIONS_VERIFIER_MODEL`, `QUESTIONS_PHRASING_MODEL` and
-`ASSESSMENT_JUDGE_MODEL` — are all fixed, so the host and the containers each
-keep their own.
+`ASSESSMENT_JUDGE_MODEL` — are all fixed: they are never stored, so no
+settings write moves them. Only three have a container counterpart: compose
+sets the containers' `LLM_MODEL` from `LLM_CONTAINER_MODEL`,
+`QUESTIONS_VERIFIER_MODEL` from `QUESTIONS_VERIFIER_CONTAINER_MODEL` and
+`ASSESSMENT_JUDGE_MODEL` from `ASSESSMENT_JUDGE_CONTAINER_MODEL`. The other
+five are read from `backend.env` by the host and the containers alike, so a
+hosted model named there is called by the container workers too, and `make
+doctor` checks none of them.
 
 ### Platform — the encoders
 
@@ -191,6 +207,7 @@ why the fact checks and half the question gates cost no model call. See
 |---|---|
 | `MAX_FILE_SIZE_MB` | Largest upload accepted. **Keep in step with `server.maxUploadSize`** in `frontend/.streamlit/config.toml`; a test pins the pair |
 | `ALLOWED_MIME_TYPES` | Types with a parser behind them |
+| `INGESTION_OPEN` | Whether Dagster's `arrivals` sensor may start a corpus run for documents sitting `new`. Off, it starts none and the next run is started by hand. Read by the orchestrator on every sensor tick and not in the catalogue, so no page or settings write changes it |
 
 ### Parsing
 
@@ -238,7 +255,7 @@ Plus `EMBEDDING_MODEL` and `EMBEDDING_MAX_TOKENS`.
 | `TOPIC_MIN_WEIGHT` | Smallest membership stored, exclusive |
 | `TOPIC_NO_BELOW` | Drop a term in fewer than this many passages |
 | `TOPIC_NO_ABOVE` | Drop a term in more than this share |
-| `TOPIC_LABEL_MIN_FACT_SHARE` | Below this share of the corpus's validated facts, a topic keeps its terms and is never sent to a model to be named |
+| `TOPIC_LABEL_MIN_FACT_SHARE` | Below this share of its own passages carrying a validated fact, a topic keeps its terms and is never sent to a model to be named. `0` names every topic |
 | `TOPIC_LANGUAGE_NAMES` | For the naming prompt |
 
 **The topic count follows the corpus.** One fit runs per language and two
@@ -305,7 +322,7 @@ Off by default. It judges and decides nothing — see
 | `EVAL_RUN_NAME` | `evaluation.env` | **Unset names the run after its set and model** |
 | `ORCHESTRATION_DRAIN_TIMEOUT_SECONDS` | `orchestration.env` | How long an asset waits. **Giving up is not failing the rows** |
 | `ORCHESTRATION_POLL_SECONDS` | `orchestration.env` | How often it asks |
-| `DAGSTER_URL` | `deployment.env` | Where the **API** reaches the orchestrator, for the `/pipeline` routes and the Run button. Unset degrades rather than fails: `GET /pipeline` and `GET /pipeline/automation` answer `available: false`, `run`, the run list and the automation switch are refused 503, and the queue verbs go on working |
+| `DAGSTER_URL` | `deployment.env`, commented out | Where an api run **on the host** reaches the orchestrator, for the `/pipeline` routes and the Run button. Compose gives the api container `http://dagster-webserver:3000` whenever it is unset or empty, so unsetting it degrades only a host-run api: `GET /pipeline` and `GET /pipeline/automation` answer `available: false`, `run`, the run list and the automation switch are refused 503, and the queue verbs go on working |
 | `LOGS_RETENTION_DAYS` | `make` | How long the log **index** is kept. Applied by `make logs-retention` |
 | `LOGS_KEEP_DAYS` | `make` | How long a log **file** is kept, on the volume and in `./logs`. Applied by `make logs-prune`. The other half: retention deletes nothing from disk |
 

@@ -249,8 +249,9 @@ the worker runs — there is no second path.
 
 It **refuses while that stage's container worker is running**, and prints
 the command that stops it; with no container engine answering it cannot
-tell, and drains. The container workers build the dataset: host parse,
-chunk and extract runs are kept off it.
+tell, and drains. The container workers build the dataset. Nothing keeps a
+host parse, chunk or extract run out of it: each writes the same tables in the
+same database, so do not build the dataset with one.
 
 ## A stage's failure is never a 500
 

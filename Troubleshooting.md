@@ -153,11 +153,11 @@ as text.
 
 ### Facts are being refused as `unsupported_addition` for obvious words
 
-Likely a **spelled-out number**. spaCy's `like_num` is true of *one*, *two*,
-*both* and *dozen*, so a statement saying `two parties` drawn from a source
-writing `2 parties` is refused.
-
-A known limit, recorded rather than fixed.
+Likely a name or a number the statement takes from outside what its check
+reads: the cited sentences, the section path and the title, and for a bridge
+only the cited sentences of each passage. A spelled-out number is a cause only
+in a bridge, or past the number-word table: since v0.3.0 a fact drawn from one
+passage reads `two` as `2`, in German and English up to twelve.
 
 ### Nearly every statement fails `not_atomic`
 
@@ -231,8 +231,11 @@ Check whether `QUESTIONS_VERIFIER_MODEL` is set — in the containers,
 `QUESTIONS_VERIFIER_CONTAINER_MODEL`. **With it unset the writer marks its
 own work.**
 
-The factory turns the opinion gates off when no second model is named, **and
-the worker warns on every start.**
+The factory turns the phrasing gates off only when the phrasing model resolves
+to the writer, and the entailment rescue off when the verifier does. With
+`QUESTIONS_PHRASING_MODEL` set to another model, as `backend.env` ships it,
+the phrasing gates stay on while the writer checks its own recall, **and the
+worker warns on every start.**
 
 ### `make questions-reverify` rejects many questions as `source_changed` after `make extract-dedup`
 

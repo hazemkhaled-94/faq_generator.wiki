@@ -109,15 +109,20 @@ and compose **refuses to start without either**.
 
 The two are separate because **some credentials exist only where a person
 is** — an interactive cloud login, a key in a login keychain — and a
-container holds none of them. A container that inherits a hosted model
-restarts on every authentication failure, indefinitely.
+container holds none of them. A container given a hosted model it has no
+credential for does not restart: its worker waits in place, claims nothing,
+and logs that it cannot reach its model, again every ten minutes, until the
+model answers.
 
 So the containers call an Ollama model and the host calls whichever it can
 authenticate to. The two **never drain one stage's queue at once**: a host
-drain refuses while that stage's container worker runs. The container
-workers build the dataset; a host drain is for developing a stage, and host
-parse, chunk and extract runs are kept off the dataset. Comparing two models
-means running them over the *same* rows under two `RUN_ID`s — see
+drain refuses while that stage's container worker runs. The container workers
+build the dataset; a host drain is for developing a stage. Nothing keeps a
+host run out of the dataset: a host parse, chunk or extract drain writes the
+same tables in the same database as the workers, and the refusal checks only
+that the stage's worker is stopped. Do not build the dataset with one.
+Comparing two models means running them over the *same* rows under two
+`RUN_ID`s — see
 [Evaluation Harness](Evaluation-Harness#comparing-two-pipeline-runs).
 
 `QUESTIONS_VERIFIER_CONTAINER_MODEL` is the verifier as the containers see

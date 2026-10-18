@@ -340,10 +340,12 @@ looks like nothing happening.
 - **Sentence numbering is stored, not recomputed.** Changing `NLP_MODELS`
   after a corpus is chunked leaves every stored citation resolving against the
   old split.
-- **A spelled-out number counts as a unit.** spaCy's `like_num` is true of
-  *one* and *two*, so `two parties` drawn from a source writing `2 parties`
-  is refused as an unsupported addition. The `duplicate` refusal reads a
-  number word as its digits; `unsupported_addition` does not.
+- **A spelled-out number in a bridge counts as a unit.** Since v0.3.0
+  `unsupported_addition` reads a number word as its figure for a fact drawn
+  from one passage, as the `duplicate` refusal does, so `two parties` drawn
+  from a source writing `2 parties` is supported. A bridge's check does not:
+  `like_num` is true of *two*, so the same statement written as a bridge is
+  still refused.
 - **Correlates are listed for German only, and number words for German and
   English.** A language missing from those lists keeps flagging its
   correlates as dangling, and compares its number words as written.

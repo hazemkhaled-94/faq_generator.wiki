@@ -129,7 +129,7 @@ them out.
 | `label`, `labelled_by` | A name, and whether a `person` or a model gave it |
 | `include_in_coverage` | Whether this counts as a subject. **A human decision with no rule behind it** |
 | `decided_at` | When a person last named the topic or set its coverage. A review pull compares an answer's time with this, so an older answer does not overwrite a newer rename |
-| `embedding` | The mean of its passages' vectors. Written by every fit; **nothing reads it** |
+| `embedding` | The mean of its passages' vectors. Written by every fit, and read by it to place a passage it put in no topic in the nearest topic of its language |
 | `status`, `error`, `claimed_at`, `trigger` | Topic modelling's queue |
 | `question_status`, `question_error`, `question_claimed_at`, `question_trigger` | Question generation's queue |
 | `requested_at`, `fitted_at` | |
@@ -268,7 +268,7 @@ A revision's docstring says **why**, not what — the diff says what.
 head the code carries: until they match, `/status` says so and no queue
 claims anything.
 
-### The seventeen revisions
+### The eighteen revisions
 
 Oldest first, in the order the chain applies them. The three v0.2.2 adds
 change column comments only: no table, column or constraint moves, and each
@@ -293,6 +293,7 @@ downgrades cleanly.
 | `20261013_2300_settles_opinion_comment.py` | Comment only: `questions.gate_scores` carries `settles` verdicts as opinions |
 | `20261013_1200_a_refusal_cites_nothing.py` | Comment only: `fact_passages.position` says what a later position on an atomic fact, a summary or an outline is |
 | `20261013_1210_a_capped_prompt_names_its_floor.py` | Comments only: `facts.prompt_version` and `prompts.version` name the capped atomic prompt as `10+cap4` |
+| `20261018_1200_passages_comment_says_what_a_rechunk_keeps.py` | Comment only: the `passages` table says a re-chunk keeps every passage it cuts again unchanged |
 
 ## Connections
 

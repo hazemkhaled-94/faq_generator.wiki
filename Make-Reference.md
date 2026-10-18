@@ -23,15 +23,15 @@ is safe to run twice.
 | Target | Does |
 |---|---|
 | `make setup` | Write `.env` and `configs/env/provider.env`, and generate a password for every placeholder |
-| `make install` | The Python dependencies and the spaCy pipelines |
+| `make install` | The Python dependencies, the spaCy pipelines and Docling's weights. The weights come through the container engine, so it needs the engine running and the `.env` `make setup` writes; `make install-python` is the host-only half |
 | `make doctor` | Check the tools and the configuration, check that the API serves the settings this checkout defines (an older build lacks some), then **ask the model one question** |
 | `make dev` | Certificates, every service, the schema and the Grafana grants |
 
 `setup` is safe to run twice: it replaces `change_me_*` placeholders and
 nothing else, so a file already edited by hand keeps what it says. It gives
 one secret per distinct placeholder and substitutes it everywhere that
-placeholder appears, which is what keeps `APP_DB_PASSWORD` and the password
-inside `DATABASE_URL` the same string.
+placeholder appears. `DATABASE_URL` is in no file: the Makefile builds the
+host's out of `APP_DB_PASSWORD`, as compose builds the containers'.
 
 `doctor` ends with a real call to the configured model. An unknown model id,
 an unreachable address and a rejected or expired credential all fail at the
@@ -63,7 +63,7 @@ order somebody runs them, and none can do anything those cannot.
 | Target | Does |
 |---|---|
 | `make all` | Bring the stack up, wait for Dagster to list the corpus job, and launch it. It only queues: the container workers drain every stage but the topic fit |
-| `make corpus` | Every stage but the topic fit, drained on the host in order — with the bridge pass for the topics holding no bridge after extraction — then the release draw and the judge, stopping at the first failure. For developing a stage. Incremental: a stage with nothing queued costs one call. Says how many passages are in no topic |
+| `make corpus` | Every stage but the topic fit, drained on the host in order — with the bridge pass for the topics holding no bridge after extraction — then the release draw and the judge, stopping at the first failure. For developing a stage. Incremental: a stage with nothing queued costs one call. The release draw is not: `questions-balance` re-checks every accepted question with the gates that need no model, then asks the verifier whether each released question and its nearest released neighbour want one answer, up to three rounds, on every run. Says how many passages are in no topic |
 | `make pipeline-status` | Where the corpus has got to, every stage in one call |
 | `make services` | Every container, whether it is listening, and where to open it |
 | `make open` | The same, and open the application |
@@ -80,8 +80,9 @@ In the order the containers do:
 1. `configs/env/backend.env` — the tuning values
 2. `configs/env/deployment.env` — what the deployment owns
 3. `configs/env/provider.env`, where it exists — the model provider
-4. `.env` — the credentials, the ports and the addresses a host reaches
-   services at
+4. `.env` — the credentials, and which model this deployment calls and where
+   it is served. The ports are in `deployment.env`, and the Makefile builds
+   the addresses a host reaches services at out of those ports.
 
 **A variable given on the command line beats them all:**
 
@@ -110,7 +111,9 @@ which needs a build and a run compose has no equivalent of.
 | Target | Does |
 |---|---|
 | `make dev` | Generate certificates, start every service, wait for PostgreSQL, create the schema, then the grants `make up` makes. **The one command a first run needs** |
-| `make install` | Install the dependencies and download the spaCy pipelines `NLP_MODELS` names, trying each up to three times |
+| `make install` | `make install-python`, then `make docling-weights` |
+| `make install-python` | Install the dependencies and download the spaCy pipelines `NLP_MODELS` names, trying each up to three times, on the host alone. What CI's setup runs |
+| `make docling-weights` | Download Docling's weights into the `models` volume parse-worker reads, through chunk-worker, building the image if there is none yet. Fetches nothing already cached |
 | `make up` | Start services, then grant Grafana's reader the five Phoenix tables the run dashboard queries, once Phoenix has made them |
 | `make grafana-grants` | Those grants alone. Safe to run again |
 | `make down` | Stop services, **keep data**, and remove dangling images |
@@ -181,8 +184,11 @@ A drain here — the bare target, every `-rerun` and `topics-discover` —
 answering, or the stack down, it drains as before. Since v0.2.2
 `extract-dedup`, `extract-revalidate` and `extract-recap`, which rewrite
 stored verdicts across the corpus, refuse beside `extract-worker` the same
-way. **The container workers build the dataset**: a host drain is for developing a stage, and host parse,
-chunk and extract runs are kept off the dataset.
+way. **The container workers build the dataset**: a host drain is for
+developing a stage. Nothing keeps a host run out of the dataset: a host parse,
+chunk or extract drain writes the same tables in the same database as the
+workers, and the refusal checks only that the stage's worker is stopped. Do
+not build the dataset with one.
 
 The fifth route verb, `reclaim`, has a target for questions and assessment
 only: `questions-reclaim` and `assess-reclaim`.
@@ -322,10 +328,11 @@ A run gets a name so two of them can be compared: the spans go to a Phoenix
 project of their own, and calls, tokens, latency and spend become
 comparable — none of which the rows carry.
 
-`questions-diff` reads the live questions **and** the archived ones, which
-is what makes an A/B possible: `questions-rerun` deletes what it replaces,
-so producing run B used to destroy run A. A run listed `(deleted)` is being
-read out of `archived_rows`. See [The Archive](The-Archive).
+`questions-diff` reads the live questions **and** the archived ones. A rerun
+appends: it skips the facts an accepted question already rests on, and the
+earlier runs' questions stay live beside the new ones. The archive is what
+keeps the rows a deletion or a re-chunk took since. A run listed `(deleted)`
+is being read out of `archived_rows`. See [The Archive](The-Archive).
 
 ```bash
 make questions-reclaim TOPIC=473   # one topic, while a worker may be up

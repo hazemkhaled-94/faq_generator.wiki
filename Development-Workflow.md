@@ -47,7 +47,9 @@ drain. `make` refuses a host drain while that stage's container worker is
 running and prints the command that stops it.
 
 A host drain is for developing a stage. **The container workers build the
-dataset**, and host parse, chunk and extract runs are kept off it.
+dataset**. Nothing keeps a host parse, chunk or extract run out of it: each
+writes the same tables in the same database, so do not build the dataset with
+one.
 
 ## What CI requires
 
@@ -180,7 +182,7 @@ it is merged.**
 
 The diff says what. Each revision after the initial one says what it
 changes and what was wrong before it — see
-[Database Schema](Database-Schema#the-fourteen-revisions).
+[Database Schema](Database-Schema#the-eighteen-revisions).
 
 ## Adding a route
 

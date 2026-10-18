@@ -4,8 +4,10 @@ A topic is a **group of words the corpus uses together**, and a passage is
 described by how much of each topic it holds.
 
 Not decided by a language model, and not by comparing the corpus to anything
-outside it. Nothing here is pretrained and nothing is embedded — the
-vocabulary is the corpus's own.
+outside it. Nothing here is pretrained and the fit embeds nothing: the
+vocabulary is the corpus's own. Since v0.3.0 a passage the fit places in no
+topic joins the topic of its language whose centroid is nearest, by the
+vectors `EMBEDDING_MODEL` stored for the passages.
 
 > Point it at a bank's procedures and the topics are about banking. Point it
 > at a warehouse's manuals and they are about warehousing. No word list, no
@@ -94,7 +96,7 @@ unit a fact cites.
 | `labelled_by` | `person`, or the model identifier |
 | `include_in_coverage` | Whether this counts as a subject |
 | `decided_at` | When a person last named it or set its coverage |
-| `embedding` | The mean of its passages' vectors, written by every fit. Nothing reads it |
+| `embedding` | The mean of its passages' vectors, written by every fit. The fit reads it to place a passage it put in no topic |
 | `status`, `error`, `claimed_at` | Topic modelling's queue |
 | `question_status`, … | Question generation's queue |
 | `corpus_passages`, `corpus_vocabulary`, `passages_without_topics` | What the fit was over |
@@ -123,8 +125,10 @@ in, because the coverage report is read in that language.
 It is told to answer exactly `Mixed` when the terms share no subject, and
 **`Mixed` is stored as no name**: a wrong name is worse than none.
 
-A model that cannot be reached is logged and the topic left unnamed — losing
-the names is better than losing the fit. With no model configured the step is
+A configured naming model is proved before the fit starts: a host fit that
+cannot reach it exits 1, and a watching worker waits for it. Only a model lost
+in the middle of a fit is logged and the topic left unnamed, since losing the
+names is better than losing the fit. With no model configured the step is
 skipped entirely.
 
 ### Labels survive a refit

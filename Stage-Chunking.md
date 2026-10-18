@@ -76,8 +76,10 @@ on a list item has the lead-in appended to its trail, wherever the lead-in
 itself was kept. So an item three passages down still reads under the
 condition that introduces it.
 
-A list cut from its lead-in by a sub-heading is left as it is: its own
-heading says what it is under.
+A lead-in followed by a sub-heading introduces what the sub-heading opens: it
+moves into that passage the same way, and heads every later passage that opens
+with a list item under a heading below its own, until a heading at or above
+its own depth ends what it introduces.
 
 ## Step 2 — Number and count
 
@@ -312,9 +314,10 @@ vocabulary rule, are in [The NLP Layer](The-NLP-Layer).
   leaves the trail.
 - **Text an illustration prints is passage text.** A diagram whose labels
   are real text, rather than part of the image, is read as body text, and
-  the chunker keeps all body text. Since v0.3.0 the parser drops text the
-  PDF clips out of view, which cleans most of them; a label printed in view
-  is still kept. See
+  the chunker keeps all body text. Since v0.3.0 the parser drops text the PDF
+  clips out of view, and since v0.3.6 a clipped character counts as shown only
+  where the visible page has the same character in the same place, so a label
+  hidden over visible text goes too; a label printed in view is still kept. See
   [docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#signal-diagram-labels-become-passage-text).
 - **A release's chunking reaches stored passages only through a re-chunk.**
   The lead-ins, the chapter-led trails, the nested lists and the dropped

@@ -154,9 +154,12 @@ in that passage.
 
 ### Diagram labels become passage text
 
-**Narrowed in v0.3.0.** The parser drops text the page clips out of view,
-which cleaned most of the diagram-label passages measured. A label printed
-in view is still body text, and the chunker keeps all body text.
+**Narrowed in v0.3.0 and v0.3.6, open.** The parser drops text the page clips
+out of view. Since v0.3.6 a clipped character counts as shown only where the
+visible page has the same character in the same place, so a label hidden over
+a visible line or inside a large letter's box goes too. A label printed in
+view is still body text, and the chunker keeps all body text. See
+[docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#signal-diagram-labels-become-passage-text).
 
 ## Extraction limits
 
@@ -183,13 +186,14 @@ far more restatements of one rule apart than distinct rules it saved
 
 ### A spelled-out number counts as a unit
 
-spaCy's `like_num` is true of *one*, *two*, *both* and *dozen*, so a statement
-saying `two parties` drawn from a source writing `2 parties` is refused as an
-unsupported addition.
-
-Narrowing the check to digit-bearing tokens would fix it, **at the cost of
-missing an invented spelled-out number** — and the field it reads is shared
-with question generation, so the change is not extraction's alone to make.
+**Narrowed in v0.3.0, open for bridges.** A fact drawn from one passage reads
+a number word as its figure wherever the language's number-word table names it
+— German and English, up to twelve, ordinals included — so `two parties` drawn
+from a source writing `2 parties` validates. A bridge's check reads its cited
+sentences alone and no number word as a figure, and spaCy's `like_num` is true
+of *two*, so the same claim written as a bridge is still refused as an
+unsupported addition. Outside the table a number word is read as written, for
+any fact.
 
 ### A bridge cannot aggregate
 

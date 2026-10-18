@@ -561,7 +561,7 @@ Three gates exist only for these, and each closes a different hole:
 | | |
 |---|---|
 | `answerable_after_all` | the passages it cites settle it after all, or an accepted answerable question resting on the same fact sits near it |
-| `answerable_elsewhere` | a passage it does **not** cite settles it — the nearest `QUESTIONS_ELSEWHERE_PASSAGES` by cosine plus the passages two ordinals either side of each cited one, or the nearest by lemma where the corpus is not embedded |
+| `answerable_elsewhere` | a passage it does **not** cite settles it — where the corpus is embedded, the `QUESTIONS_ELSEWHERE_PASSAGES` best by reciprocal rank over the nearest by cosine and those sharing most of the question's content lemmas, plus the passages two ordinals either side of each cited one; where it is not, those sharing most lemmas alone |
 | `off_topic` | it is about nothing the material mentions at all. **Off** as shipped |
 
 ### Settled, not stated
@@ -720,8 +720,11 @@ is already in, and of a group the question the draw's hash ranks first is
 the one kept where it fits. Not the one the gates were surest of: a later
 twin's weakest margin is its near-duplicate reading against the earlier one,
 so preferring confidence kept the earlier twin nearly every time and let
-creation order back into the draw. The twin read probes the index as the
-gate does, past the rows its filters drop.
+creation order back into the draw. The twin read probes the index as the gate
+does, past the rows its filters drop. Since v0.3.0 the draw also asks the
+verifier whether each released question and its nearest released neighbour
+want one answer, and draws again over the twins it finds, up to three rounds,
+so `make questions-balance` calls a model.
 
 **Beyond that, the draw does not judge quality.** Every accepted question in
 a bucket is as good as another to it, a bucket short of its quota is drained

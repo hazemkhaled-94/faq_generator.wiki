@@ -142,8 +142,9 @@ Later starts read the volume and claim immediately. The container is given
 
 ## The embedding model
 
-`EMBEDDING_MODEL` is the one pretrained model in this pipeline, and the one
-thing that does **not** move when you change providers. It runs locally, in
+`EMBEDDING_MODEL` is one of the local pretrained encoders in question-worker,
+beside `NLI_MODEL` (shipped on) and `QA_MODEL` (optional), and like them it
+does **not** move when you change providers. It runs locally, in
 the worker, whatever `LLM_MODEL` names.
 
 It does three jobs, and they are one setting because **they must agree**:

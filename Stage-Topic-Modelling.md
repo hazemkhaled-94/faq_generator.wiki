@@ -351,7 +351,8 @@ document takes the memberships with it — which is what leaves a model *stale*,
 and what `GET /topics/fit` exists to make visible.
 
 `topics.embedding` is the mean of the vectors of the passages a topic holds,
-normalised to length 1, written in SQL by every fit. Nothing reads it.
+normalised to length 1, written in SQL by every fit. The fit reads it to place
+a passage it put in no topic, and writes it again once those are in.
 
 `topics.decided_at` is when a person last named a topic or set its coverage,
 on the Topics page or through a review pull. It travels with the label across
