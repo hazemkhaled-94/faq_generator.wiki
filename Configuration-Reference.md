@@ -140,11 +140,11 @@ file and restarting.
 | `QUESTIONS_VERIFIER_CONTAINER_MODEL` | `.env` | The verifier as the containers reach it. It does **not** inherit: unset in the containers, the writer marks its own work, which is a run of questions the independent gates never read |
 | `OLLAMA_CONTAINER_URL` | `.env` | Ollama's address as a container sees it. **Required by compose** and not overridable per stage — there is nowhere else a container may send a prompt. It also reaches Phoenix as `OLLAMA_BASE_URL`, which is what gives the playground a model it can use without an API key |
 | `LLM_TIMEOUT_SECONDS` | `backend.env` | How long one call may take. Size it against the slowest call in [Measurements](Measurements); a locally served model needs far more than a hosted one. **No lease is derived from it**: a claimed row is held by a heartbeat, a flat five-minute lease refreshed every 30 seconds, for every stage |
-| `LLM_MAX_ATTEMPTS` | `backend.env` | Attempts per call, and **the only retry layer**: litellm and the provider's SDK are asked for none. A rate limit is one of the failures it covers, and waits as long as its `Retry-After` asks |
+| `LLM_MAX_ATTEMPTS` | `backend.env` | Attempts per call, and **the only retry layer**: litellm, the provider's SDK and instructor are asked for none, so it is also the most calls one answer is billed for. A rate limit is one of the failures it covers, and waits as long as its `Retry-After` asks, two minutes at most; an answer the provider's content filter withholds is a refusal after one call |
 | `LLM_TEMPERATURE` | `backend.env` | So a re-run is comparable to the last one |
-| `LLM_STRUCTURED_MODE` | `backend.env` | How a typed answer is asked for |
-| `LLM_NUM_CTX` | `backend.env` | The context window to ask the runtime for |
-| `LLM_REASONING_EFFORT` | `backend.env` | For a model that has the knob |
+| `LLM_STRUCTURED_MODE` | `backend.env` | How a typed answer is asked for: one of the eight instructor modes litellm's client takes (`FUNCTIONS`, `PARALLEL_TOOLS`, `TOOLS`, `TOOLS_STRICT`, `JSON`, `JSON_O1`, `MD_JSON`, `JSON_SCHEMA`). Any other is refused at start-up, naming these |
+| `LLM_NUM_CTX` | `backend.env` | The context window to ask a self-hosted runtime for. Never sent to a hosted model |
+| `LLM_REASONING_EFFORT` | `backend.env` | For a model that has the knob. One set for Ollama (`off`) is not sent to a hosted model a stage names |
 | `OLLAMA_BASE_URL` | `.env` | Where a **self-hosted** model is served, for the case where one stage names `ollama_chat/…` while the shared model is somewhere else. **The address follows the provider**: a stage overriding only the model would otherwise send an Ollama request to Azure. Fixed |
 | `EXTRACTION_MODEL`, `QUESTIONS_MODEL` | `backend.env` | One stage calling a different model. **The model only**: the timeout and the attempts are shared. Unset means `LLM_MODEL`. Fixed |
 | `TOPIC_MODEL` | `backend.env` | The same, for topic naming — a short prompt over a term list, which does not need the writer's model. Fixed |
@@ -334,7 +334,7 @@ new ones. The comments in the file are the long form of each.
 | `QUESTIONS_ELSEWHERE_PASSAGES` | 10 → **20** | The probe now fuses the passages nearest the question's vector with those sharing most of its content words, by reciprocal rank, and shows the verifier this many, plus the passages two ordinals either side of each cited one |
 | `QUESTIONS_FOLLOWUP_TYPES` | `condition,reason,comparison` → **`condition,reason`** | A follow-up comparison was refused nearly every time: a thread's second turn rarely names two things to compare |
 | `QUESTIONS_RELEASE_TYPES` | `aggregation:4` → **`aggregation:1`**, the other kinds unchanged | The scarcest kind against its weight caps the whole release. A count whose key holds no single figure is now stored as the enumeration or factoid it is, which leaves few true totals, and at the others' weight they set the size of everything else |
-| `QUESTIONS_MEETS_SHARE` | **new**, 0.02 | A second passage is dealt beside the first only where their closest facts are among the topic's closest pairs: this share of its cross-passage pairs, by cosine, with a pair restating one claim never counted. 0 turns it off. A relative bar, so it holds for any corpus and any embedder |
+| `QUESTIONS_MEETS_SHARE` | **new**, 0.02 | A second passage is dealt beside the first only where their closest facts are among the topic's closest pairs: this share of its cross-passage pairs, by cosine, with a pair restating one claim never counted. 0 turns it off; since v0.3.1 an absent line reads 0.02. A relative bar, so it holds for any corpus and any embedder |
 
 ## Changed in v0.2.2
 

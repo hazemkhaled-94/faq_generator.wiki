@@ -259,6 +259,44 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.1
+
+Rebuild the images, since the code they run has changed, and let `make doctor`
+confirm the API serves this build:
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+make doctor
+```
+
+`make doctor` now compares the settings the API serves with the settings the
+checkout defines, and names any the API lacks: an API still serving an older
+build is the usual cause, and the rebuild above the cure.
+
+No migration and no prompt change, so nothing needs re-running: v0.3.1
+produces the same passages, facts and questions from the same input.
+
+| Setting | v0.3.0 | v0.3.1 |
+|---|---|---|
+| `LLM_STRUCTURED_MODE` | any instructor mode | one of `FUNCTIONS`, `PARALLEL_TOOLS`, `TOOLS`, `TOOLS_STRICT`, `JSON`, `JSON_O1`, `MD_JSON`, `JSON_SCHEMA`, the modes litellm's client takes; anything else is refused at start-up |
+| `QUESTIONS_MEETS_SHARE` | required | absent reads 0.02 |
+
+What an operator will notice:
+
+- **A model call is billed at most `LLM_MAX_ATTEMPTS` times.** instructor's
+  own re-asks are off, a 429 waits what its `Retry-After` asks (two minutes
+  at most), and a provider's content filter is a refusal after one call
+  that skips one question slot rather than failing its topic.
+- **`make spend` counts failed calls**, which are billed too, and prints cost
+  to four decimals; `make spend-by-shape` reads the same log the same way.
+- **`make delete` and `make delete-derived` refuse while `extract-worker`
+  runs**, before they delete anything. Stop the worker first, or delete
+  through the API and run `make extract-dedup` once the worker is stopped.
+- **`make audit` fails when it finds an advisory.**
+- **`ARGILLA_API_KEY` reaches Argilla**, on a fresh `argilla_data` volume
+  only: an owner Argilla already created keeps its key.
+
 ### Upgrading to v0.3.0
 
 Rebuild the image, since the code it runs has changed:
@@ -279,7 +317,7 @@ the file keeps its old values until it takes the new ones:
 | `QUESTIONS_RELEASE_UNANSWERABLE` | 0.10 | 0, until the `settles` judgement can be trusted with them |
 | `QUESTIONS_ELSEWHERE_PASSAGES` | 10 | 20 |
 | `QUESTIONS_FOLLOWUP_TYPES` | `condition,reason,comparison` | `condition,reason` |
-| `QUESTIONS_MEETS_SHARE` | — | 0.02, new |
+| `QUESTIONS_MEETS_SHARE` | — | 0.02, new; required until v0.3.1 |
 | `QUESTIONS_RELEASE_TYPES` | `aggregation:4` | `aggregation:1`, the other kinds unchanged |
 
 Six prompts changed, so the runs after the upgrade record new prompt
@@ -290,13 +328,23 @@ verifier 5, the phrasing judge 4 and topic naming 2.
 question, to judge which released questions want one answer. It proves the
 verifier model before it asks anything.
 
+On v0.3.0 `QUESTIONS_MEETS_SHARE` is required: a `backend.env` copied from
+v0.2.2 must gain the line `QUESTIONS_MEETS_SHARE=0.02`, or `make questions`
+and `make questions-balance` stop on the missing name and `question-worker`
+logs that it refuses to claim work. From v0.3.1 an absent line reads 0.02.
+
 **What the stored data needs.** Most of the fixes change the passages, the
 facts or the topics themselves, so stored rows improve only through a
-rebuild: `make parse-rerun` and `make parse`, `make chunk-rerun` and
-`make chunk`, `make extract-start` and `make extract`, `make topics-discover`,
-`make extract-bridge MISSING=1`, then `make questions-start` and
-`make questions`, `make questions-rejudge` and `make questions-balance`.
-Parsing and chunking call no model; every step from extraction on does.
+rebuild, and the container workers build it. With the stack up (`make up`),
+queue each stage once the one before it has finished: `POST /parsing/rerun`,
+then `POST /chunking/rerun`, then `make extract-start`, then
+`POST /topics/discover`, then `make extract-bridge MISSING=1`, then
+`make questions-start`, and last `make questions-rejudge` and
+`make questions-balance`. The bridge pass has no worker yet, so it runs on
+the host. The host drains - `make parse-rerun`, `make chunk-rerun`,
+`make extract`, `make topics-discover`, `make questions` - refuse while their
+stage's worker runs, and are for developing a stage. Parsing and chunking
+call no model; every step from extraction on does.
 
 `make topics-discover` carries a topic's name over wherever its top terms
 still match, so such a topic keeps the name the last fit gave it. Only the

@@ -24,7 +24,7 @@ is safe to run twice.
 |---|---|
 | `make setup` | Write `.env` and `configs/env/provider.env`, and generate a password for every placeholder |
 | `make install` | The Python dependencies and the spaCy pipelines |
-| `make doctor` | Check the tools and the configuration, then **ask the model one question** |
+| `make doctor` | Check the tools and the configuration, check that the API serves the settings this checkout defines (an older build lacks some), then **ask the model one question** |
 | `make dev` | Certificates, every service, the schema and the Grafana grants |
 
 `setup` is safe to run twice: it replaces `change_me_*` placeholders and
@@ -369,7 +369,7 @@ Documents are ingestion's, not a stage's.
 | Target | Does |
 |---|---|
 | `make documents` | List every document with its parse state |
-| `make delete SHA=<sha256>` | Delete a document and everything derived from it. A question that also rests on another document stays, rejected as `source_changed`. Then, since v0.2.2, `extract-dedup` over the whole corpus, which gives back a fact another document repeats and had refused as a duplicate of this one's. If that fails, the document is already gone: run `make extract-dedup` |
+| `make delete SHA=<sha256>` | Delete a document and everything derived from it. A question that also rests on another document stays, rejected as `source_changed`. Then, since v0.2.2, `extract-dedup` over the whole corpus, which gives back a fact another document repeats and had refused as a duplicate of this one's. If that fails, the document is already gone: run `make extract-dedup`. Since v0.3.1 it refuses before it deletes while `extract-worker` runs |
 | `make delete-derived SHA=<sha256>` | Delete its passages, and with them their memberships, the facts and questions resting on them alone, follow-ups and assessments. Then the same replay as `make delete` |
 | `make wipe` | Every document, the topics, and the four services that describe them. Waits 5 seconds first |
 | `make wipe-all` | The same, then the archive. The one command for "leave nothing" |
@@ -508,7 +508,7 @@ calls too.
 | `make lint` | ruff check and format check |
 | `make format` | Apply every fix ruff can make |
 | `make typecheck` | pyright, at zero |
-| `make audit` | Known advisories against the two locks |
+| `make audit` | Known advisories against the two locks. Fails when either has one |
 | `make lint-imports` | The two architecture rules, as import-linter contracts |
 | `make deps` | A declared dependency nothing imports, and an import nothing declares |
 | `make lock` | Rewrite `backend/api/requirements.lock` |

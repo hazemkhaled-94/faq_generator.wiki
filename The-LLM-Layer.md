@@ -35,16 +35,25 @@ wrong is an error at the first call, not a slow degradation.
 - a rate limit
 - an answer that would not validate
 
-litellm and the provider's SDK are asked for no retries of their own. An
-authentication failure, an unknown model or a malformed schema is none of
-those and is **raised at once**.
+litellm, the provider's SDK and instructor are asked for no retries of their
+own, so an attempt is one billed call and `LLM_MAX_ATTEMPTS` is every call an
+answer may cost. An authentication failure, an unknown model or a malformed
+schema is none of those and is **raised at once**.
+
+### A filtered answer is a refusal
+
+A prompt the provider's content policy refuses, and an answer it withholds
+with `finish_reason` `content_filter`, are asked **once** and raised as a
+refusal: the same prompt is filtered again. The question writer skips that
+one slot rather than failing the topic.
 
 ### A rate limit waits as long as its `Retry-After` asks
 
 A hosted provider answers **429 with a `Retry-After` of twenty to sixty
 seconds**, and an exponential backoff would spend every attempt inside three.
-So a 429 naming its seconds waits that long; every other failure, and a 429
-that names no seconds, backs off exponentially.
+So a 429 naming its seconds waits that long, two minutes at most, read off
+the 429 wherever it sits behind instructor's own exception; every other
+failure, and a 429 that names no seconds, backs off exponentially.
 
 > A rate limit spends an attempt, like any other failure.
 
@@ -169,7 +178,10 @@ has nothing to do with them. See
 ## Cost and latency
 
 Every call is logged with its duration, its token counts and, where litellm
-has a price for the model, what it cost. A model missing from its price list
+has a price for the model, what it cost. **Every attempt is counted**, a
+failed one's too: an answer that came on the third attempt is logged with the
+tokens of all three, and one that never came is logged with what its attempts
+cost on the line saying it did not answer. A model missing from its price list
 is logged with no cost, and the answer is kept.
 
 ```bash
@@ -259,7 +271,8 @@ restart.
 ## Known edges
 
 - **A rate limit spends an attempt.** It waits as long as its `Retry-After`
-  asks and counts against `LLM_MAX_ATTEMPTS` like any other failure.
+  asks, two minutes at most, and counts against `LLM_MAX_ATTEMPTS` like any
+  other failure.
 - **Raising `LLM_TIMEOUT_SECONDS` lengthens no lease.** The lease counts
   missed heartbeats; a call that runs past the timeout on every attempt fails
   its row.
