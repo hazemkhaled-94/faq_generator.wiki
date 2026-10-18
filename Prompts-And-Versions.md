@@ -45,8 +45,8 @@ unrelated, which is why the service is part of the key.
 
 | Service | Module | Prompts | Version | Changed in v0.3.0 |
 |---|---|---|---|---|
-| `extraction` | atomic | `atomic` | **11**, recorded as `11+cap<n>` | The fact unit is the smallest statement true read alone; a rule keeps its conditions, its exception and the set an *only* closes; a list's lead-in is restated in each item and cited; *should* stays *should*; claims about the document itself are left out |
-| `extraction` | digest | `digest` | **4** | The summary states what the excerpt establishes and opens on its subject, never on "the excerpt" |
+| `extraction` | atomic | `atomic` | **12**, recorded as `12+cap<n>` | The fact unit is the smallest statement true read alone; a rule keeps its conditions, its exception and the set an *only* closes; the heading trail is named as the situation a rule holds in; a list's lead-in is restated in each item and cited, unless it closes the list (*the only exceptions are*), which is then one fact; *should* stays *should*; claims about the document itself are left out |
+| `extraction` | digest | `digest` | **5** | The summary states what the excerpt establishes and opens on its subject, never on "the excerpt"; it keeps the strength of what the excerpt says, so *should* stays *should* and *may* stays *may* |
 | `extraction` | bridge | `bridge` | 4 | — |
 | `topics` | label | `label` | **2** | All of a language's topics are named in one call, with distinct names that leave out the domain they share and spell every word as the excerpts do |
 | `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **15** | The retry note quotes the refused draft; the writer may set `declined`, and writes about the subject, never about the facts or the task; `perturb` shows the passage as what the chatbot will read and the passages either side of it |
@@ -87,7 +87,7 @@ a record of something the model was never given.
 Since version 10 (v0.2.2) a passage is never capped below its own sentences
 and list items, and the cap paragraph a passage is sent states that passage's
 own room. Version 9 stated the cap to every passage alike. So the row under
-`11+cap4` holds the text sent to a passage stating four sentences and list
+`12+cap4` holds the text sent to a passage stating four sentences and list
 items or fewer; a passage stating more is sent the same text with its own
 count, under the same version. The cap in the version names the floor that a
 longer passage's own count replaces.

@@ -130,14 +130,22 @@ One more walk. Everything the rest of the service needs comes out of it:
 
 ### 8. Carry the labels over
 
-A fit deletes every topic of each language it fits, so a name somebody typed
-survives only by being re-attached. Matched on shared top terms — **Jaccard
-overlap of at least 0.4** — each previous label used at most once, on its
-best match.
+A fit deletes every topic of each language it fits, so a decision somebody
+made survives only by being re-attached. Since v0.3.7 it moves from an old
+topic to a new one only where **each holds a strict majority of the other's
+dominant passages**, counted over the passages both fits hold, and only where
+those shared passages are a majority of everything the old topic held. Two
+topics cannot both hold more than half, so the match is unique and needs no
+threshold. Only a name a **person** gave is carried; a model's name is
+written afresh.
 
-A topic whose terms moved too far **loses its name** rather than keeping it
-wrongly. `include_in_coverage`, and `decided_at` — when a person last
-decided about the topic — travel with the label.
+A decision that finds no such topic **is dropped**, logged as a warning and
+counted on the run's span as `topic.decisions_dropped`, rather than landing
+on a topic that merely shares some top terms. `include_in_coverage` and
+`decided_at` travel with the name. A decision a person makes while the fit
+runs is carried as well, under a lock on the rows the fit replaces; an undo
+made during a fit, and a review-pull answer dated before the fit was asked
+for, are not.
 
 Greedy, marked `ponytail:`: a label can land on the second-best topic when two
 compete for it. The upgrade is to solve it as an assignment problem.
