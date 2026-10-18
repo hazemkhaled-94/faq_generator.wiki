@@ -178,6 +178,11 @@ afterwards, which gives the copy back. A deletion through the API or the UI
 does not: run `make extract-dedup` after it. It is also the recovery when the
 replay of a `make delete` fails, since the document is gone by then.
 
+Since v0.3.3 the extract worker also replays the dedup gate by itself, once
+its queue is empty after a run that replaced facts, so a re-extraction no
+longer leaves facts refused as twins of the ones it deleted. The replay runs
+under a database lock, so two workers never run it at once.
+
 ## Step 7 — The bridge pass
 
 Passages are grouped by **the topic they carry most strongly**, then paired
@@ -203,7 +208,7 @@ one question first, and deletes nothing if the model does not answer.
 
 | Command | Does | Calls the model |
 |---|---|---|
-| `make extract-revalidate` | Re-judges every stored fact | no |
+| `make extract-revalidate` | Re-judges every stored fact, and since v0.3.3 puts what it validates through the duplicate gate and the per-passage cap | no |
 | `make extract-recap` | Re-applies the atomic cap | no |
 | `make extract-dedup` | Re-decides every `duplicate` refusal, takes out the citations an earlier version's refusal added to the fact it repeated, and re-judges and re-caps the passages of the refusals it gives back | no |
 | `make extract-bridge` | Reads every topic's groups | **yes** |
