@@ -195,9 +195,11 @@ run over one.
 
 ## Re-reading without re-chunking
 
-**Re-chunking is destructive.** It deletes every passage of the document,
-which cascades to the facts drawn from them, the topic memberships they held,
-and the questions resting on those facts.
+**Re-chunking replaces what it changes.** A passage whose text, section path,
+sentences and table cells come out the same keeps its id and everything
+resting on it (since v0.3.6). Every other passage of the document is deleted,
+which cascades to the facts drawn from it, the topic memberships it held, and
+the questions resting on those facts.
 
 So there is a side door:
 

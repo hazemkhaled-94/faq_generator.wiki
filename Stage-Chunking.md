@@ -224,7 +224,7 @@ make chunk                     # drain here, in the foreground
 make chunk-status
 make chunk-stop
 make chunk-retry
-make chunk-rerun               # DESTRUCTIVE — takes the facts with it
+make chunk-rerun               # takes the facts of every passage that changes
 make chunk-revocabulary        # the side door
 make chunk-rerun SHA=<sha256>  # any of them but chunk, narrowed
 ```
@@ -275,9 +275,11 @@ vocabulary rule, are in [The NLP Layer](The-NLP-Layer).
 
 ## Known edges
 
-- **A re-chunk is destructive.** It deletes every passage of the document,
-  which cascades to the facts drawn from them, the topic memberships they held
-  and the questions resting on those facts.
+- **A re-chunk replaces only what it changes.** Since v0.3.6 a passage whose
+  text, section path, sentences and table cells come out the same keeps its
+  id, its facts, its topic memberships and the questions on them. Every other
+  passage of the document is deleted, which cascades to the facts drawn from
+  it, the memberships it held and the questions resting on those facts.
 - **`oversized` should always read 0.** Anything above means the chunker's
   split did not happen and those passages will be truncated when embedded.
 - **A passage too short to detect a language for, in a document with none,
