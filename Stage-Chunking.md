@@ -26,7 +26,7 @@ All of it reaches stored passages only through `make chunk-rerun`.
 | Chapters | A label set in a tracked font (`Sav ings ac counts`) takes the spaces the body puts in the same words, keeping its own letters and case |
 | Lead-ins | A lead-in followed by a sub-heading travels into the chunk the sub-heading opens and heads each later list under a heading below it, until a heading at its own depth. A full-width colon counts |
 | Sentences | A paragraph or list item a page or column break cut mid-sentence takes the paragraph that finishes it, opening in lower case on the next page or column |
-| Debris | A paragraph that only repeats a running field or a heading of its document heads the passage after it; a paragraph of figures with no letter, a page number, is dropped; an elision mark such as `(…)` stays |
+| Debris | A paragraph that only repeats a running field or a heading of its document heads the passage after it; a paragraph with a page number's shape - a bare integer, framed at most by dashes or brackets - is dropped, while a price, a rate, a phone number or a date with no letter stays (since v0.3.2); an elision mark such as `(…)` stays |
 | Index letters | Read from the headings the converter made of some of them as well as from its paragraphs; the longest run in order is the index, so one stray letter no longer keeps them all |
 | Lists | An item printed indented under the one before it nests under it, and is rendered indented, as a list the converter nested itself is |
 

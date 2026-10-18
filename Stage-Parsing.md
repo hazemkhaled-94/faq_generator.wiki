@@ -128,7 +128,10 @@ Then, before anything reads it, every string is rewritten:
 - **rejoin words the page broke across two lines** — both the soft-hyphen
   spelling and a real hyphen before a lower-case continuation, *unless a word
   that completes a hanging hyphen follows* (`und`, `als`, `noch`, `bis`,
-  `vs.` and their kin), because `Zoll- und Steuerrecht` is not a broken word
+  `vs.` and their kin), because `Zoll- und Steuerrecht` is not a broken word.
+  Since v0.3.2 the same mend runs again after a table cell or a page is
+  joined, where the halves of a word first meet, and its completing words are
+  a per-language table (`JOINING` in `backend/nlp/text.py`)
 - drop control and zero-width characters
 - fold every other kind of space to U+0020
 
