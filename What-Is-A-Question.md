@@ -429,6 +429,15 @@ of prose survive a paraphrase refuses answers the verifier plainly found.
 **Numbers are always exact whatever the form**, so `4 hours` never passes for
 `48 hours`.
 
+Changed in v0.3.4: the verifier is not asked to give back what only the
+writer was shown. A name the question carries, or every heading trail of the
+cited passages, need not come back, unless the recovery says something the
+key and the question do not; a lemma only the headings carry is not looked
+for; a lemma may come back as an adjective or adverb, where nothing negates
+it. A figure is never excused this way, so a `30-Day Return Policy` heading
+does not make `30 days` pass for `14 days`. And a key the verifier found **not
+in the passages** is refused outright, never rescued by the entailment pass.
+
 Changed in v0.2.2:
 
 - a `value` is compared on its **verbs** as well as its nouns and

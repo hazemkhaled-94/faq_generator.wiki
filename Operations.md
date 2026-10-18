@@ -259,6 +259,21 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.4
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration, no setting and no prompt change.
+
+The round-trip and typing gates change how a question being written is
+judged, so they apply to the questions written from now on. Stored questions
+keep their verdicts: `make questions-reverify` runs only the gates that need
+no model, and these need the verifier's reading. A topic generated again
+(`make questions-start TOPIC=…`, then the worker) is judged the new way.
+
 ### Upgrading to v0.3.3
 
 ```bash
