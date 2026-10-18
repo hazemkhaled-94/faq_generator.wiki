@@ -582,6 +582,13 @@ visitor's request as surely as a sentence naming the visitor would. The
 reading it replaced asked only whether an answer was stated outright, so a
 refuted premise, a closed list and a general rule all went unnoticed.
 
+A verdict other than `silent` carries the words it rests on, and they must
+be in what was shown. Since v0.3.5 a quote taken from two bullets, two cells
+of a row or a passage and its continuation is looked for piece by piece, each
+piece as whole words of one shown passage, so a reply that quotes a fee list
+item by item settles the question; a short piece counts only where the
+longest piece is, and `Ja` is never found inside `Jahresgebühr`.
+
 It is asked first over the passages the question cites, and where they are
 silent, over the probe. The probe reads the passages beside each cited one
 because the rest of a rule sits beside the passage it starts in, wherever the
