@@ -260,6 +260,19 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.9
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting.
+
+**Bridge prompt 5.** Stored bridges stay, marked as written by an older prompt; `make extract-bridge FORCE=1` writes them again, replacing the ones accepted questions cite (which rejects those questions), and questions and the release follow.
+
+**The deal.** A bridge is offered to the writer alone, so the next questions pass writes one question per bridge where it wrote a bridge beside a claim.
+
 ### Upgrading to v0.3.8
 
 Check that `.env` sets every secret compose now requires, then rebuild:

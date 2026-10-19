@@ -185,6 +185,8 @@ under a database lock, so two workers never run it at once.
 
 ## Step 7 — The bridge pass
 
+Since bridge prompt 5 (v0.3.9) a bridge is a claim in which one excerpt changes what the other says: it defines the other's term, limits or excepts its rule, or states what follows from it. Two facts set side by side are the prompt's wrong example.
+
 Passages are grouped by **the topic they carry most strongly**, then paired
 on their vectors: each head takes whichever unused passage it most nearly
 meets. Within a topic the documents are taken in turn, and the groups are

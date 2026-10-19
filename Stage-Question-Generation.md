@@ -31,6 +31,12 @@ Then, separately and by hand:
 make questions-balance    # draw the release out of everything accepted
 ```
 
+## Changed since v0.3.8
+
+| Step | Change |
+|---|---|
+| Deal | A bridge fact is offered to the writer alone, whichever passage it was dealt from (v0.3.9): beside a claim of its own passage the writer joined the two. The claims it sets aside wait for their passage's next round, and a bridge the slot does not prefer waits for another slot |
+
 ## Changed in v0.3.0
 
 What v0.3.0 changed, step by step. Each defect, its fix and what it measured
