@@ -260,6 +260,17 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.11
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting.
+
+**The topic fit.** A fit makes eight seeded draws and keeps the most cohesive, so it takes about eight times as long. Stored topics stay until the next `make topics-discover`.
+
 ### Upgrading to v0.3.10
 
 ```bash

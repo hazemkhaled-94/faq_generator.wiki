@@ -100,7 +100,7 @@ Each passage becomes a bag of words weighted by **tf-idf**, read off the
 dictionary's own document frequencies and applied lazily as the corpus is
 walked. `Nmf` factorises that into as many components as `TOPIC_NUM_TOPICS`
 and `TOPIC_PASSAGES_PER_TOPIC` allow — the first is a ceiling — over
-`TOPIC_PASSES` passes, seeded with `TOPIC_RANDOM_STATE`.
+`TOPIC_PASSES` passes, eight times, seeded from `TOPIC_RANDOM_STATE` on (v0.3.11). The draw kept is the one whose topics' members are most alike, as the mean cosine of their tf-idf vectors.
 
 **Memory follows the batch and the vocabulary, not the corpus.**
 
@@ -265,7 +265,7 @@ force. There is no partial refit to reach for.
 | `TOPIC_PASSAGES_PER_TOPIC` | **How many passages one topic is worth.** Above 0 this turns `TOPIC_NUM_TOPICS` into a ceiling and fits `passages / this` instead, floored at 2. `0` turns it off |
 | `TOPIC_NUM_TOPICS` | Topics per language, and the ceiling the line above works under. At least 2 |
 | `TOPIC_PASSES` | Times the factorisation walks the corpus |
-| `TOPIC_RANDOM_STATE` | Seed. Fixed on purpose |
+| `TOPIC_RANDOM_STATE` | Seed of the first of the fit's eight draws. Fixed on purpose |
 | `TOPIC_TOP_TERMS` | Terms stored as a topic's signature |
 | `TOPIC_MIN_WEIGHT` | Smallest membership weight stored, exclusive. In `(0, 1)` |
 | `TOPIC_NO_BELOW` | Drop a term in fewer than this many passages |
