@@ -260,6 +260,17 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.12
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting.
+
+**Verifier prompt 6.** Only the settles prompt changed. `make questions-rejudge` asks every accepted unanswerable question again under it, about two calls each. `QUESTIONS_RELEASE_UNANSWERABLE` stays 0.
+
 ### Upgrading to v0.3.11
 
 ```bash

@@ -52,7 +52,7 @@ unrelated, which is why the service is part of the key.
 | `topics` | label | `label` | **2** | All of a language's topics are named in one call, with distinct names that leave out the domain they share and spell every word as the excerpts do |
 | `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **15** | The retry note quotes the refused draft; the writer may set `declined`, and writes about the subject, never about the facts or the task; `perturb` shows the passage as what the chatbot will read and the passages either side of it |
 | `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | **4** | `source` is shown that a clause or a procedure a question asks about is its subject |
-| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **5** | `settles` weighs the cost of each mistake and holds its quote to words the passages carry; `same answer` is new |
+| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **6** (v0.3.12) | `settles`' role no longer says the question was written to have no answer; it writes the reply a chatbot could give before its verdict, and is shown an answer in another form than asked and a categorical rule ruling out the question's premise |
 | `assessment` | templates | one per kind and metric | 2 | — |
 
 A bump moves **every** prompt in its module, so a version says which module
