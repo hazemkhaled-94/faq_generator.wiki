@@ -260,6 +260,17 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.10
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting.
+
+**A repair prompt (`repair-1`).** A passage whose model-written statements are refused as `not_atomic` costs one more model call, which writes the split facts; it runs only when a passage is extracted. `make extract-revalidate` judges stored facts again under the new claim counter without a model call.
+
 ### Upgrading to v0.3.9
 
 ```bash
