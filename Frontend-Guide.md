@@ -174,6 +174,8 @@ Runs **topic modelling**, and it is the whole service in one screen:
 
 ### Questions
 
+Since v0.3.34 the page keeps **Type** for what a question asks for (factoid, reason, ...) and **Kind** for what it was written as (single, needs_both, compound), with a help line per kind; a compound question's prompt shows as `type (compound)`.
+
 Runs **question generation**. Filter by state, kind, cognitive level, answer
 shape, difficulty, whether it follows another, and **Released** — the set the
 last balanced draw chose. The API takes every other classification as a

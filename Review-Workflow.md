@@ -18,6 +18,8 @@ name: `--push facts`, not `--push 4-facts`.
 
 A `6-questions` record carries in its metadata the kind the question was written as (`single`, `needs_both`, `compound`). A compound question asks two separate things on purpose, each answered by its own passage: the guideline tells a reviewer to judge it one half at a time and to reject it if either half fails (since v0.3.28).
 
+A follow-up's record carries a `thread` field listing the turns it follows, oldest first, and a `turn` metadata term; the guideline says it is judged after those turns and not rejected for leaning on them (since v0.3.34).
+
 Argilla is where **a hundred of those decisions get made in a row** instead of
 one at a time through a table.
 

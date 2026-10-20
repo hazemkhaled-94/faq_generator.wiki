@@ -279,7 +279,7 @@ of its passages.
 | `GET /questions/{id}` | One question with the facts it was written from |
 | `GET /questions/plan` | What the next run is configured to write: the mixes, the shares and the answer bounds |
 | `GET /questions/quality` | How many hold up, which gate stopped the rest, the coverage and the level spread |
-| `GET /questions/export` | The same selection as an `.xlsx` workbook |
+| `GET /questions/export` | The same selection as an `.xlsx` workbook; since v0.3.34 a Kind column (single, needs_both, compound) follows Type |
 | `PATCH /questions/{id}` | Accept or reject one |
 | `GET /questions/status` | The queue depth |
 | `POST /questions/{action}` | `start`, `stop`, `retry`, `rerun`, `reclaim` |

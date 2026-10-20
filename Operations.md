@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.34
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. The workbook gains a Kind column on its next export. Existing Argilla question datasets lack the `thread` field and the `turn` metadata: recreate the dataset to get them.
+
 ### Upgrading to v0.3.33
 
 ```bash
