@@ -195,6 +195,8 @@ Passages are paired by the documents' own links (`extraction/links.py`), per lan
 
 See [What Is A Fact](What-Is-A-Fact#bridges) for how one is judged.
 
+Since v0.3.23 a bridge's fact row keeps its reading in `facts.bridge`: the relation the model named (`defines`, `limits`, `consequence`, `applies`, `parallel` or `contrast`), the question it was tested with and the short answer, refused bridges included, so `make extract-revalidate` re-tests the same thing. The six relations are held in one table, `llm/spans.py`, read by the bridge pass and by the question checker. A bridge written before v0.3.23 has no reading until `make extract-bridge FORCE=1` rewrites it.
+
 For a bridge's words and numbers, the heading trail and the title of each cited passage count as carried text, as they do for an atomic fact. A bridge whose statement writes a cited passage's numbered heading whole (the label word directly followed by its number, "Section 7") is refused as `not_bridging`: it is a claim about the document.
 
 Re-running the pass **replaces** what the previous one wrote rather than

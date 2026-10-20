@@ -260,6 +260,16 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.23
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+make schema
+```
+
+`make schema` applies one migration: it adds `facts.bridge`, empty on every row, with no backfill, and constrains it to a bridge. Bridges written before it stay empty until `make extract-bridge FORCE=1` rewrites them. Nothing else changes: no prompt version moves and no stored verdict moves.
+
 ### Upgrading to v0.3.22
 
 ```bash

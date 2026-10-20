@@ -79,6 +79,7 @@ Two stages own different columns of this one row. Chunking reads
 | Column | Holds |
 |---|---|
 | `kind` | `atomic`, `summary`, `outline`, `bridge` |
+| `bridge` | Nullable JSONB (v0.3.23): `{relation, question, answer}`, what a bridge was named and tested with, refused bridges included. NULL on every other fact and on a bridge written before the column; a CHECK lets only a bridge carry it |
 | `statement` | What the model (or the cell reader) wrote |
 | `evidence_text` | The cited spans joined in position order |
 | `extraction_method` | Which reader produced it |
@@ -269,7 +270,7 @@ A revision's docstring says **why**, not what — the diff says what.
 head the code carries: until they match, `/status` says so and no queue
 claims anything.
 
-### The nineteen revisions
+### The twenty revisions
 
 Oldest first, in the order the chain applies them. The three v0.2.2 adds
 change column comments only: no table, column or constraint moves, and each
@@ -296,6 +297,7 @@ downgrades cleanly.
 | `20261013_1210_a_capped_prompt_names_its_floor.py` | Comments only: `facts.prompt_version` and `prompts.version` name the capped atomic prompt as `10+cap4` |
 | `20261018_1200_passages_comment_says_what_a_rechunk_keeps.py` | Comment only: the `passages` table says a re-chunk keeps every passage it cuts again unchanged |
 | `20261019_2300_question_kind.py` | Adds `questions.kind` (`single`, `needs_both`, `compound`, `false_premise`), `NOT NULL` with a CHECK, backfilled from `passage_scope` in the table and in archived question payloads; the downgrade takes the key out of the payloads again |
+| `20261020_0100_a_bridge_keeps_its_reading.py` | Adds `facts.bridge`, a nullable JSONB column holding a bridge's `{relation, question, answer}`, NULL on every other fact and on every bridge already stored, with a CHECK that only a bridge carries it |
 
 ## Connections
 
