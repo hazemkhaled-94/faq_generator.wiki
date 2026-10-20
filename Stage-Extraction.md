@@ -198,6 +198,8 @@ strided over the whole topic rather than taken from its start.
 
 See [What Is A Fact](What-Is-A-Fact#bridges) for how one is judged.
 
+For a bridge's words and numbers, the heading trail and the title of each cited passage count as carried text, as they do for an atomic fact. A bridge whose statement writes a cited passage's numbered heading whole (the label word directly followed by its number, "Section 7") is refused as `not_bridging`: it is a claim about the document.
+
 Re-running the pass **replaces** what the previous one wrote rather than
 adding to it. So it **refuses, deleting nothing, while an accepted question
 cites a bridge in scope**; `make extract-bridge FORCE=1` replaces them anyway,

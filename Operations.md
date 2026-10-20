@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.15
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. `make extract-revalidate` judges the stored bridges again under the new rule, with no model call: on the v0.3.12 build 6 become validated and 5 change their refusal to `not_bridging`; none validated is refused.
+
 ### Upgrading to v0.3.14
 
 ```bash
