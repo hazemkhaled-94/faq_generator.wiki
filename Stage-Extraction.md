@@ -211,6 +211,8 @@ one question first, and deletes nothing if the model does not answer.
 > each cross-document bridge in hand and no way to write it again. It costs
 > more and it finishes what it starts.
 
+> **Known issue (v0.3.27): a bridge pass scoped to some topics may drop cross-topic bridges headed in other topics.** Clearing removes every bridge resting on a scoped passage, but the pass re-reads only the scoped heads, so a cross-topic bridge headed elsewhere is not written again. Re-run the bridge pass unscoped. The default, unscoped path is not affected.
+
 ## Replaying without redoing
 
 | Command | Does | Calls the model |

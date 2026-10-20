@@ -46,6 +46,7 @@ make questions-balance    # draw the release out of everything accepted
 | Gate | `answer_incomplete` reads a recovery without the numbers and bullets that mark its list items (`1.`, `2)`), so they are no longer figures the key lacks; a figure inside an item still counts (v0.3.24). A dash range's unit (`cm` in `1–3 cm`) comes back by its surface form or its lemma, whatever part of speech the tagger gives it on either side |
 | Gate | The re-check (`make questions-reverify`, and the first step of `make questions-balance`) holds a stored question to the kind it was written as (v0.3.25), so a compound question is not refused for its two question words while a single-passage row with two questions still is. It cannot re-run a compound question's half checks: the halves are not stored |
 | Plan | `QUESTIONS_KIND_MIX` defaults to `needs_both:5,compound:1` (v0.3.26): about one spanning slot in six is dealt as a compound question; `needs_both:1` turns it off. Its path through the deal is not calibrated |
+| Release | The draw scans sizes down from the largest the pool's supply of each band, kind and language allows and keeps the first that fills, instead of bisecting (v0.3.27): a size can fill where a larger one does not, and 43 of 100 hash salts of the v0.3.12 pool released under 200 rows, none do now |
 
 ## Changed in v0.3.0
 

@@ -109,6 +109,30 @@ and reachable through `passages.doc_item_refs`.
 
 Not modelled, because no document in the reference corpus has any.
 
+### Questions that need three passages
+
+**No question cites three passages, and none is made to need three.** A
+question is single- or two-passage, and a bridge rests on two passages. A
+three-passage question would take one of three shapes: a chain, where one
+passage defines the subject of a second whose rule depends on a third; an
+intersection, where a case meets conditions from three passages; or a
+comparison or total across three cases. It is only worth its label if a test
+shows that no two of its passages answer it: the per-passage recovery run with
+each passage left out in turn, at about USD 0.54 to 0.97 per build.
+
+That test is the two-passage check run three times over, and the two-passage
+check does not yet separate honest questions from padded ones. In the v0.3.13
+cycle, no recall rule tried on 31 honest and 45 padded questions kept 75% of the
+honest ones two-passage while relabelling 70% of the padded ones.
+
+Once it does, the first shape to build is a comparison or a total across three
+sections under one parent heading, made at the question stage. A total can be
+checked without a model call: each cited passage must hold one of its numbers.
+The Laws of the Game hold 36 (German) and 37 (English) parent headings with
+three or more such sections. They hold only 12 and 15 directed chains of
+references, nearly all of them through a passage that only lists headings, and
+whose middle passage a chatbot does not need.
+
 ## Language limits
 
 ### Two languages

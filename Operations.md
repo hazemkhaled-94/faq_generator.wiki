@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.27
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. Rerun `make questions-balance` to redraw the release; no extraction or question stage needs rerunning. A pool whose stored hash already filled (v0.3.12's did, at 395 rows) is released the same. The draw takes longer on a large pool, seconds at one or two thousand rows. Known issue: a bridge pass scoped to some topics may drop cross-topic bridges headed in other topics; re-run the bridge pass unscoped.
+
 ### Upgrading to v0.3.26
 
 ```bash

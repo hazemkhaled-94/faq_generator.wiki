@@ -739,6 +739,8 @@ from supplying its share, and that is a property of the run rather than a
 number to pick. The command reports its spread over every share, the
 languages included, and any quota the pool came up short on.
 
+Since v0.3.27 the draw **scans sizes down** from the largest the pool's supply of each band, kind and language allows, and keeps the first that fills. It used to bisect, which assumes a size fills whenever a larger one does; a thread's follow-ups overfill their kind, so that is not so, and on the v0.3.12 pool 43 of 100 hash salts released under 200 rows. A pool whose stored draw already filled is released the same. The scan takes seconds at one or two thousand rows and minutes at ten thousand.
+
 Nothing is deleted. The draw **re-checks first**, as `questions-reverify`
 does, so a question that no longer passes the free gates is rejected before it
 can be drawn. Beyond that, a release is a **column on the rows already
