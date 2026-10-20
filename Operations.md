@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.13
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. The rebuild installs aiohttp 3.14.4 in the API image and the workers, which fixes three advisories published against 3.14.3. Nothing else changes and no stored data moves.
+
 ### Upgrading to v0.3.12
 
 ```bash
