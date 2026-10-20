@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.25
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. `make questions-reverify` now holds a stored question to its stored kind, so a compound question is no longer rejected for its two question words. It cannot re-check a compound question's two halves, which are not stored; only the two-question-word refusal is skipped for it.
+
 ### Upgrading to v0.3.24
 
 ```bash

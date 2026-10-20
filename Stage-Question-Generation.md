@@ -44,6 +44,7 @@ make questions-balance    # draw the release out of everything accepted
 | Deal | A `compound` slot (v0.3.22, off by default) is dealt the passage of its topic and its bridges that shares least with its head, skipping the floor that asks a partner to meet its head, and asks two separate things joined by "and", one answered by each passage alone; a slot whose sample holds one passage is written as `single` |
 | Gate | A compound question returns its two halves, each recovered from its own passage alone; it is refused as `wrong_type` when it claims a relation between them by a word that joins them (not by one a half asks with itself, such as `total`), and its key is held to its answer form one half at a time. Stored as kind `compound`, banded medium; two verifier reads, no round trip (writer prompt 16) |
 | Gate | `answer_incomplete` reads a recovery without the numbers and bullets that mark its list items (`1.`, `2)`), so they are no longer figures the key lacks; a figure inside an item still counts (v0.3.24). A dash range's unit (`cm` in `1–3 cm`) comes back by its surface form or its lemma, whatever part of speech the tagger gives it on either side |
+| Gate | The re-check (`make questions-reverify`, and the first step of `make questions-balance`) holds a stored question to the kind it was written as (v0.3.25), so a compound question is not refused for its two question words while a single-passage row with two questions still is. It cannot re-run a compound question's half checks: the halves are not stored |
 
 ## Changed in v0.3.0
 
