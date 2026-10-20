@@ -185,6 +185,8 @@ under a database lock, so two workers never run it at once.
 
 > **Since v0.3.10** a statement the model wrote that the checker refuses as `not_atomic` is sent back once per passage under the repair prompt; what comes back faces every check, the duplicate gate and the cap, and the refusal is stored as it was. A condition the parser hangs as a conjunct ("but only if", "es sei denn, A und B") no longer counts as a second claim.
 
+> **Since v0.3.14** a fact the repair call wrote skips the cap: the passage's room counted the refused statement once. A piece still joining two claims is refused again and not sent back.
+
 ## Step 7 — The bridge pass
 
 Since bridge prompt 5 (v0.3.9) a bridge is a claim in which one excerpt changes what the other says: it defines the other's term, limits or excepts its rule, or states what follows from it. Two facts set side by side are the prompt's wrong example.

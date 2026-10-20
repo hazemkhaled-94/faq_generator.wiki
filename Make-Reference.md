@@ -240,7 +240,7 @@ Nine operations re-derive what a stage computed, over rows already stored,
 | Target | Does | Model call |
 |---|---|---|
 | `make extract-revalidate` | Judges every stored fact again. No statement changes — only what the checks read off one | **no** |
-| `make extract-recap` | Re-applies the atomic cap `EXTRACTION_MIN_OTHER_SHARE` works out to, never below a passage's own sentences and list items. A corpus extracted before the cap existed is re-balanced in seconds rather than re-read over hours | **no** |
+| `make extract-recap` | Re-applies the atomic cap `EXTRACTION_MIN_OTHER_SHARE` works out to, never below a passage's own sentences and list items, and also gives back the repair pieces an earlier cap refused. A corpus extracted before the cap existed is re-balanced in seconds rather than re-read over hours | **no** |
 | `make extract-dedup` | Re-decides every stored `duplicate` refusal under today's rule, and takes out the citations an earlier version's refusal added to the fact it repeated. A refusal the rule would no longer make — another number, another language or kind, a cosine under `EXTRACTION_DUPLICATE_COSINE` — is given back as it was judged when extracted, and the passages of the ones given back, and no others, are then re-judged and re-capped. New in v0.2.2 | **no** |
 | `make extract-embed` | Writes the vectors onto passages and facts already stored, at the speed of the embedding model. It does **not** apply the dedup gate: a fact accepted before that gate existed was accepted | **no** |
 | `make chunk-revocabulary` | Re-reads every passage's language and vocabulary. Only `language` and `lemmas` change | **no** |

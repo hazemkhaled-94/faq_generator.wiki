@@ -260,6 +260,17 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.14
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting.
+
+**The cap and the repair pieces.** A fact the repair call wrote for a statement refused as `not_atomic` no longer competes for its passage's atomic cap. `make extract-recap` gives back the repair pieces an earlier cap refused, with no model call; on the v0.3.12 build it frees all 65 `over_cap` refusals. Run `make extract-dedup` after it. A full re-extraction gives the same for new rows but asks the model again for every passage, which `make extract-recap` does not.
+
 ### Upgrading to v0.3.13
 
 ```bash
@@ -612,7 +623,7 @@ commands that call no model come first:
 |---|---|---|
 | `make extract-dedup` | no | Duplicate refusals the new rule would not make are given back, with their passages re-judged and re-capped, and fold citations come off the facts they were written onto |
 | `make extract-revalidate` | no | Facts refused for a pronoun their own statement resolves are validated |
-| `make extract-recap` | no | The atomic cap, now never below a passage's sentences plus list items |
+| `make extract-recap` | no | The atomic cap, now never below a passage's sentences plus list items, and the repair pieces an earlier cap refused given back |
 | `make questions-rescore` | no | Each question's scope and difficulty, from the facts it cites now. Run it after `extract-dedup` and before re-verify, and not after any other re-run: there it would hide a question that lost a fact |
 | `make questions-reverify` | no | The new gates, on every accepted question. It only rejects |
 | `make questions-rejudge` | yes, the verifier | The `settles` judgement, on every accepted unanswerable question |
