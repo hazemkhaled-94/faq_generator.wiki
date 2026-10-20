@@ -260,6 +260,16 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.20
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+make schema
+```
+
+`make schema` applies one migration: `questions.kind`, `NOT NULL` and one of `single`, `needs_both`, `compound`, `false_premise`, backfilled `needs_both` where the passage scope is `multi_passage` and `single` otherwise (176 `needs_both` on the accepted answerable rows of the v0.3.12 build). The same migration backfills the question payloads in wipe archives made before the column existed, so an older archive still restores. Nothing else changes: no prompt version moves, no stored verdict moves, and `QUESTIONS_KIND_MIX` is optional and defaults to `needs_both:1`, which is the plan of v0.3.19. The questions page shows the kind.
+
 ### Upgrading to v0.3.19
 
 ```bash

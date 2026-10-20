@@ -150,6 +150,7 @@ documents.
 | `difficulty` | **Derived** from the five points |
 | `planned_difficulty` | What the plan asked for. Disagreeing is a measurement, not a fault |
 | `passage_scope`, `document_scope`, `topic_scope` | The three criteria |
+| `kind` | `single`, `needs_both`, `compound` or `false_premise`, `NOT NULL` (v0.3.20). What the question was written as, backfilled from `passage_scope`; `make questions-rescore` narrows it to `single` when the citations rest on one passage |
 | `follows_id`, `thread_position` | The follow-up thread |
 | `language` | |
 | `embedding` | `vector(1024)`, served by an HNSW index |
@@ -268,7 +269,7 @@ A revision's docstring says **why**, not what — the diff says what.
 head the code carries: until they match, `/status` says so and no queue
 claims anything.
 
-### The eighteen revisions
+### The nineteen revisions
 
 Oldest first, in the order the chain applies them. The three v0.2.2 adds
 change column comments only: no table, column or constraint moves, and each
@@ -294,6 +295,7 @@ downgrades cleanly.
 | `20261013_1200_a_refusal_cites_nothing.py` | Comment only: `fact_passages.position` says what a later position on an atomic fact, a summary or an outline is |
 | `20261013_1210_a_capped_prompt_names_its_floor.py` | Comments only: `facts.prompt_version` and `prompts.version` name the capped atomic prompt as `10+cap4` |
 | `20261018_1200_passages_comment_says_what_a_rechunk_keeps.py` | Comment only: the `passages` table says a re-chunk keeps every passage it cuts again unchanged |
+| `20261019_2300_question_kind.py` | Adds `questions.kind` (`single`, `needs_both`, `compound`, `false_premise`), `NOT NULL` with a CHECK, backfilled from `passage_scope` in the table and in archived question payloads; the downgrade takes the key out of the payloads again |
 
 ## Connections
 

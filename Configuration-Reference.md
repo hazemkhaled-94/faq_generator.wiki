@@ -278,6 +278,7 @@ ones that decide what a run costs:
 | `QUESTIONS_PER_TOPIC` | **This × the topic count is what a run costs, twice over** |
 | `QUESTIONS_FACT_SAMPLE` | Facts offered per call, divided between the passages the sample holds |
 | `QUESTIONS_TYPE_MIX` | Which of the thirteen kinds, in what proportion. A kind at weight 0 is not written |
+| `QUESTIONS_KIND_MIX` | Optional (v0.3.20). How the questions that span passages are shared among the kinds of question, `kind:weight`; default `needs_both:1`. A kind that deals one passage is refused |
 | `QUESTIONS_DIFFICULTY_MIX` | Which bands the plan aims for |
 | `QUESTIONS_UNANSWERABLE_SHARE` | What share are **attempted** with no answer. An input share, not an output one: their gates refuse a large part of what is attempted, so set it above the share the release is meant to hold. `QUESTIONS_RELEASE_UNANSWERABLE` is the ceiling on the release itself |
 | `QUESTIONS_FOLLOWUP_SHARE` | What share of the accepted, answerable **roots** get a thread |

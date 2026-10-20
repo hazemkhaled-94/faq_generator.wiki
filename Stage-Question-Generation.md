@@ -39,6 +39,7 @@ make questions-balance    # draw the release out of everything accepted
 | Plan | An unanswerable slot is written only as a factoid, entity or reason question, those the mix weights above 0, in mix order (v0.3.17); a mix with none writes the slot answerable in its allocated kind |
 | Gate | The round trip reads a range written with a dash (`68–70 cm`) as asserting both ends, so a recovery giving each end (`between 68 cm and 70 cm`) holds it (v0.3.18); a key naming one figure does not hold a range |
 | Gate | `answer_incomplete`: the share test fires first (v0.3.19); the key is refused only when the recovery also names an item the key and the question lack (a conjunct, a marked line, a `;` part, a digit figure, the direct object of a coordinated verb phrase) |
+| Plan | Every slot carries a kind, `single` or `needs_both` today, held in `question_generation/kinds.py` (v0.3.20); the kind, not the count of cited passages, chooses the writer's instruction and response shape and the checks a draft gets, and is stored in `questions.kind`. No plan, prompt or verdict changed |
 
 ## Changed in v0.3.0
 
@@ -313,6 +314,7 @@ restart.
 | `QUESTIONS_FACT_SAMPLE` | How many facts are offered per call, divided between the passages the sample holds |
 | `QUESTIONS_SAMPLES_PER_PASSAGE` | How many times one passage is dealt before the stride moves on |
 | `QUESTIONS_TYPE_MIX` | Which kinds are planned and in what proportion. A weight of 0, or a name left out, is **never planned**; a follow-up takes its kind from `QUESTIONS_FOLLOWUP_TYPES` instead. Since v0.2.2 an answerable `reason` slot whose topic states no reason is written as another kind of the mix, and the swap is logged |
+| `QUESTIONS_KIND_MIX` | New in v0.3.20, optional: `kind:weight`, how the questions that span passages are shared among the kinds of question (`needs_both` today). Defaults to `needs_both:1`, the plan of v0.3.19. A kind that deals one passage is refused |
 | `QUESTIONS_DIFFICULTY_MIX` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
 | `QUESTIONS_ANSWER_CHARS` | Shortest and longest target answer per form |
 | `QUESTIONS_EXPLANATION_CHARS` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
