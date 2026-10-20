@@ -4,6 +4,36 @@ Everything here is **known, recorded and deliberate**. Most are properties of
 the approach rather than defects. Defects in what a run produced are in
 [`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
 
+## Closed from v0.3.13 to v0.4.0
+
+Two reviews of the v0.3.12 build, and a hunt for bugs on the top of the stack
+that followed them, were fixed one group to a release. What each defect was,
+what the fix does and what it measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md);
+the figures are in [Measurements](Measurements#the-v0313-to-v040-cycle-replays-and-calibrations).
+No rebuild of the Laws of the Game corpus was made on this code: the figures are
+offline replays and calibrations of single model readings. In short:
+
+- **Parsing and chunking** keep a hyphen a font draws as U+00AD, a table's
+  group row and a wrapped label, a table's footnote and its lead-in, split a
+  chunk where its prose changes language, start a chapter at its own heading,
+  and name an image-only page instead of losing it.
+- **Extraction** no longer lets a repair piece compete for the per-passage cap,
+  pairs bridges by the documents' own links across topics, stores a bridge's
+  relation, keeps a narrowed bridge pass from deleting what it cannot rewrite,
+  and reads polite Sie, exceptive clauses, German dies, one value written two
+  ways and counts written out past twelve.
+- **Question generation** gives every question a kind, writes compound
+  questions in about one spanning slot in six, never lets a compound or
+  unanswerable sample rest on a bridge, and keeps a question two-passage only
+  when each passage holds a part of its answer the other does not.
+- **The release** scans sizes down instead of bisecting, counts only the rows a
+  draw can take, and takes a question's follow-ups out with it.
+- **Topics, review, frontend and API**: labels keep a subject, a small language
+  keeps topics, the review record carries kind and thread, the listings keep
+  the picked row, and a rerun of the assessment refuses to wipe verdicts it
+  cannot redo.
+
 ## Closed in v0.3.0
 
 v0.3.0 fixed the defects a hand review of the v0.2.2 rebuild traced to their
@@ -79,10 +109,14 @@ below, under its stage, marked **Open after v0.2.2**.
 
 ### OCR
 
-**Scanned documents are refused rather than parsed.** A document whose
+**Scanned documents are refused rather than parsed, and a scanned page inside
+a digital document is named, not read.** A document whose
 characters-per-page falls below `PARSING_OCR_CHAR_THRESHOLD` is refused
 *where the reason is still known*, rather than as "no extractable body text"
-three steps later.
+three steps later. Since v0.4.0 a partly scanned PDF is parsed for
+its text pages, and each image-only page (no text, pictures covering at least
+half of the page) is named in a warning, in the stored parse's
+`image-only-pages` metadata and in the document's parsing error; its content is still lost. The page numbers are also written to the document's parsing error when the parse completes, so the documents page (its Parsing error row), the API and `make parse-status` show them; a re-parse clears the note.
 
 There is a placeholder in
 `backend/preprocessing/parsing/pipelines/pdf.py`, and
@@ -117,21 +151,72 @@ three-passage question would take one of three shapes: a chain, where one
 passage defines the subject of a second whose rule depends on a third; an
 intersection, where a case meets conditions from three passages; or a
 comparison or total across three cases. It is only worth its label if a test
-shows that no two of its passages answer it: the per-passage recovery run with
-each passage left out in turn, at about USD 0.54 to 0.97 per build.
+shows that no two of its passages answer it.
 
-That test is the two-passage check run three times over, and the two-passage
-check does not yet separate honest questions from padded ones. In the v0.3.13
-cycle, no recall rule tried on 31 honest and 45 padded questions kept 75% of the
-honest ones two-passage while relabelling 70% of the padded ones.
+**That test now exists for two passages.** v0.3.35 shipped the needs_both
+check: one verifier call lists the parts of a question's answer and quotes
+every cited passage that states each, code finds the quotes, and a passage is
+needed only if it holds a part no other cited passage holds. On labelled rows
+it keeps 30 of 31 honest two-passage questions and relabels 33 of 45 padded
+ones on the v0.3.12 build, and 23 of 23 and 25 of 30 on the v0.3.0 build,
+for about USD 0.45 to 0.5 a build ([Measurements](Measurements#the-v0313-to-v040-cycle-replays-and-calibrations)).
+Nothing in the reading is limited to two passages (it already lists every
+passage it is shown), so the first shape below can be tested with the same
+call over three passages, where the older plan was three leave-one-out reads
+at USD 0.54 to 0.97 a build. It has not been run on three.
 
-Once it does, the first shape to build is a comparison or a total across three
-sections under one parent heading, made at the question stage. A total can be
-checked without a model call: each cited passage must hold one of its numbers.
-The Laws of the Game hold 36 (German) and 37 (English) parent headings with
-three or more such sections. They hold only 12 and 15 directed chains of
-references, nearly all of them through a passage that only lists headings, and
-whose middle passage a chatbot does not need.
+What it leaves, and so what stands between the check and a three-passage
+question, is the bridge: a question that cites a bridge fact keeps both of the
+bridge's passages, because the fact rests on two and `question_facts` has no
+passage column to say which passage a question used. Of the padded questions
+still citing two passages after the check, 56 of 71 (v0.3.12 pool) and 21 of 37
+(v0.3.0 pool) cite a bridge. Refusing them would fail the tightening rule (padded
+rows are about 81% usable); relabelling them needs a column the data model does
+not hold.
+
+The first shape to build is a comparison or a total across three sections under
+one parent heading, made at the question stage. A total can be checked without a
+model call: each cited passage must hold one of its numbers. The Laws of the Game
+hold 36 (German) and 37 (English) parent headings with three or more such
+sections. They hold only 12 and 15 directed chains of references, nearly all of
+them through a passage that only lists headings, and whose middle passage a
+chatbot does not need.
+
+### A bridge test at extraction
+
+**Deferred in this cycle.** Testing every bridge when it is written for needing
+both passages would close the bridge-cited padding above at its source. The
+reading of the needs_both check can be reused for it, but session A's version
+refused 5 of 16 correct bridges (the bar was at most 15%) and kept only 11.5
+correct bridges per 100 calls: in three of the five the probe question was
+answered whole by one passage, so the probe's form, not the test, was wrong.
+Bridge prompt 8, which writes a probe form for each relation, was built and
+calibrated on 80 pairs and did no better than the shipped prompt 6 on the same
+pairs (50% correct against 53%; 22% of correct parallel and contrast bridges
+refused as spread against a bar of 15%; 12 of 16 drift controls repeated against
+13). The next attempt needs probes written per relation that a blind reader
+confirms before any bridge is tested against them.
+
+### Compound questions are calibrated on pairs, not through the deal
+
+Compound questions are dealt by default from v0.3.26. Their quality bars were
+missed on the pairs they were calibrated on (75% usable against 80%, keys right
+68% against 75%) and their path through the real deal was never calibrated; a
+compound question's two halves are not stored, so a re-check cannot re-run the
+per-half checks. The first full build on this code measures them.
+
+### Two writer features for two-passage questions were dropped
+
+A writer that returns the key as parts tagged by passage (design a) and the
+two writer-side features of session A (`fix/two-passage-writer` and its second
+version) were each analysed offline against the needs_both check, which
+relabels after writing. None is built: the check already is a per-part test, design (a) would
+cost about USD 0.9 to 1.0 a build against 0.45 to 0.5 for no better accuracy,
+and what the check leaves (bridge-cited rows) no writer reaches.
+
+### Questions on a false premise
+
+**A question that rests on a plausible misreading of one passage, keyed with the correction the passage states, is not written yet.** Session A's version failed its bars. The redesign (F1) builds the premise from one passage's plausible misreading (a dropped condition, a misremembered number, a scope stretched too far) and accepts a question only when the settles reading refutes the premise with a quote the passage holds. Its first fixture run accepted 1 of 4; it is being recalibrated for the release after v0.4.0 and ships at weight 0 if it passes. `QuestionKind.FALSE_PREMISE` stays named in the schema for it.
 
 ## Language limits
 
@@ -185,6 +270,15 @@ a visible line or inside a large letter's box goes too. A label printed in
 view is still body text, and the chunker keeps all body text. See
 [docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#signal-diagram-labels-become-passage-text).
 
+### Text inside a picture reaches no passage
+
+**Deferred in v0.3.32.** Text a converter nests in a picture is not written
+into any passage. Writing it was built and measured on the 30 football PDFs: it
+changed 171 passages, and about 90% of the added lines were diagram labels,
+about 8% page numbers and only about 14 passages held a real sentence, so it was
+dropped. Banner text needs a filter that tells it from labels and furniture
+before it can be kept.
+
 ## Extraction limits
 
 ### A fact may drop its sentence's scope
@@ -210,14 +304,21 @@ far more restatements of one rule apart than distinct rules it saved
 
 ### A spelled-out number counts as a unit
 
-**Narrowed in v0.3.0, open for bridges.** A fact drawn from one passage reads
-a number word as its figure wherever the language's number-word table names it
-— German and English, up to twelve, ordinals included — so `two parties` drawn
-from a source writing `2 parties` validates. A bridge's check reads its cited
-sentences alone and no number word as a figure, and spaCy's `like_num` is true
-of *two*, so the same claim written as a bridge is still refused as an
-unsupported addition. Outside the table a number word is read as written, for
-any fact.
+**Narrowed in v0.3.0 and v0.3.33, open for German counts and for bridges.** A
+fact drawn from one passage reads a number word as its figure wherever the
+language's number-word table names it: German and English, composed to 99
+(German to 999 and the thousands), ordinals included, so `two parties` or
+`thirty days` drawn from a source writing `2 parties` or `30 days` validates.
+A bridge's check reads its cited sentences alone and no number word as a
+figure, so the same claim written as a bridge is still refused as an
+unsupported addition. Outside the table a number word is read as written.
+
+**A German spelled count read as a unit is deferred (llm-nlp-12).** A fact
+whose count the cited sentence lacks but the passage states would be refused
+by that tightening: on the scoreboard it refuses 5 more German facts, 4 of which
+readers judged correct, and orphans 13 questions. It needs a reading of the
+passage's own count, not the bare spelled word. The English `one of the same
+price`, which the tagger tags as a number, stays refused for the same reason.
 
 ### A bridge cannot aggregate
 
@@ -360,14 +461,27 @@ to order by. The levers are upstream.
 
 ### Unanswerable questions are not released
 
-**Open after v0.3.0.** The `settles` judgement that keeps a question written
-to have no answer still reads too many of the ones the material does
-answer as silent, and a second opinion from another model narrowed that but
-did not close it ([the rates](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#unanswerable-questions-the-passages-answer)).
-A release holding such questions would
-test a chatbot for saying no to questions it should answer, so
-`QUESTIONS_RELEASE_UNANSWERABLE` ships at 0 until the rate is at or below
-0.15 in every release language.
+**Open after v0.3.0, and the redesign tried in this cycle failed.** The
+`settles` judgement that keeps a question written to have no answer still
+reads too many of the ones the material does answer as silent, and a second
+opinion from another model narrowed that but did not close it ([the
+rates](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#unanswerable-questions-the-passages-answer)).
+v0.3.17 writes an unanswerable slot only as a factoid, entity or reason
+question, and v0.3.30 deals one only facts resting on one passage. The writer
+fix of the previous cycle was found not to work as predicted: of 35 drafts the
+passages answer, three readings of the same kind had already called every one
+silent, and a further reading catches only 9 to 20% of such a leftover set. A
+new settles prompt (7) that lists and quotes the passage's statements about the
+asked case flagged 4 of 20 such drafts; in 16 the reader listed only silent
+statements while its own replies said the passages give no answer. It was not
+shipped.
+
+A release holding such questions would test a chatbot for saying no to
+questions it should answer, so `QUESTIONS_RELEASE_UNANSWERABLE` ships at 0 until
+the rate is at or below 0.15 in every release language. **Two decisions are
+open and are the user's**: release only the unanswerable questions a person
+confirmed or write unanswerable slots as reason questions only, a type on which the
+writer fails less often.
 
 ### Heading levels read off numbering out of sequence
 
@@ -441,6 +555,32 @@ upgrade.
 | Label carry-over | Greedy; a label can land on the second-best topic | Solve as an assignment problem |
 | `pyLDAvis.js_PCoA` | `np.linalg.eig` on a symmetric matrix returns complex values | `eigh` |
 | Relevance log-of-zero | Every divide-by-zero inside `pyLDAvis.prepare` is silenced, not only that one | Floor the topic-term matrix at an epsilon before the call |
+
+## The next cycle
+
+In the order the evidence points to:
+
+1. **A full build on this code.** Nothing since v0.3.12 has been built end to
+   end. It would measure what only replays and calibrations have shown: the
+   needs_both check's effect on the stored two-passage share and the weld rate,
+   compound questions through the real deal, and the release size.
+2. **Padded questions that cite a bridge.** The largest part of what the
+   needs_both check leaves. It needs either a passage column on
+   `question_facts` or a bridge written so that it states what only each of
+   its passages holds; the second is what a bridge test at extraction would
+   enforce.
+3. **A bridge prompt written per relation, with its probes confirmed by a blind
+   reader**, then the bridge test at extraction on top of it.
+4. **Questions that need three passages**, starting with a comparison or total
+   across three sections under one parent, tested by the needs_both reading over
+   three passages.
+5. **Unanswerable questions**: the two decisions above, then a release at a
+   rate the user accepts.
+6. **A reading of the passage's own count** for German spelled counts
+   (llm-nlp-12), and a picture-text filter.
+7. **The review's 38 open low findings** (NUL bytes in request bodies, text
+   handed unescaped to the page tables and a few abbreviation cuts are the
+   main ones): each is small and none changes a stored row on its own.
 
 ## Not planned
 
