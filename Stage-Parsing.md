@@ -144,6 +144,8 @@ comes from the first and its `table_cells` from the second.
 one no quote of it can match, and the evidence gate reports that as the model
 inventing a quote.
 
+**Since v0.3.31, a hyphen a font draws as U+00AD is kept.** A font that maps its hyphen glyph to the soft-hyphen code turned *3-5 Werktage* into *35 Werktage*; U+00AD is now spelled `-` before a space, a digit or a capital and dropped everywhere else (a soft hyphen inside a word, in any script, and one after a hyphen). In a table, a label alone on a row joins the row below only when it ends on a word that cannot end a label (an article, preposition or conjunction, from a per-language table) or exactly one lower-case-labelled row with data follows, so a group row such as *Cards* over *debit card* and *credit card* stays its own row; a label-only row that opens in lower case, or closes the bracket the label above left open, joins that label, so a wrapped label's tail is not glued to the next row.
+
 ## Step 5 — Store the converted document
 
 The converter's own exported dictionary, into the `parsed` bucket, keyed by
