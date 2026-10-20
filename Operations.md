@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.19
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. The `answer_incomplete` gate refuses fewer list keys, so a build refuses fewer questions and keeps more. The rule frees questions only in a fresh question generation: `make questions-reverify` never gives back a rejected question.
+
 ### Upgrading to v0.3.18
 
 ```bash
