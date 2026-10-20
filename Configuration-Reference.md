@@ -238,7 +238,7 @@ Plus `EMBEDDING_MODEL` and `EMBEDDING_MAX_TOKENS`.
 | `EXTRACTION_MIN_OTHER_SHARE` | Floor on the non-atomic share — **which works out to the atomic cap**. Since v0.2.2 a passage's cap is **never below what it states**, its sentences and list items, so the share binds only where a model writes more facts than that. Table facts, and the facts a repair call splits out of a refused statement, are never capped. `make extract-recap` re-applies it with no model call |
 | `EXTRACTION_DUPLICATE_COSINE` | How alike two facts may be, cosine over `EMBEDDING_MODEL`, against the corpus's facts of the candidate's own language and kind and the facts of another kind its passage already kept. **The one similarity threshold in extraction**: it decides the `duplicate` refusal. Two facts naming different numbers are never twins, and since v0.2.2 a refusal writes nothing onto the fact it repeats. `make extract-dedup` re-decides the stored refusals with no model call |
 | `EXTRACTION_DUPLICATE_FLOOR` | Where the stored margin of that reading is measured from. Moves no verdict; `make confidence-recalibrate` takes every margin again after it changes |
-| `EXTRACTION_BRIDGES_PER_TOPIC` | Groups per topic. × topic count = model calls a bridge run makes |
+| `EXTRACTION_BRIDGES_PER_TOPIC` | Groups per topic. × topic count = model calls a bridge run makes. Counted on the passage heading each pair; its partner may sit in any topic of the same language |
 | `EXTRACTION_BRIDGE_PASSAGES` | Passages per group. **Must be at least 2** |
 | `EXTRACTION_MODEL` | A different reader from the rest. Unset means `LLM_MODEL` |
 | `EXTRACTION_DIGEST_MODEL` | The model the digest call goes to |

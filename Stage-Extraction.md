@@ -191,10 +191,7 @@ under a database lock, so two workers never run it at once.
 
 Since bridge prompt 5 (v0.3.9) a bridge is a claim in which one excerpt changes what the other says: it defines the other's term, limits or excepts its rule, or states what follows from it. Two facts set side by side are the prompt's wrong example.
 
-Passages are grouped by **the topic they carry most strongly**, then paired
-on their vectors: each head takes whichever unused passage it most nearly
-meets. Within a topic the documents are taken in turn, and the groups are
-strided over the whole topic rather than taken from its start.
+Passages are paired by the documents' own links (`extraction/links.py`), per language and across topics: a reference (a passage naming another section's numbered or quoted heading), a sibling (two sections under one parent heading) or a shared term (one almost no other passage uses). The model is shown the link and each excerpt's validated facts, and writes one bridge or `none`.
 
 See [What Is A Fact](What-Is-A-Fact#bridges) for how one is judged.
 
