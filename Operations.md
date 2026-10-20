@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.30
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. Stored questions stay as they are. A new `make questions` run deals the new samples; the log names each skipped slot.
+
 ### Upgrading to v0.3.29
 
 ```bash
