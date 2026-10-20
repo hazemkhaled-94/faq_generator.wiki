@@ -156,6 +156,21 @@ python -m evaluation.run --publish-prompts
 Mutually exclusive, one required. See
 [Evaluation Harness](Evaluation-Harness).
 
+### How varied the questions are
+
+```bash
+python -m assessment.run --diversity --file set.xlsx [--language CODE] [--size N]
+```
+
+How varied an exported workbook's questions are, one row per language, as
+the DataMorgana paper (Filice et al.,
+[*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
+ACL 2025 Industry Track) measures a benchmark. `--diversity` is read before
+the stage's own parser and before the `ASSESSMENT_ENABLED` check, so it runs
+with the phase off; it has no route and calls no model. `make diversity`
+wraps it. See
+[The Assessment Phase](The-Assessment-Phase#how-varied-the-questions-are).
+
 ### Archive
 
 ```bash

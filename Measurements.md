@@ -424,6 +424,27 @@ are too small to tell. The two do not measure the same thing: the checker
 asks whether a citation resolves and a gate holds, the judge whether an
 artefact reads as sound. The disagreeing pairs are the queue for a person.
 
+### How varied the questions are
+
+No run on this page has been measured for diversity yet; the figures come
+with the calibration runs. The method is the DataMorgana paper's (Filice et
+al., [*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
+ACL 2025 Industry Track, Appendix E), read by `make diversity`; what each
+metric is, is on
+[The Assessment Phase](The-Assessment-Phase#how-varied-the-questions-are).
+
+- **One language at a time.** German and English are never pooled.
+- **One size.** The metrics move with the number of questions measured, a
+  smaller set looking more varied, so a figure is given with its n and two
+  sets are compared only at the same n, drawn with `SIZE=`.
+- **The set the paper measured.** Accepted answerable questions that open
+  their thread:
+  `make questions-export FILTER="--status accepted --answerable --roots-only"`.
+  A workbook exported without that filter measures follow-ups and
+  unanswerable questions too.
+- **Punctuation stays on the word**, the same on both sides of a comparison,
+  so "card?" and "card" are two words.
+
 ## Model latency
 
 Per call, over the run:

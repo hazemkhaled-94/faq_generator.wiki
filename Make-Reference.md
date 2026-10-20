@@ -299,6 +299,22 @@ A question costs six model calls, a fact three and a topic two, so
 `assess-enrol` before `assess-start` is the difference between a few hundred
 calls and tens of thousands.
 
+### How varied the questions are
+
+| Target | Does |
+|---|---|
+| `make diversity FILE=<workbook>` | N-gram diversity, self-repetition and the word compression ratio of an exported workbook's questions, one row per language. `CODE=de` measures one language; `SIZE=200` draws that many from each, the same ones on every run, because the metrics move with a set's size. No model is asked, and the phase need not be on |
+
+```bash
+make questions-export OUT=set.xlsx FILTER="--status accepted --answerable --roots-only"
+make diversity FILE=set.xlsx SIZE=200
+```
+
+The metrics are the DataMorgana paper's (Filice et al.,
+[*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
+ACL 2025 Industry Track, Appendix E). What each one is:
+[The Assessment Phase](The-Assessment-Phase#how-varied-the-questions-are).
+
 ## Questions
 
 | Target | Does |

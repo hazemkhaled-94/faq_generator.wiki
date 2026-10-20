@@ -212,6 +212,42 @@ annotation and not the run.
 
 ---
 
+## How varied the questions are
+
+`make diversity` measures a set of questions the way the DataMorgana paper
+(Filice et al., [*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
+ACL 2025 Industry Track, Appendix E) measures a benchmark, after Shaib et al.
+([*Standardizing the Measurement of Text Diversity: A Tool and a Comparative Analysis of Scores*](https://arxiv.org/abs/2403.00553),
+2024). It reads a workbook that `make questions-export` wrote, asks no
+model, stores nothing, and runs on the host whether or not this phase is
+switched on.
+
+```bash
+make questions-export OUT=set.xlsx FILTER="--status accepted --answerable --roots-only"
+make diversity FILE=set.xlsx SIZE=200
+```
+
+| Metric | What it is | More varied when |
+|---|---|---|
+| NGD, n-gram diversity | For n = 1 to 4, the distinct n-grams over all n-grams, summed. The questions are joined end to end, so an n-gram may run from one question into the next | higher |
+| SR, self-repetition | The share of questions holding a four-word run that another question also holds | lower |
+| word-CR, compression ratio | The joined text's size over its size gzipped at level 9 | lower |
+
+Words are split at whitespace with case and punctuation kept, so "card?" and
+"card" are two words. Joining the questions with one space and gzipping at
+level 9 are this project's reading of the paper, which does not say. A
+language written without spaces between words would need its words split by
+its spaCy pipeline first; until one is, its scores mean nothing.
+
+Each language is measured on its own. The metrics move with the size of a
+set, a smaller one looking more varied, so `SIZE=` draws that many questions
+from each language, the same ones on every run, and names and leaves out a
+language that has fewer. Two sets compare only at one size. The export's
+filter chooses the set; the paper measured answerable questions, which is
+the filter above.
+
+---
+
 ## Configuration
 
 | Setting | Where | What it does |
