@@ -48,6 +48,7 @@ make questions-balance    # draw the release out of everything accepted
 | Plan | `QUESTIONS_KIND_MIX` defaults to `needs_both:5,compound:1` (v0.3.26): about one spanning slot in six is dealt as a compound question; `needs_both:1` turns it off. Its path through the deal is not calibrated |
 | Release | The draw scans sizes down from the largest the pool's supply of each band, kind and language allows and keeps the first that fills, instead of bisecting (v0.3.27): a size can fill where a larger one does not, and 43 of 100 hash salts of the v0.3.12 pool released under 200 rows, none do now |
 | Deal | A compound sample is dealt a passage's own claims and never a bridge, and its second passage is never one holding only bridges; an unanswerable slot is dealt only facts resting on one passage, and a slot with only bridges left is skipped and logged while the topic goes on (v0.3.30) |
+| Gate | The round trip reads figures as values (v0.3.33): a price of four or more digits with a fraction (`1299,99 EUR`) is one figure, the pronoun *one* is not a count, a recovery's step numbers (`Step 1:`, `Schritt 1:`, `(1) ... (2)`) are not figures the key lacks, and a list opened by an adverb (`also commissions, fees and taxes`) still names its new item |
 
 ## Changed in v0.3.0
 
