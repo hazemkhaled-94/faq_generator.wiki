@@ -197,6 +197,8 @@ one is losing part of the claim. Any other fact goes only with its **last**
 passage: a further citation is one an earlier version's duplicate refusal
 added, and the fact still rests on its own.
 
+Since v0.3.36 a third trigger, `questions_release_thread_whole` (revision `d5b2f8a60c14`), runs after an update of a question's status: when a question stops being accepted, every follow-up below it (through `follows_id`) leaves the release too, so a released thread never lacks its root, whether a person, a re-check or the fact trigger moved it. The revision also repaired threads already split when it was applied.
+
 Both triggers lock the fact or the question before deciding, so two
 deletions at once leave neither a fact with no citation nor a question with
 no fact.
