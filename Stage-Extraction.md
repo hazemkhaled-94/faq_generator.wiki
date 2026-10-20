@@ -193,6 +193,8 @@ Since bridge prompt 5 (v0.3.9) a bridge is a claim in which one excerpt changes 
 
 Passages are paired by the documents' own links (`extraction/links.py`), per language and across topics: a reference (a passage naming another section's numbered or quoted heading), a sibling (two sections under one parent heading) or a shared term (one almost no other passage uses). The model is shown the link and each excerpt's validated facts, and writes one bridge or `none`.
 
+A pass narrowed by `TOPIC`, `SHA` or `PASSAGE` clears only the bridges that open on a passage of the topics it reads again, so a bridge opening outside the scope stays (since v0.3.28), and no pass offers a pair that already holds a stored bridge, whichever side heads it.
+
 See [What Is A Fact](What-Is-A-Fact#bridges) for how one is judged.
 
 Since v0.3.23 a bridge's fact row keeps its reading in `facts.bridge`: the relation the model named (`defines`, `limits`, `consequence`, `applies`, `parallel` or `contrast`), the question it was tested with and the short answer, refused bridges included, so `make extract-revalidate` re-tests the same thing. The six relations are held in one table, `llm/spans.py`, read by the bridge pass and by the question checker. A bridge written before v0.3.23 has no reading until `make extract-bridge FORCE=1` rewrites it.

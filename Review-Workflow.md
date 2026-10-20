@@ -16,6 +16,8 @@ The number is the stage that produced the kind, the same one Phoenix's
 projects and Dagster's groups carry. The command line still takes the bare
 name: `--push facts`, not `--push 4-facts`.
 
+A `6-questions` record carries in its metadata the kind the question was written as (`single`, `needs_both`, `compound`). A compound question asks two separate things on purpose, each answered by its own passage: the guideline tells a reviewer to judge it one half at a time and to reject it if either half fails (since v0.3.28).
+
 Argilla is where **a hundred of those decisions get made in a row** instead of
 one at a time through a table.
 
