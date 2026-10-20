@@ -41,6 +41,8 @@ make questions-balance    # draw the release out of everything accepted
 | Gate | `answer_incomplete`: the share test fires first (v0.3.19); the key is refused only when the recovery also names an item the key and the question lack (a conjunct, a marked line, a `;` part, a digit figure, the direct object of a coordinated verb phrase) |
 | Plan | Every slot carries a kind, `single` or `needs_both` today, held in `question_generation/kinds.py` (v0.3.20); the kind, not the count of cited passages, chooses the writer's instruction and response shape and the checks a draft gets, and is stored in `questions.kind`. No plan, prompt or verdict changed |
 | Plan | A question's band follows its stored kind where the kind's entry fixes one (v0.3.21): the checker's verdict and `make questions-rescore` both pass the kind. The kinds written today leave the band to the points rule, so no stored band moves |
+| Deal | A `compound` slot (v0.3.22, off by default) is dealt the passage of its topic and its bridges that shares least with its head, skipping the floor that asks a partner to meet its head, and asks two separate things joined by "and", one answered by each passage alone; a slot whose sample holds one passage is written as `single` |
+| Gate | A compound question returns its two halves, each recovered from its own passage alone; it is refused as `wrong_type` when it claims a relation between them by a word that joins them (not by one a half asks with itself, such as `total`), and its key is held to its answer form one half at a time. Stored as kind `compound`, banded medium; two verifier reads, no round trip (writer prompt 16) |
 
 ## Changed in v0.3.0
 
@@ -315,7 +317,7 @@ restart.
 | `QUESTIONS_FACT_SAMPLE` | How many facts are offered per call, divided between the passages the sample holds |
 | `QUESTIONS_SAMPLES_PER_PASSAGE` | How many times one passage is dealt before the stride moves on |
 | `QUESTIONS_TYPE_MIX` | Which kinds are planned and in what proportion. A weight of 0, or a name left out, is **never planned**; a follow-up takes its kind from `QUESTIONS_FOLLOWUP_TYPES` instead. Since v0.2.2 an answerable `reason` slot whose topic states no reason is written as another kind of the mix, and the swap is logged |
-| `QUESTIONS_KIND_MIX` | New in v0.3.20, optional: `kind:weight`, how the questions that span passages are shared among the kinds of question (`needs_both` today). Defaults to `needs_both:1`, the plan of v0.3.19. A kind that deals one passage is refused |
+| `QUESTIONS_KIND_MIX` | New in v0.3.20, optional: `kind:weight`, how the questions that span passages are shared among the kinds of question (`needs_both` and, since v0.3.22, `compound`). Defaults to `needs_both:1`, the plan of v0.3.19, so no compound question is dealt; `needs_both:5,compound:1` deals one spanning slot in six as compound. A kind that deals one passage is refused |
 | `QUESTIONS_DIFFICULTY_MIX` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
 | `QUESTIONS_ANSWER_CHARS` | Shortest and longest target answer per form |
 | `QUESTIONS_EXPLANATION_CHARS` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
