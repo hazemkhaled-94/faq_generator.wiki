@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.17
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. Only the plan of the question stage changes: a build that writes unanswerable questions plans them as factoid, entity and reason questions. Stored questions stay as they are and no prompt version moves. `QUESTIONS_RELEASE_UNANSWERABLE` stays 0.
+
 ### Upgrading to v0.3.16
 
 ```bash

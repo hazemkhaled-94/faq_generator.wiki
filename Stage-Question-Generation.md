@@ -36,6 +36,7 @@ make questions-balance    # draw the release out of everything accepted
 | Step | Change |
 |---|---|
 | Deal | A bridge fact is offered to the writer alone, whichever passage it was dealt from (v0.3.9): beside a claim of its own passage the writer joined the two. The claims it sets aside wait for their passage's next round, and a bridge the slot does not prefer waits for another slot |
+| Plan | An unanswerable slot is written only as a factoid, entity or reason question, those the mix weights above 0, in mix order (v0.3.17); a mix with none writes the slot answerable in its allocated kind |
 
 ## Changed in v0.3.0
 
