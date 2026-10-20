@@ -40,6 +40,7 @@ make questions-balance    # draw the release out of everything accepted
 | Gate | The round trip reads a range written with a dash (`68–70 cm`) as asserting both ends, so a recovery giving each end (`between 68 cm and 70 cm`) holds it (v0.3.18); a key naming one figure does not hold a range |
 | Gate | `answer_incomplete`: the share test fires first (v0.3.19); the key is refused only when the recovery also names an item the key and the question lack (a conjunct, a marked line, a `;` part, a digit figure, the direct object of a coordinated verb phrase) |
 | Plan | Every slot carries a kind, `single` or `needs_both` today, held in `question_generation/kinds.py` (v0.3.20); the kind, not the count of cited passages, chooses the writer's instruction and response shape and the checks a draft gets, and is stored in `questions.kind`. No plan, prompt or verdict changed |
+| Plan | A question's band follows its stored kind where the kind's entry fixes one (v0.3.21): the checker's verdict and `make questions-rescore` both pass the kind. The kinds written today leave the band to the points rule, so no stored band moves |
 
 ## Changed in v0.3.0
 

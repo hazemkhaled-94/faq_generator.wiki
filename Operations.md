@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.21
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. A question's band follows its kind where the kind's entry fixes one. No kind fixes a band yet, so no stored band moves and `make questions-rescore` is not needed; it is needed after a kind that fixes one ships.
+
 ### Upgrading to v0.3.20
 
 ```bash
