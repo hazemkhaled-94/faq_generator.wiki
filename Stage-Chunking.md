@@ -81,6 +81,8 @@ moves into that passage the same way, and heads every later passage that opens
 with a list item under a heading below its own, until a heading at or above
 its own depth ends what it introduces.
 
+**Since v0.3.32, a table keeps its footnote and its lead-in.** A footnote the converter attached to a table (*1) Alle Entgelte inkl. MwSt.*) is written beneath the table in its passage, unless it sits outside the body layer or is the table's caption already. A lead-in ending in a colon that introduces a table travels with every piece of it, as a list's does. Text the converter nests inside a picture (diagram labels, logos, banner text) is not written into passages: on the football PDFs it was mostly labels and page numbers.
+
 ## Step 2 — Number and count
 
 Drops chunks holding only whitespace, numbers the rest **from 1

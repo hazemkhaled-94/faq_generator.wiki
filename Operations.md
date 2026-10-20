@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.32
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. Run `make chunk-rerun`; a corpus with table footnotes or long tables under a lead-in changes its passages (none change on the football PDFs). The parse, its content hash and its language are untouched.
+
 ### Upgrading to v0.3.31
 
 ```bash
