@@ -216,7 +216,8 @@ and what the check leaves (bridge-cited rows) no writer reaches.
 
 ### Questions on a false premise
 
-**A question that rests on a plausible misreading of one passage, keyed with the correction the passage states, is not written yet.** Session A's version failed its bars. The redesign (F1) builds the premise from one passage's plausible misreading (a dropped condition, a misremembered number, a scope stretched too far) and accepts a question only when the settles reading refutes the premise with a quote the passage holds. Its first fixture run accepted 1 of 4; it is being recalibrated for the release after v0.4.0 and ships at weight 0 if it passes. `QuestionKind.FALSE_PREMISE` stays named in the schema for it.
+**A question that rests on a plausible misreading of one passage, keyed with the
+correction the passage states, is not written.** Session A's version failed its bars. The redesign builds the premise from one passage's plausible misreading (a dropped condition, a misremembered number, a scope stretched too far) and accepts a question only when the settles reading refutes the premise with a quote the passage holds. On 20 passages of the v0.3.12 corpus it accepted 4 (German 1 of 10, English 3 of 10) against a bar of 10 and 4 per language: 7 premises the passage did not refute, 5 malformed drafts, 3 the passage answered as asked and 1 that named its source. It is not merged; `QuestionKind.FALSE_PREMISE` stays named in the schema for a later design, which has to make the writer pick premises its passage plainly contradicts.
 
 ## Language limits
 
