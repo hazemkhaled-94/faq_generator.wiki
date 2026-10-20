@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.35
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. A new `make questions` run makes one more verifier call, under the new pinned prompt `verifier: stated` 1, per accepted answerable two-passage `needs_both` question (about USD 0.45 to 0.5 per build of the Laws' size). Stored questions are not rejudged.
+
 ### Upgrading to v0.3.34
 
 ```bash

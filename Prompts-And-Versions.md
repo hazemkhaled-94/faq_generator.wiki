@@ -53,6 +53,7 @@ unrelated, which is why the service is part of the key.
 | `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **15** | The retry note quotes the refused draft; the writer may set `declined`, and writes about the subject, never about the facts or the task; `perturb` shows the passage as what the chatbot will read and the passages either side of it |
 | `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | **4** | `source` is shown that a clause or a procedure a question asks about is its subject |
 | `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **6** (v0.3.12) | `settles`' role no longer says the question was written to have no answer; it writes the reply a chatbot could give before its verdict, and is shown an answer in another form than asked and a categorical rule ruling out the question's premise |
+| `questions` | verifier | `verifier: stated` | **1** (v0.3.35) | new: lists the parts of the answer and quotes every cited passage that states each; the code locates the quotes and decides which passages a `needs_both` question needs |
 | `assessment` | templates | one per kind and metric | 2 | — |
 
 A bump moves **every** prompt in its module, so a version says which module
