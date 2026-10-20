@@ -260,6 +260,15 @@ podman compose build api
 `make lock` rewrites `backend/api/requirements.lock` when the API's
 dependencies change.
 
+### Upgrading to v0.3.26
+
+```bash
+podman compose --env-file configs/env/deployment.env --env-file .env build
+make up
+```
+
+No migration and no setting. **Compound questions are now dealt**, in about one of every six spanning slots (the kind mix defaults to `needs_both:5,compound:1`); `QUESTIONS_KIND_MIX=needs_both:1` turns them off. They were measured on pairs built by the calibration script, not through the deal: 28 of 48 accepted and, read blind, 28 of 28 compound, 0 false joins, 75% usable and keys right 68%, under the 80% and 75% the calibration asked. The real path through the deal is not calibrated yet. A compound question costs two verifier reads and no round trip, and the weld rate counts only the `needs_both` kind. Stored questions stay as they are. In Argilla, judge a compound question one half at a time: the reviewer guideline still says to reject a question that asks two things at once.
+
 ### Upgrading to v0.3.25
 
 ```bash

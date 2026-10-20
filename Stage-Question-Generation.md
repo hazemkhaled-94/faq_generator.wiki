@@ -45,6 +45,7 @@ make questions-balance    # draw the release out of everything accepted
 | Gate | A compound question returns its two halves, each recovered from its own passage alone; it is refused as `wrong_type` when it claims a relation between them by a word that joins them (not by one a half asks with itself, such as `total`), and its key is held to its answer form one half at a time. Stored as kind `compound`, banded medium; two verifier reads, no round trip (writer prompt 16) |
 | Gate | `answer_incomplete` reads a recovery without the numbers and bullets that mark its list items (`1.`, `2)`), so they are no longer figures the key lacks; a figure inside an item still counts (v0.3.24). A dash range's unit (`cm` in `1–3 cm`) comes back by its surface form or its lemma, whatever part of speech the tagger gives it on either side |
 | Gate | The re-check (`make questions-reverify`, and the first step of `make questions-balance`) holds a stored question to the kind it was written as (v0.3.25), so a compound question is not refused for its two question words while a single-passage row with two questions still is. It cannot re-run a compound question's half checks: the halves are not stored |
+| Plan | `QUESTIONS_KIND_MIX` defaults to `needs_both:5,compound:1` (v0.3.26): about one spanning slot in six is dealt as a compound question; `needs_both:1` turns it off. Its path through the deal is not calibrated |
 
 ## Changed in v0.3.0
 
@@ -319,7 +320,7 @@ restart.
 | `QUESTIONS_FACT_SAMPLE` | How many facts are offered per call, divided between the passages the sample holds |
 | `QUESTIONS_SAMPLES_PER_PASSAGE` | How many times one passage is dealt before the stride moves on |
 | `QUESTIONS_TYPE_MIX` | Which kinds are planned and in what proportion. A weight of 0, or a name left out, is **never planned**; a follow-up takes its kind from `QUESTIONS_FOLLOWUP_TYPES` instead. Since v0.2.2 an answerable `reason` slot whose topic states no reason is written as another kind of the mix, and the swap is logged |
-| `QUESTIONS_KIND_MIX` | New in v0.3.20, optional: `kind:weight`, how the questions that span passages are shared among the kinds of question (`needs_both` and, since v0.3.22, `compound`). Defaults to `needs_both:1`, the plan of v0.3.19, so no compound question is dealt; `needs_both:5,compound:1` deals one spanning slot in six as compound. A kind that deals one passage is refused |
+| `QUESTIONS_KIND_MIX` | New in v0.3.20, optional: `kind:weight`, how the questions that span passages are shared among the kinds of question (`needs_both` and `compound`). Defaults to `needs_both:5,compound:1` since v0.3.26, one spanning slot in six as compound; `needs_both:1` turns compound questions off. A kind that deals one passage is refused |
 | `QUESTIONS_DIFFICULTY_MIX` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
 | `QUESTIONS_ANSWER_CHARS` | Shortest and longest target answer per form |
 | `QUESTIONS_EXPLANATION_CHARS` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
