@@ -35,7 +35,7 @@ the checks need no rule of their own.
 | `lemmas` | Content lemmas — nouns, proper nouns, adjectives — the topic vocabulary |
 | `language` | Detected **per passage**; a table, or a passage too short to judge, takes its document's |
 | `ordinal` | Its position in the document, from 1, contiguous |
-| `section_path` | The heading trail it sat under, led by its chapter where the running heads name one |
+| `section_path` | The heading trail it sat under, led by its chapter where the running heads name one, joined by ` > `; since v0.4.4 a heading holding ` > ` is written ` › ` there and read back as printed |
 | `block_type` | `text`, `table`, `list_item`, `formula`, `code`… |
 | `page_from`, `page_to` | The pages it spans |
 | `bbox` | One bounding box per page, normalised to a top-left origin |
@@ -77,7 +77,9 @@ ending in ":" and the list it introduces, the lead-in moves into the list's
 passage. When the two do not fit together, it becomes the last segment of
 that passage's trail instead, so no item reads as a rule without its
 condition. A list longer than one passage carries the lead-in in the trail of
-every passage after the first. How both are read is on
+every passage after the first. Since v0.4.4 a list item ending on a colon, as
+a page join can leave one, is a lead-in too, and heads the list after it
+through the trail. How both are read is on
 [Stage: Chunking](Stage-Chunking).
 
 ### What is not passage text
@@ -86,7 +88,9 @@ Docling's furniture — running heads and feet, page numbers — never is. Since
 v0.2.2, neither is:
 
 - a word the PDF **strikes through**, which [parsing](Stage-Parsing) removes;
-- a running foot Docling read as body text;
+- a running foot Docling read as body text, page numbers allowed after it,
+  though a line that opens with the foot's name and goes on, an imprint or a
+  contact line, stays (v0.4.4);
 - a glossary's one-letter index divider, where the document holds two or
   more of them in ascending order, and a trail segment that is a lone
   conjunction or holds no letter or digit.

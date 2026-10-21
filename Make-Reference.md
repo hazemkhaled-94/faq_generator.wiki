@@ -110,7 +110,7 @@ which needs a build and a run compose has no equivalent of.
 
 | Target | Does |
 |---|---|
-| `make dev` | Generate certificates, start every service, wait for PostgreSQL, create the schema, then the grants `make up` makes. **The one command a first run needs** |
+| `make dev` | Generate certificates, start every service, wait for PostgreSQL (at most 60 seconds since v0.4.4, then it says so and stops), create the schema, then the grants `make up` makes. **The one command a first run needs** |
 | `make install` | `make install-python`, then `make docling-weights` |
 | `make install-python` | Install the dependencies and download the spaCy pipelines `NLP_MODELS` names, trying each up to three times, on the host alone. What CI's setup runs |
 | `make docling-weights` | Download Docling's weights into the `models` volume parse-worker reads, through chunk-worker, building the image if there is none yet. Fetches nothing already cached |
@@ -245,7 +245,7 @@ Nine operations re-derive what a stage computed, over rows already stored,
 | `make extract-embed` | Writes the vectors onto passages and facts already stored, at the speed of the embedding model. It does **not** apply the dedup gate: a fact accepted before that gate existed was accepted | **no** |
 | `make chunk-revocabulary` | Re-reads every passage's language and vocabulary. Only `language` and `lemmas` change | **no** |
 | `make questions-reverify` | Puts every stored question through the gates that need no model | **no** |
-| `make questions-rescore` | Rewrites every stored question's passage, document and topic scope and its difficulty from the facts it cites now, as generation bands a new one. **No verdict moves**. **For after `extract-dedup` only**. New in v0.2.2 | **no** |
+| `make questions-rescore` | Rewrites every stored question's passage, document and topic scope and its difficulty from the facts it cites now, as generation bands a new one. **No verdict moves**. **For after `extract-dedup`, and after a topic refit that changed the topics, once `questions-reverify` has run** (v0.4.4). New in v0.2.2 | **no** |
 | `make extract-bridge` | Reads each topic's passage groups for claims spanning passages. Asks the model first and deletes nothing if it does not answer. Refuses while an accepted question cites a bridge it would replace; `FORCE=1` replaces them anyway, and those questions are rejected or deleted with them. `MISSING=1` reads only the topics holding no bridge yet and deletes nothing, which is how `make corpus` runs it | yes |
 | `make confidence-recalibrate` | Takes every stored margin again after a change to `QUESTIONS_DUPLICATE_FLOOR` or `EXTRACTION_DUPLICATE_FLOOR`. **No verdict moves** | **no** |
 
@@ -264,6 +264,9 @@ rejects such a row as `source_changed` until `questions-rescore` has
 rewritten it. **Leave the rescore out after any other change to a
 citation**, a re-extraction or a deleted document: there the question lost a
 fact it rested on, `source_changed` is right, and a rescore would hide it.
+**After a topic refit that changed the topics, run `questions-reverify` and
+then `questions-rescore`**: re-verify skips the topic scope, which a refit
+moves, and run first it still catches a question that lost a citation.
 
 **Why they exist:** the obvious way to apply a change is the destructive one.
 `extract-rerun` calls the model again over the whole corpus — hours — and
@@ -326,7 +329,7 @@ ACL 2025 Industry Track, Appendix E; `BY=document` draws its Figure 1). What eac
 |---|---|
 | `make questions-balance` | Draw the balanced release out of what was accepted, with the verifier judging which released questions want one answer — about one call per released question. Always over every topic: `TOPIC=` does not narrow it, and the module refuses `--only` |
 | `make questions-reverify` | Re-check stored questions; no model is called |
-| `make questions-rescore` | Rewrite stored scopes and difficulty from current citations, after `extract-dedup` only; no model is called |
+| `make questions-rescore` | Rewrite stored scopes and difficulty from current citations: after `extract-dedup`, and after a topic refit that changed the topics, once `questions-reverify` has run; no model is called |
 | `make questions-rejudge` | Ask the verifier whether the passages settle each accepted unanswerable question, and reject those they do. **Calls the verifier model**; takes `TOPIC` |
 | `make questions-runs` | Which runs there are, newest first |
 | `make questions-diff` | Two runs side by side, on the gate that stopped each |
@@ -536,10 +539,10 @@ calls too.
 | `make lint` | ruff check and format check |
 | `make format` | Apply every fix ruff can make |
 | `make typecheck` | pyright, at zero |
-| `make audit` | Known advisories against the two locks. Fails when either has one |
+| `make audit` | Known advisories, read from OSV (since v0.4.4; PyPI's service missed three Pillow advisories OSV lists), against both image locks and the host `poetry.lock`, torch and torchvision left out. Fails on one, after reading all three. Its scratch files live in a temporary directory. Linux only, as the nightly job runs it: on a Mac the `poetry.lock` leg fails on CUDA wheels with no macOS build |
 | `make lint-imports` | The two architecture rules, as import-linter contracts |
 | `make deps` | A declared dependency nothing imports, and an import nothing declares |
-| `make lock` | Rewrite `backend/api/requirements.lock` |
+| `make lock` | Rewrite `backend/api/requirements.lock` and `frontend/requirements.lock`, resolved under the pins of `poetry.lock` in a throwaway container |
 
 `lint`, `format` and `typecheck` all cover `backend`, `frontend`, `telemetry`,
 `orchestration`, `review`, `evaluation` and `tests`.

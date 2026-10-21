@@ -4,6 +4,77 @@ Everything here is **known, recorded and deliberate**. Most are properties of
 the approach rather than defects. Defects in what a run produced are in
 [`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
 
+## Closed in v0.4.4
+
+The second of the three releases the finalize review cut: reading documents.
+It changes no question code. What each defect was, what the fix does and what
+it measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#fixed-in-v044-parsing-and-chunking);
+the bars are in [Measurements](Measurements#the-v044-bars). In short:
+
+- **Parsing** drops every format character and reads a C1 control as its
+  cp1252 character, joins a table label wrapped over three lines, and names a
+  scanned page that carries one stamped line.
+- **Chunking** reads a lone integer as a page number only where page numbers
+  stand, joins a sentence cut before a capital where the tagger says it goes
+  on, keeps a contact line that opens with the running foot's name, matches a
+  chapter's heading to its running head on letters and digits, lets a list
+  item ending on a colon head its list, writes a heading holding ` > ` as
+  ` › `, writes a picture's footnote and cuts a bilingual list.
+- **Fact validation** ends sentences where they end after abbreviations, reads
+  polite *Sie* against its passage, refuses a fact opening on *such a card* or
+  *the following fees*, and lets *dies* stand for a free relative clause.
+- **The link pass and bridges**: a bridge records the passage that headed its
+  link, so a narrowed pass keeps what it cannot rewrite; a hold moves no other
+  link; a section named in a list and a quoted possessive heading are read.
+- **Topics**: identical passages get identical memberships, a one-text
+  language gets one topic, a topic is named only where it is some passage's
+  strongest and flags a missing subject in any language, names keep no
+  dangling preposition, and figures and models are keyed by the database.
+- **The archive** keeps a restored follow-up released only under a turn still
+  released, and **operations** hold the image locks to `poetry.lock`'s pins
+  (Docling 2.137.0 in the API image), audit `poetry.lock` too, pin CI's
+  runner and poetry, and bound `make dev`'s wait.
+
+- **Found by the QA pass and fixed in the same release:** running heads parted
+  by a dash, a dot or a bullet; a sub-heading that a chapter's head holds
+  opening the chapter early; a sentence cut before a figure at a page break;
+  iPhone and eBay read as opening in lower case; tidying once per page
+  number; ligatures and zero-width joiners; a figure ending a German or
+  English sentence moved into the next; abbreviations such as *cf.*, *incl.*
+  and *p.a.*; capitalised German pointing words (*Nachstehende*, *Besagter*)
+  and *above*, *said*, *vorstehend*; a fee table of currency codes skipped
+  whole; `Section 7(2)` naming no section; a make variable holding `&` or
+  brackets; `make spend` on an unreadable log.
+
+### Tried in v0.4.4 and withdrawn
+
+- **A sentence cut dropped before a lower-case word after no full stop:** the
+  fact replay validated a narrowed fact through it, and it moved the cuts of
+  21 of 820 passages, mostly at semicolons.
+- **A verbless definition under its heading extracted:** one design admitted
+  index lines, the other dropped every definition holding a figure.
+- **Extraction prompts 13 and 14:** prompt 13 dropped the heading's scope
+  (correct share 0.917 to 0.793), and prompt 14 still wrote 105 facts setting
+  the heading as a situation against a limit of 59.5. Extraction stays at
+  prompt 12.
+- **A U+00AD hyphen read per document:** it turned hyphenation points into
+  hyphens.
+- **A lead-in set as a heading read as a paragraph:** it reached sibling
+  sections it does not introduce.
+
+### Still open after v0.4.4
+
+- A pronoun pointing into a German verb-first condition, or an English
+  *this* standing for an *if* clause, is still refused: it needs coreference
+  that weighs competing antecedents.
+- Text nested inside a picture still reaches no passage.
+- Pillow stays at 12.3.0: GitHub's Dependabot alerts on it are fixed only in
+  Pillow 13, which no released Docling allows, and each is accepted as
+  unreachable from the PDF parse until one does.
+- The rest, each with its reason, is in the *Deferred* table of
+  `docs/bugs.md`.
+
 ## Closed in v0.4.3
 
 A third review took the 269 items open at v0.4.2: 177 were confirmed, 66
@@ -214,8 +285,9 @@ a digital document is named, not read.** A document whose
 characters-per-page falls below `PARSING_OCR_CHAR_THRESHOLD` is refused
 *where the reason is still known*, rather than as "no extractable body text"
 three steps later. Since v0.4.0 a partly scanned PDF is parsed for
-its text pages, and each image-only page (no text, pictures covering at least
-half of the page) is named in a warning, in the stored parse's
+its text pages, and each image-only page (pictures covering at least half of
+the page, and since v0.4.4 no more text than `PARSING_OCR_CHAR_THRESHOLD`
+characters, so a stamped `Seite 2 von 3` no longer hides it) is named in a warning, in the stored parse's
 `image-only-pages` metadata and in the document's parsing error; its content is still lost. The page numbers are also written to the document's parsing error when the parse completes, so the documents page (its Parsing error row), the API and `make parse-status` show them; a re-parse clears the note.
 
 There is a placeholder in
@@ -378,7 +450,8 @@ into any passage. Writing it was built and measured on the 30 football PDFs: it
 changed 171 passages, and about 90% of the added lines were diagram labels,
 about 8% page numbers and only about 14 passages held a real sentence, so it was
 dropped. Banner text needs a filter that tells it from labels and furniture
-before it can be kept.
+before it can be kept. Since v0.4.4 a footnote the converter attaches to a
+picture, an offer's conditions under a banner, is written beneath its caption.
 
 ## Extraction limits
 
@@ -468,9 +541,9 @@ Marked `ponytail:` in the code. A label can land on the **second-best** topic
 when two compete for it. **The upgrade is to solve it as an assignment
 problem.**
 
-It also carries the old naming. A topic whose top terms still match keeps
-the name an earlier fit gave it, so after an upgrade only the topics named
-afresh are named the v0.3.0 way; the topic review renames the rest.
+It carries only a person's decisions: a name or coverage choice goes to the
+new topic holding most of the passages it was made for, and a model's name is
+given again by the next fit.
 
 ### Topic numbers mean nothing across languages
 

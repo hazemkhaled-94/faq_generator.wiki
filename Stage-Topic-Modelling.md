@@ -6,6 +6,23 @@ Answers one question about a corpus: **what is it about?**
 > [What Is A Topic](What-Is-A-Topic). This page is the eleven steps, the
 > settings and how each default was measured.
 
+## Changed in v0.4.4
+
+What v0.4.4 changed. Each defect and what the fix measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#fixed-in-v044-topics).
+It reaches stored topics through the next `make topics-discover`, which an
+upgraded database needs anyway: the model and the figure have new keys.
+
+| Where | What changed |
+|---|---|
+| Scoring | The projection is reseeded for each passage, so a passage's weights depend on its own vector alone and two identical passages get identical memberships. On the two calibration bases 5 of 1,150 passages change their main topic |
+| A language too small to split | A language whose passages are one text, however many copies, gets one topic holding them, its most frequent lemmas as terms, and so does one whose passages the filter or tf-idf cannot tell apart while it is too small for a second topic by `TOPIC_PASSAGES_PER_TOPIC`, so its facts reach a question unit instead of the fit failing |
+| Naming (prompt 3) | A topic is named only where it is some passage's strongest; `TOPIC_LABEL_MIN_FACT_SHARE` is gone, since it could never fire on a real fit. The model flags a topic with no subject in a `no_subject` field, in any language, instead of answering `Mixed`. A shared ending is taken off the names only when it is a prepositional phrase (`im Fussball`, `in banking`), read from the language's parse |
+| Keys | The model and the figure are stored under `topics/<database>/<language>`, the database read from the path of `DATABASE_URL`, so a second database on the same store no longer overwrites or archives this one's. The old key is not read |
+| A language that went | A refit after a language's last document went archives its figure and model with its topics |
+| The figure | Its data is written with `<`, `>` and `&` as JSON escapes, so a lemma holding a tag closes nothing |
+| After a refit | Run `make questions-reverify` and then `make questions-rescore`, so stored questions take the new topic scope and band |
+
 ## Changed in v0.3.0
 
 What v0.3.0 changed. Each defect and what the fix measured is in
@@ -89,10 +106,17 @@ under every table.
 - **Nothing left.** The message says how many terms were found, over how many
   passages, and what both bounds were — so a reader knows which to move.
 - **Nothing to separate.** A term in *every* passage has an idf of zero. If
-  every surviving term is one — reachable with `TOPIC_NO_ABOVE=1`, or on a
-  single-passage corpus — the whole weighted matrix is zero, the
-  factorisation divides by its norm, and **every topic comes out `NaN`**. The
-  fit refuses instead, naming `TOPIC_NO_ABOVE`.
+  every surviving term is one — reachable with `TOPIC_NO_ABOVE=1` — the
+  whole weighted matrix is zero, the factorisation divides by its norm, and
+  **every topic comes out `NaN`**. The fit refuses instead, naming
+  `TOPIC_NO_ABOVE`.
+
+Since v0.4.4 neither failure is raised for a language too small to split. A
+language whose passages are all one text, one passage or copies of it, gets
+one topic holding them, its most frequent lemmas as terms, without a fit; so
+does one where the filter or tf-idf leaves nothing to tell its passages apart
+while it has too few of them for a second topic by `TOPIC_PASSAGES_PER_TOPIC`.
+Its facts reach a question unit, and the refit no longer fails for it.
 
 ### 5. Fit the model
 
@@ -107,16 +131,17 @@ and `TOPIC_PASSAGES_PER_TOPIC` allow — the first is a ceiling — over
 ### 6. Read the topics out
 
 `TOPIC_TOP_TERMS` highest-weighted terms per component. These are the topic's
-readable identity **and — importantly — the only signature a label is matched
-on across a refit**, so a very short list makes two unrelated topics look
-alike.
+readable identity and what the naming model is shown. A label is not matched
+on them across a refit: it is carried by the passages a topic holds (step 8).
 
 ### 7. Score every passage
 
 One more walk. Everything the rest of the service needs comes out of it:
 
 - **Memberships.** Every topic whose weight is strictly above
-  `TOPIC_MIN_WEIGHT`, **clamped to 1.0**. The clamp is not cosmetic: gensim
+  `TOPIC_MIN_WEIGHT`, **clamped to 1.0**. Since v0.4.4 the projection is
+  reseeded for each passage, so its weights depend on its own vector alone,
+  not on how many passages were scored before it. The clamp is not cosmetic: gensim
   returns float32, and a distribution's last member can round to 1.0000001,
   which breaches the CHECK on `passage_topics.weight` and rolls back the whole
   batch.
@@ -152,8 +177,9 @@ compete for it. The upgrade is to solve it as an assignment problem.
 
 ### 9. Name the unnamed topics
 
-Only topics holding no label are offered to the model, and only those whose
-passages carry enough validated facts (`TOPIC_LABEL_MIN_FACT_SHARE`). See
+Only topics holding no label are offered to the model, and since v0.4.4 only
+those that are some passage's strongest: a topic no passage holds most
+strongly has no excerpt to be named by and stays unnamed. See
 [What Is A Topic](What-Is-A-Topic#naming).
 
 Skipped entirely when no model is configured.
@@ -163,7 +189,10 @@ Skipped entirely when no model is configured.
 **One transaction for every language it fitted**, because a corpus holding
 one language's new topics beside another's old memberships is a corpus whose
 weights point at the wrong subjects. A language the fit skipped, or fitted to
-no topic, keeps its topics and memberships.
+no topic, keeps its topics and memberships. A language no passage carries any
+more, its last document removed, loses its topics, and since v0.4.4 its figure
+and model go to the `archive` bucket with them, so the figure route no longer
+serves topics that are gone.
 
 If the request was withdrawn, or swept and claimed again, after this fit
 claimed it, the fit **writes nothing**, keeps no model and draws no figure.
@@ -183,9 +212,16 @@ themselves are not a topic's and survive it.
 
 ### 11. Draw the figure
 
-Each fitted language's factorisation is kept first, as `topics/<language>.npz`
-in the `models` bucket, so `make topics-render` can redraw a figure without a
-refit. Then one HTML page per language into the `export` bucket. The previous
+Each fitted language's factorisation is kept first, as
+`topics/<database>/<language>.npz` in the `models` bucket, so
+`make topics-render` can redraw a figure without a refit. Then one HTML page
+per language into the `export` bucket, as `topics/<database>/<language>.html`.
+`<database>` is the path of `DATABASE_URL` (v0.4.4), so a second database on
+the same store keeps its own; a `DATABASE_URL` naming no database is refused.
+The key of earlier releases, `topics/<language>.*`, is not read, so a database
+upgraded from one runs `make topics-discover` again. The page writes its data
+with `<`, `>` and `&` as JSON escapes, so a lemma holding a tag closes no
+script. The previous
 fit's model and figure go to the `archive` bucket before this fit's replace
 them.
 
@@ -270,7 +306,7 @@ force. There is no partial refit to reach for.
 | `TOPIC_MIN_WEIGHT` | Smallest membership weight stored, exclusive. In `(0, 1)` |
 | `TOPIC_NO_BELOW` | Drop a term in fewer than this many passages |
 | `TOPIC_NO_ABOVE` | Drop a term in more than this share. In `(0, 1]` |
-| `TOPIC_LABEL_MIN_FACT_SHARE` | Below this share of its passages carrying a validated fact, a topic keeps its terms and is never sent to a model to be named |
+
 | `TOPIC_LANGUAGE_NAMES` | ISO code to name, for the naming prompt |
 | `TOPIC_MODEL` | The model that names a topic. Naming is a short prompt over a term list and a handful of excerpts, so it does not need the writer's model. Read only when `LLM_MODEL` is set, and `LLM_MODEL` is what it falls back to. Without `LLM_MODEL`, topics are fitted but not named |
 
@@ -310,10 +346,9 @@ Above half nothing changed, because no term reached half the corpus.
 
 ### Not configurable, on purpose
 
-The Jaccard threshold for carrying a label (0.4), how many excerpts the
-labeller sees (4), how much of each (400 characters), how many terms the
-figure's bar chart lists (30), and the streaming batch size (500) are all
-constants, each named and commented where it is defined. **None is a decision
+How many excerpts the labeller sees (4), how much of each (400 characters),
+how many terms the figure's bar chart lists (30), and the streaming batch
+size (500) are all constants, each named and commented where it is defined. **None is a decision
 a deployment has been asked to make.**
 
 `include_in_coverage` is deliberately a per-topic human decision with no rule

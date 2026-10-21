@@ -102,6 +102,16 @@ once, by chunking, and stored — not recomputed by each reader.
 A **trained** pipeline rather than the rule-based splitter, because the
 rule-based one breaks German legal text on `Abs.`, `Nr.` and `z. B.`.
 
+Its cuts are corrected after abbreviations by two per-language tables (v0.4.4).
+`_ABBREVIATIONS` holds those that end no sentence on their line whatever
+follows (`incl.`, `cf.`, `inkl.`, `zzgl.`, `gem.`, `Ziff.`, `Abschn.`), so
+`incl. VAT` is one sentence; `_CLOSING_ABBREVIATIONS` holds those that may
+end one and end none before a lower-case word or a figure (`etc.`, `No.`,
+`Art.`, `max.`, `mtl.`, the weekdays). A range or a hyphenated compound is
+read by its last part, so `Mo.–Fr. 8–18 Uhr` is one sentence and
+`Ihre Kunden-Nr. Die Bank prüft ...` is two. A stored passage takes this only
+through `make chunk-rerun`.
+
 ### The finite-verb count
 
 Stored as `predicates` on each numbered unit, and it counts the independent
@@ -207,6 +217,26 @@ A noun of its own clause never resolves any other personal pronoun, because
 that clause would take a reflexive: *it* in *The customer must return it* is
 something the passage named before, and so is a standalone *hers*. A
 demonstrative, and a pronoun with no noun before it, stay flagged.
+
+Since v0.4.4 three more readings feed `unresolved_reference`, all on the fact
+side only, through `claim()`'s references, which no question gate reads:
+
+- **Polite *Sie* is read against its passage.** An opening *Sie* names the
+  reader where the statement holds another polite form after it, or where a
+  passage it was drawn from holds one inside a sentence (*Bitte geben Sie Ihre
+  IBAN an*) and opens no sentence on *Sie* after a plural subject it could
+  stand for (*Händler werben Kunden. Sie erhalten ...*). The fact check passes
+  the passages; the question gates pass none.
+- **A modifier can point outside.** A statement opening on a noun modified by
+  `_ANAPHORIC_MODIFIERS` (*such a card*, *eine solche Karte*, *the
+  aforementioned card*) or, on a plural noun, by `_CATAPHORIC_MODIFIERS`
+  (*the following fees*) is refused as an opening demonstrative is. A figure
+  counting the noun (*the following 12 months*) or the items listed after a
+  colon spare it, and a singular *following* means the next one.
+- **A German *dies* after a free relative stands for its clause.** *Wer die
+  Karte verliert, muss dies sofort melden*: the *wer* clause, its verb hung on
+  the main verb as subject or object, is a clause *dies* may stand for, as a
+  *wenn* clause is.
 
 The correlate list is German only. A language missing from it flags its
 correlates as it always has.
@@ -393,6 +423,15 @@ looks like nothing happening.
 - **Title-cased foreign text defeats the capitalisation rule**, which is how
   English function words reached the German topic vocabulary. See
   [What Is A Topic](What-Is-A-Topic#known-limits-of-the-output).
+- **A German *dies* after a clause stands for that clause, even where it
+  names a thing.** After a *wenn* clause or a free relative (*Wer ein Konto
+  eröffnet, erhält dies per Post.*) the reference is read as resolved.
+- **A list said to follow is taken as given wherever a figure or a colon
+  stands**: *The following fees apply: see the price list.* validates.
+- **A verb-first condition still leaves its pronoun unresolved.** *Wird eine
+  Karte gestohlen, muss sie sofort gesperrt werden* is refused, as is an
+  English *this* standing for an *if* clause: the readings that free them
+  also resolve sentences a reader cannot.
 
 ## Next
 

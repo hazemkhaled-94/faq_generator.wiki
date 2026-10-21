@@ -14,6 +14,23 @@ original PDF**, so re-chunking never re-parses.
 > For what a passage *is*, see [What Is A Passage](What-Is-A-Passage). This
 > page is the mechanics.
 
+## Changed in v0.4.4
+
+What v0.4.4 changed. Each defect and what the fix measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#fixed-in-v044-parsing-and-chunking).
+All of it reaches stored passages only through `make chunk-rerun`.
+
+| Where | What changed |
+|---|---|
+| Page numbers | A lone integer is a page number only in the top or bottom tenth of its page, and, where the running page numbers show an offset, only when it equals its page's number plus that offset; where they show none, not right after a block ending on a lead-in's colon. A value beside or under its label stays |
+| Sentences | A rest opening in capitals is joined across a page or column break too, where the language's tagger reads the first block as ending on an article, a preposition, a conjunction or an auxiliary and the second as opening with a noun (a proper noun only, in a language `NLP_CAPITALISED_NOUNS` does not name). Sentences end where they do after abbreviations: `incl. VAT` and `Mo.–Fr. 8–18 Uhr` are one sentence |
+| Debris | A paragraph is furniture only when it is a running head or foot, page numbers allowed after it; a line that opens with the foot's name and goes on, an imprint or a contact line, stays |
+| Chapters | The chapter's own heading is matched to its running head on letters and digits, either holding the other, so `B. Geschäftskunden` under `B Geschäftskunden` opens its chapter where it stands |
+| Lead-ins | A list item ending on a colon, as a page join leaves one, heads the list after it through the trail |
+| Trails | A heading holding ` > ` is written ` › ` in `section_path` and read back as printed, so no reader splits it |
+| Pictures | A footnote the converter attaches to a picture is written beneath its caption, as a table's is |
+| Languages | A chunk also ends where its list items change language, so a bilingual list is not one passage read as one language |
+
 ## Changed in v0.3.0
 
 What v0.3.0 changed. Each defect and what the fix measured is in
@@ -81,7 +98,13 @@ moves into that passage the same way, and heads every later passage that opens
 with a list item under a heading below its own, until a heading at or above
 its own depth ends what it introduces.
 
-**Since v0.3.32, a table keeps its footnote and its lead-in.** A footnote the converter attached to a table (*1) Alle Entgelte inkl. MwSt.*) is written beneath the table in its passage, unless it sits outside the body layer or is the table's caption already. A lead-in ending in a colon that introduces a table travels with every piece of it, as a list's does. Text the converter nests inside a picture (diagram labels, logos, banner text) is not written into passages: on the football PDFs it was mostly labels and page numbers.
+Since v0.4.4 a list item ending on a colon, as a page join leaves
+`bestehen, wenn:` at the end of a list, is a lead-in too: it stays where it is
+and heads the list after it through the trail. A lead-in the converter labels
+a heading is not read as a paragraph: with flat heading levels nothing says
+where its scope ends.
+
+**Since v0.3.32, a table keeps its footnote and its lead-in.** A footnote the converter attached to a table (*1) Alle Entgelte inkl. MwSt.*) is written beneath the table in its passage, unless it sits outside the body layer or is the table's caption already. A lead-in ending in a colon that introduces a table travels with every piece of it, as a list's does. Text the converter nests inside a picture (diagram labels, logos, banner text) is not written into passages: on the football PDFs it was mostly labels and page numbers. Since v0.4.4 a footnote the converter attaches to a picture, an offer's conditions under a banner, is written beneath its caption, as a table's is.
 
 ## Step 2 — Number and count
 
@@ -133,8 +156,10 @@ with no running head or foot keeps the trail Docling's heading tree gives.
 
 **Debris is not passage text.** Since v0.2.2 these are dropped too:
 
-- a paragraph that starts with one of the document's own running heads or
-  feet — Docling reading furniture as body text;
+- a paragraph that is one of the document's own running heads or feet, field
+  for field with page numbers allowed after it — Docling reading furniture as
+  body text. Since v0.4.4 a line that opens with the foot's name and goes on,
+  an imprint or a contact line, stays;
 - a paragraph of one letter followed by text starting with that letter — a
   glossary's index divider — where the document holds two or more such
   letters, each after the one before in code-point order once case is
@@ -311,6 +336,15 @@ vocabulary rule, are in [The NLP Layer](The-NLP-Layer).
 - **A running foot is recognised by the document's own.** One the converter
   read as body text is dropped only when it repeats one the document prints
   as furniture. Another document's foot printed over a page is kept as text.
+  A contact line of the foot's name and a bare number, `Musterbank AG | 0800
+  123 456`, reads as the foot with a page number and is dropped; one with a
+  labelled field, `Kundenservice: 0800 123 456`, stays.
+- **A lead-in set as a heading reaches no passage when sub-headings of its
+  own level follow it.** The chunker replaces it with the next heading.
+- **A list item heavy with another language's words can cut its list.** A
+  German item of product names (`Premium Card mit Cashback, Travel Insurance
+  und Priority Pass Lounge Access`) detects surely as English and ends the
+  chunk around it.
 - **A lone conjunction is told by the language's pipeline.** In a language
   `NLP_MODELS` names no pipeline for, only a segment with no letter or digit
   leaves the trail.

@@ -91,7 +91,7 @@ unit a fact cites.
 | Column | Holds |
 |---|---|
 | `language`, `topic_index` | Its identity. Unique together; an index means nothing across languages |
-| `top_terms` | `TOPIC_TOP_TERMS` highest-weighted terms — its readable identity **and** the only signature a label is matched on across a refit |
+| `top_terms` | `TOPIC_TOP_TERMS` highest-weighted terms — its readable identity, and what the naming model is shown. A label is carried across a refit by the passages a topic holds, not by these |
 | `label` | A name, from the model or a person |
 | `labelled_by` | `person`, or the model identifier |
 | `include_in_coverage` | Whether this counts as a subject |
@@ -111,9 +111,9 @@ two topics tied at the same weight yield one row.
 
 ## Naming
 
-Only topics holding **no** label are offered to the model, and only those
-whose passages carry enough validated facts — `TOPIC_LABEL_MIN_FACT_SHARE` is
-the floor. A name a person typed is never overwritten, and neither is one just
+Only topics holding **no** label are offered to the model, and since v0.4.4
+only those that are some passage's strongest: one that is nobody's strongest
+holds no fact and has no excerpt to read a name off, so it stays unnamed. A name a person typed is never overwritten, and neither is one just
 carried over. The model is also shown the names already given, and a name it
 repeats is not stored.
 
@@ -122,8 +122,13 @@ at once — so up to four of the topic's strongest passages go in with them,
 truncated to 400 characters each. The model is told which language to answer
 in, because the coverage report is read in that language.
 
-It is told to answer exactly `Mixed` when the terms share no subject, and
-**`Mixed` is stored as no name**: a wrong name is worse than none.
+It is told to flag a topic whose terms share no subject, in a `no_subject`
+field of its answer (prompt 3, v0.4.4), and **a flagged topic is stored with
+no name**, in any language: a wrong name is worse than none. Before, only the
+words `Mixed` and `gemischt` were read as that answer. Two or more trailing
+words more than half the names share are taken off as the corpus's domain
+only when they are a prepositional phrase (`im Fussball`, `in banking`), read
+from the language's parse, so no name is left as `Fees for` or `Debit`.
 
 A configured naming model is proved before the fit starts: a host fit that
 cannot reach it exits 1, and a watching worker waits for it. Only a model lost
@@ -134,13 +139,15 @@ skipped entirely.
 ### Labels survive a refit
 
 A fit deletes every topic of each language it fits, so a name somebody typed
-survives only by being re-attached. `carry_labels` matches on shared top
-terms — **Jaccard overlap of at least 0.4** — and each previous label is used
-at most once, on its best match.
+survives only by being re-attached. `carry_labels` moves a person's name and
+coverage choice to the new topic holding most of the passages they were made
+for: each of the two topics must hold a strict majority of the other's
+dominant passages. Each previous label is used at most once, and a model's
+name is given again by the next fit.
 
-A topic whose terms moved too far **loses its name** rather than keeping it
-wrongly, because a coverage report is read by its names. The
-`include_in_coverage` flag and `decided_at` travel with the label.
+A decision that finds no such topic **is dropped** rather than kept wrongly,
+because a coverage report is read by its names. The `include_in_coverage`
+flag and `decided_at` travel with the label.
 
 This is a greedy pass, marked `ponytail:` in the code: a label can land on the
 second-best topic when two compete for it. The upgrade is to solve it as an
@@ -167,9 +174,12 @@ then is not applied. A review answer without a name keeps the topic's name and
 ## The figure
 
 Each fit draws every language it fits as a [pyLDAvis](https://github.com/bmabey/pyLDAvis)
-page, stored in the `export` bucket under `topics/<language>.html`. The
-factorisation it is drawn from is kept as `topics/<language>.npz` in the
-`models` bucket, and the previous fit's two go to the `archive` bucket first.
+page, stored in the `export` bucket under `topics/<database>/<language>.html`.
+The factorisation it is drawn from is kept as
+`topics/<database>/<language>.npz` in the `models` bucket, and the previous
+fit's two go to the `archive` bucket first. `<database>` is the path of
+`DATABASE_URL` (v0.4.4), so two databases on one store keep their own; the
+old key `topics/<language>.*` is not read.
 
 Read it in the Topics page's Analysis fold, at
 `GET /topics/visualisation/{language}`, or as a file with

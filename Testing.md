@@ -248,7 +248,7 @@ corpus. A threshold on coherence
 would fail on somebody else's corpus rather than on a regression.
 
 **The served model's taste.** What *is* asserted is that the prompt carries
-what it should, that `Mixed` is stored as no name, and that an unreachable
+what it should, that a topic flagged `no_subject` is stored as no name, and that an unreachable
 model does not lose the fit.
 
 **OCR**, which is not implemented, and any format other than PDF, for which no

@@ -28,6 +28,19 @@ Completing deliberately writes **neither** `page_count`, which is ingestion's
 column, **nor** `chunk_status`, which is chunking's — so a re-parse leaves the
 old passages standing until somebody asks for them to be rebuilt.
 
+## Changed in v0.4.4
+
+What v0.4.4 changed. Each defect and what the fix measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#fixed-in-v044-parsing-and-chunking).
+It reaches stored documents only through `make parse-rerun`.
+
+| Pass | What changed |
+|---|---|
+| Docling | The image's lock now pins Docling 2.137.0, the version `poetry.lock` holds, where it held 2.132.0, so a document the container worker parses can come out differently from one parsed before |
+| The mend | Every format character is dropped (zero-width marks, bidi marks and isolates), and a C1 control is read as the cp1252 character it stands for (`U+0096` as an en dash), so a quote of an isolated phone number matches its passage |
+| Tables | A label wrapped over three lines joins line by line, each tail onto the nearest row still standing |
+| Scanned pages | A page holding no more than `PARSING_OCR_CHAR_THRESHOLD` characters, a merge tool's `Seite 2 von 3` among them, under pictures covering half of it, is named as image-only like an unstamped one |
+
 ## Changed in v0.3.0
 
 What v0.3.0 changed after Docling converts a PDF. Each defect and what the
@@ -134,7 +147,10 @@ Then, before anything reads it, every string is rewritten:
   Since v0.3.2 the same mend runs again after a table cell or a page is
   joined, where the halves of a word first meet, and its completing words are
   a per-language table (`JOINING` in `backend/nlp/text.py`)
-- drop control and zero-width characters
+- drop control characters and every format character (zero-width marks, bidi
+  marks and isolates), and read a C1 control as the cp1252 character it
+  stands for, `U+0096` as an en dash, dropping the five it leaves unassigned
+  (v0.4.4)
 - fold every other kind of space to U+0020
 
 It runs on the text items **and** on the table grid, because a passage's text
@@ -237,7 +253,7 @@ The values are in
 
 | Setting | What it does |
 |---|---|
-| `PARSING_OCR_CHAR_THRESHOLD` | Characters per page below which a document is treated as scanned and refused. Also the switch OCR will read when it is added |
+| `PARSING_OCR_CHAR_THRESHOLD` | Characters per page below which a document is treated as scanned and refused, and since v0.4.4 the most a page under pictures covering half of it may hold and still be named as image-only. Also the switch OCR will read when it is added |
 | `PARSING_MIN_CONFIDENCE` | Lowest lower-bound confidence a conversion may carry and be kept, in [0, 1]. The lower bounds the measured run saw are on [Measurements](Measurements#parsing) |
 | `PARSING_TABLE_MODE` | TableFormer mode: `fast` or `accurate`. Anything else is refused when the pipeline is constructed |
 | `PARSING_HEADING_HIERARCHY` | Whether the converter rebuilds the heading tree. Off, every section header comes back at level one. Turning it on also turns on `generate_parsed_pages`, which the hierarchy reads font style from |

@@ -10,6 +10,24 @@ a fact being true of the corpus and traceable to a place in it.
 > For what a fact *is*, the four kinds, and every check, see
 > [What Is A Fact](What-Is-A-Fact). This page is the mechanics.
 
+## Changed in v0.4.4
+
+What v0.4.4 changed. Each defect and what the fix measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#fixed-in-v044-fact-validation-extraction-and-the-link-pass).
+The checks apply to every fact judged after the upgrade, and to stored facts
+through `make extract-revalidate`; the bridge changes reach stored bridges
+through `make extract-bridge FORCE=1`. No prompt moved: atomic stays at 12.
+
+| Where | What changed |
+|---|---|
+| `unresolved_reference` | An opening *Sie* is read against the passage it was drawn from; a noun modified by *such*, *solcher*, *aforementioned* or a plural *following* points outside, as an opening demonstrative does; a German *dies* after a free relative clause stands for that clause |
+| Sentence boundaries | Two abbreviation tables: those that never end a sentence on their line (`incl.`, `Ziff.`), and those that end none before a lower-case word or a figure (`Art.`, `max.`, the weekdays) |
+| A bridge's head | `facts.bridge` records the passage that headed the link (`head`); a narrowed pass clears only the bridges headed in its scope, and `MISSING=1` counts the head's topic as bridged |
+| The link pass | Links are dealt as if nothing were held; a dealt link on a held pair then goes to its head's next free link, so a hold moves no other link |
+| `not_bridging` | A section named in a list, *Sections 7 and 9*, is read as the link pass reads it, and after a singular label a number that counts what follows names no section |
+| Quoted headings | A single-quoted heading ending in a possessive, *‘Customers’ fees’*, is read to its later closing mark |
+| Relation names | The bridge prompt's FORMAT line and its answer schema read them off `llm/spans.py`; the prompt is byte-identical |
+
 ## Changed in v0.3.0
 
 What v0.3.0 changed. Each defect and what the fix measured is in
@@ -193,13 +211,13 @@ Since bridge prompt 5 (v0.3.9) a bridge is a claim in which one excerpt changes 
 
 Passages are paired by the documents' own links (`extraction/links.py`), per language and across topics: a reference (a passage naming another section's numbered or quoted heading), a sibling (two sections under one parent heading) or a shared term (one almost no other passage uses). The model is shown the link and each excerpt's validated facts, and writes one bridge or `none`.
 
-A pass narrowed by `TOPIC`, `SHA` or `PASSAGE` clears only the bridges that open on a passage of the topics it reads again, so a bridge opening outside the scope stays (since v0.3.28), and no pass offers a pair that already holds a stored bridge, whichever side heads it.
+A pass narrowed by `TOPIC`, `SHA` or `PASSAGE` clears only the bridges headed by a passage of the topics it reads again, so a bridge headed outside the scope stays whichever passage it shows first (since v0.4.4; v0.3.28 read the passage it opens on, which heads only a reference link), and no pass offers a pair that already holds a stored bridge, whichever side heads it. The links are dealt as if nothing were held, and a dealt link on a held pair goes to its head's next free link, so a hold moves no other link. `MISSING=1` reads a topic as holding a bridge when one of its passages headed one.
 
 See [What Is A Fact](What-Is-A-Fact#bridges) for how one is judged.
 
-Since v0.3.23 a bridge's fact row keeps its reading in `facts.bridge`: the relation the model named (`defines`, `limits`, `consequence`, `applies`, `parallel` or `contrast`), the question it was tested with and the short answer, refused bridges included, so `make extract-revalidate` re-tests the same thing. The six relations are held in one table, `llm/spans.py`, read by the bridge pass and by the question checker. A bridge written before v0.3.23 has no reading until `make extract-bridge FORCE=1` rewrites it.
+Since v0.3.23 a bridge's fact row keeps its reading in `facts.bridge`: the relation the model named (`defines`, `limits`, `consequence`, `applies`, `parallel` or `contrast`), the question it was tested with and the short answer, refused bridges included, so `make extract-revalidate` re-tests the same thing. Since v0.4.4 the reading also holds the id of the passage that headed the link (`head`): a sibling or a term link shows the earlier passage first, whichever headed it, and a bridge written before reads as headed by the passage it shows first. The six relations are held in one table, `llm/spans.py`, which only the bridge pass reads: its prompt's list of relations, its FORMAT line and its answer schema all read the names off it. A bridge written before v0.3.23 has no reading until `make extract-bridge FORCE=1` rewrites it.
 
-For a bridge's words and numbers, the heading trail and the title of each cited passage count as carried text, as they do for an atomic fact. A bridge whose statement writes a cited passage's numbered heading whole (the label word directly followed by its number, "Section 7") is refused as `not_bridging`: it is a claim about the document.
+For a bridge's words and numbers, the heading trail and the title of each cited passage count as carried text, as they do for an atomic fact. A bridge whose statement writes a cited passage's numbered heading whole (the label word followed by its number, "Section 7", or by a list holding it, "Sections 7 and 9" under Section 9, since v0.4.4) is refused as `not_bridging`: it is a claim about the document. After a singular label word a joined number that counts what follows ("Section 7, 3 transfers a month") names no section.
 
 Re-running the pass **replaces** what the previous one wrote rather than
 adding to it. So it **refuses, deleting nothing, while an accepted question
@@ -213,7 +231,7 @@ one question first, and deletes nothing if the model does not answer.
 > each cross-document bridge in hand and no way to write it again. It costs
 > more and it finishes what it starts.
 
-> **Known issue (v0.3.27): a bridge pass scoped to some topics may drop cross-topic bridges headed in other topics.** Clearing removes every bridge resting on a scoped passage, but the pass re-reads only the scoped heads, so a cross-topic bridge headed elsewhere is not written again. Re-run the bridge pass unscoped. The default, unscoped path is not affected.
+> **Fixed: a bridge pass scoped to some topics dropped bridges headed in other topics.** v0.3.28 cleared only the bridges opening in the scope, and v0.4.4 only those headed in it, so a sibling or term bridge headed outside the scope whose earlier passage sits inside is no longer deleted and never written back.
 
 ## Replaying without redoing
 
@@ -402,6 +420,13 @@ Properties of the approach, recorded rather than fixed.
 - **A very short passage gets no digest.** Below `EXTRACTION_DIGEST_MIN_CHARS`
   none is asked for, because a digest of fixed size cannot be shorter than
   it.
+- **A list said to follow is taken as given wherever a figure or a colon
+  stands.** A fact opening on "the following fees" is not refused when a
+  figure counts the noun or a colon follows, even where the list is given
+  elsewhere: "The following fees apply: see the price list."
+- **A document name after a joined section number hides that number.** In
+  "Ziffer 4 und 5 AGB" the 5 reads as counting the name after it, so neither
+  the link pass nor the bridge check reads a Ziffer 5 there.
 - **The bridge pass depends on topic modelling.**
 
 ## Next

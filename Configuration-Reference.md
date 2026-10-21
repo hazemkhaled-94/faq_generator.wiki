@@ -12,9 +12,10 @@ configs/env/*.env, .env   ──▶  the default, and required
 ```
 
 **The files stay required.** A variable missing from its file stops the
-service at start-up **naming itself**. There are no defaults in code bar five
+service at start-up **naming itself**. There are no defaults in code bar six
 exceptions: a setting whose absence means something is read as optional, an
 absent `QUESTIONS_MEETS_SHARE` reads its shipped 0.02 (since v0.3.1), an
+absent `QUESTIONS_KIND_MIX` deals `needs_both:5,compound:1`, an
 absent `QUESTIONS_CATEGORIZATIONS` reads `DEFAULT_CATEGORIZATIONS` in code
 (since v0.4.2; see [A JSON value](#a-json-value)),
 `LOG_LEVEL` falls back to `INFO`, and `DATABASE_POOL_SIZE` and
@@ -407,7 +408,7 @@ why the fact checks and half the question gates cost no model call. See
 
 | Variable | Purpose |
 |---|---|
-| `PARSING_OCR_CHAR_THRESHOLD` | Characters per page below which a document counts as scanned and is refused |
+| `PARSING_OCR_CHAR_THRESHOLD` | Characters per page below which a document counts as scanned and is refused. Since v0.4.4 also the most characters a page under pictures covering half of it may hold and still be named as image-only |
 | `PARSING_MIN_CONFIDENCE` | Lowest lower-bound confidence kept. What a corpus measures is in [Measurements](Measurements#parsing) |
 | `PARSING_TABLE_MODE` | `fast` or `accurate` |
 | `PARSING_HEADING_HIERARCHY` | Whether the converter rebuilds the heading tree |
@@ -445,11 +446,11 @@ Plus `EMBEDDING_MODEL` and `EMBEDDING_MAX_TOKENS`.
 | `TOPIC_NUM_TOPICS` | Topics per language, and the ceiling the line above works under. At least 2 |
 | `TOPIC_PASSES` | Times the factorisation walks the corpus |
 | `TOPIC_RANDOM_STATE` | Seed. Fixed on purpose |
-| `TOPIC_TOP_TERMS` | A topic's signature — **and what a label is matched on across a refit** |
+| `TOPIC_TOP_TERMS` | A topic's signature, and what the naming model is shown. A label is carried across a refit by the passages a topic holds, not by these terms |
 | `TOPIC_MIN_WEIGHT` | Smallest membership stored, exclusive |
 | `TOPIC_NO_BELOW` | Drop a term in fewer than this many passages |
 | `TOPIC_NO_ABOVE` | Drop a term in more than this share |
-| `TOPIC_LABEL_MIN_FACT_SHARE` | Below this share of its own passages carrying a validated fact, a topic keeps its terms and is never sent to a model to be named. `0` names every topic |
+
 | `TOPIC_LANGUAGE_NAMES` | For the naming prompt |
 
 **The topic count follows the corpus.** One fit runs per language and two
@@ -585,9 +586,9 @@ ability to name its own version can only use it to lie. It was an environment
 variable, and an environment variable is a second copy of a number that
 already exists.
 
-**The constants in topic modelling** — the Jaccard threshold for carrying a
-label (0.4), the excerpt count (4) and length (400 characters), the figure's
-bar count (30), the streaming batch size (500). Each is named and commented
+**The constants in topic modelling** — the excerpt count (4) and length
+(400 characters), the figure's bar count (30), the streaming batch size
+(500). Each is named and commented
 where it is defined. None is a decision a deployment has been asked to make.
 
 **`include_in_coverage`** — a per-topic human decision with no rule behind it.

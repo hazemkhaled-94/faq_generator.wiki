@@ -182,7 +182,7 @@ it is merged.**
 
 The diff says what. Each revision after the initial one says what it
 changes and what was wrong before it — see
-[Database Schema](Database-Schema#the-eighteen-revisions).
+[Database Schema](Database-Schema#the-revisions).
 
 ## Adding a route
 
@@ -228,15 +228,20 @@ catch.
 
 ```bash
 poetry add --group nlp some-package
-make lock         # rewrite backend/api/requirements.lock
-make audit        # known advisories against both locks
+make lock         # rewrite both image locks under poetry.lock's pins
+make audit        # known advisories against both image locks and poetry.lock
 ```
 
 `make lock` needs the **container engine**, not compose — compose has no
 equivalent of `--target`.
 
 `tests/static/test_requirements_lock.py` checks every requirement a service
-declares is pinned in the lock it installs.
+declares is pinned in the lock it installs, and since v0.4.4 that every package
+an image lock shares with `poetry.lock` is pinned at the same version: `make
+lock` resolves both image locks, `backend/api/requirements.lock` and
+`frontend/requirements.lock`, in the image's base under `poetry.lock`'s pins,
+torch included. CI runs every job on `ubuntu-24.04` and installs poetry 2.3.2,
+the version that wrote `poetry.lock`.
 
 > **torch**: nothing here uses a GPU, so `pyproject.toml` declares PyTorch's
 > CPU index as an explicit source for Linux. Without it, PyPI's Linux wheel

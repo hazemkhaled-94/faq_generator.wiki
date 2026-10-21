@@ -155,7 +155,9 @@ one of the thirteen forms. **Always a form, never a subject.**
 **Lead-in** — A paragraph ending in ":" that introduces a list. **Since v0.2.2
 it travels with its list** across a passage boundary: into the list's passage,
 or onto its heading trail when the two do not fit together. A list longer than
-one passage carries it on the trail of every passage after the first.
+one passage carries it on the trail of every passage after the first. Since
+v0.4.4 a list item ending on a colon, as a page join leaves one, is a lead-in
+too and heads the list after it.
 
 **Lease** — How many heartbeats a claim may miss before another run sweeps it
 and fails the row. **One for every stage**, neither configured nor derived: a
@@ -239,7 +241,8 @@ The three criteria difficulty is derived from.
 
 **Section path** — The headings a passage sat under, stored as
 `section_path` and shown to both model stages. Since v0.2.2 it is led by its
-*chapter label* where the document's running heads name one.
+*chapter label* where the document's running heads name one. Its headings are
+joined by ` > `, and since v0.4.4 one holding ` > ` is written ` › `.
 
 **Settles** — The verifier's judgement on a question written to have no
 answer: the passages `answers` it, `refutes` its premise (a closed list or an

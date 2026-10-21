@@ -66,7 +66,7 @@ Two stages own different columns of this one row. Chunking reads
 | `sentences` | `list[dict]` | The numbered units, with offsets and finite-verb counts |
 | `lemmas` | `list[str]` | The topic vocabulary |
 | `page_from`, `page_to` | `int?` | |
-| `section_path`, `block_type` | `str?` | The heading trail and what kind of block |
+| `section_path`, `block_type` | `str?` | The heading trail, its headings joined by ` > ` (one holding ` > ` written ` › `, since v0.4.4), and what kind of block |
 | `doc_item_refs` | `list[str]` | The non-fuzzy route back to the converted document |
 | `bbox` | `list[dict]` | One per page spanned, top-left origin |
 | `table_cells` | `list[dict]` | The grid, with header flags, positions, spans |
@@ -79,7 +79,7 @@ Two stages own different columns of this one row. Chunking reads
 | Column | Holds |
 |---|---|
 | `kind` | `atomic`, `summary`, `outline`, `bridge` |
-| `bridge` | Nullable JSONB (v0.3.23): `{relation, question, answer}`, what a bridge was named and tested with, refused bridges included. NULL on every other fact and on a bridge written before the column; a CHECK lets only a bridge carry it |
+| `bridge` | Nullable JSONB (v0.3.23): `{relation, question, answer}`, what a bridge was named and tested with, refused bridges included, and since v0.4.4 `head`, the id of the passage that headed its link. NULL on every other fact and on a bridge written before the column; a bridge with no `head` reads as headed by the passage it shows first. A CHECK lets only a bridge carry it |
 | `statement` | What the model (or the cell reader) wrote |
 | `evidence_text` | The cited spans joined in position order |
 | `extraction_method` | Which reader produced it |
@@ -126,7 +126,7 @@ them out.
 | Column | Holds |
 |---|---|
 | `language`, `topic_index` | Identity. Unique together. **NULL `topic_index` = a refit request** |
-| `top_terms` | The readable identity, **and** the only signature a label is matched on across a refit |
+| `top_terms` | The readable identity. A label is carried across a refit by the passages a topic holds, not by these terms |
 | `label`, `labelled_by` | A name, and whether a `person` or a model gave it |
 | `include_in_coverage` | Whether this counts as a subject. **A human decision with no rule behind it** |
 | `decided_at` | When a person last named the topic or set its coverage. A review pull compares an answer's time with this, so an older answer does not overwrite a newer rename |
@@ -274,7 +274,7 @@ A revision's docstring says **why**, not what — the diff says what.
 head the code carries: until they match, `/status` says so and no queue
 claims anything.
 
-### The twenty-three revisions
+### The revisions
 
 Oldest first, in the order the chain applies them. The three v0.2.2 adds
 change column comments only: no table, column or constraint moves, and each
@@ -305,6 +305,7 @@ downgrades cleanly.
 | `20261020_1200_a_thread_leaves_the_release_whole.py` | A trigger takes every follow-up below a question that stops being accepted out of the release, and the upgrade does the same for the threads already split |
 | `20261021_0100_the_papers_judge_scores_a_question.py` | Revision `733a3eadef7c` (v0.4.2): `assessment_metrics.metric` also accepts the DataMorgana paper's six question scores, `rubric_fluency` to `rubric_answerability`, in its CHECK and its comment. Its downgrade deletes those rows first, because the narrower CHECK refuses them |
 | `20261021_0200_a_question_records_its_categories.py` | Revision `626a5b07ae34` (v0.4.2): adds `questions.categories`, a nullable JSONB column holding the categories `QUESTIONS_CATEGORIZATIONS` dealt a question as its writer was told them, NULL where none was rendered and on every question already stored. Taking it out drops them |
+| `20261021_0300_column_comments_say_what_is_there.py` | Revision `20e31b1656f7` (v0.4.4), comments only: `questions.categories` is NULL wherever no category was rendered, a compound question included; `topics.top_terms` is not what a label is matched on across a refit; `topics.embedding` is read to place a passage the fit left in no topic; `facts.bridge` also holds the id of the passage that headed the link. The old texts come back on downgrade |
 
 ## Connections
 

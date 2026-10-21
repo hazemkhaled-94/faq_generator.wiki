@@ -102,7 +102,12 @@ to-infinitive or a participle reads as the clause it hangs in. A possessive
 determiner is the exception,
 as in *The bank replaces its cards*; a standalone *hers* is not. A
 demonstrative, and a pronoun opening its statement with no noun before it,
-are refused as before. How the parse is read is on
+are refused as before, and since v0.4.4 so is a statement opening on a noun
+whose modifier points as far: *such a card*, *die vorgenannte Karte*, or a
+plural *the following fees* that no figure counts and no colon lists. A
+German statement opening on *Sie* names the reader where the passage it was
+drawn from addresses its reader inside a sentence (*Bitte geben Sie Ihre IBAN
+an*). How the parse is read is on
 [The NLP Layer](The-NLP-Layer#when-a-pronoun-resolves-itself).
 
 Both are **CHECK constraints as well as checks**, so a bug in the checker
