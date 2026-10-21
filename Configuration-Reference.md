@@ -123,8 +123,10 @@ wrapper read too. A categorization has a `categorization_name`, its
 `probability`, a `form` and `words` bounds. Each answerable question is written as one
 category of each categorization, and the question records which; a compound
 question, an unanswerable one and a follow-up are told none, and their
-Categories cell in the export is blank. See
-[Stage: Question Generation](Stage-Question-Generation#categories).
+Categories cell in the export is blank. Since v0.4.3 a category a question
+cannot hold beside the others it was dealt is not told either, and the
+question records no category of that categorization: see the premise below.
+See [Stage: Question Generation](Stage-Question-Generation#categories).
 
 Its line in `configs/env/backend.env` is a comment, because bash sources that
 file and would split a JSON value at its spaces and strip its quotes. Unset,
@@ -133,38 +135,41 @@ it reads `DEFAULT_CATEGORIZATIONS` in
 which the table below names because no file holds it. `[]` turns categories
 off.
 
-The default is two of the paper's Table 5 categorizations, in its
-descriptions without the examples:
+The default is three of the paper's Table 5 categorizations, in its
+descriptions without the examples, two of them reworded in v0.4.3:
 
 | The default's categorization | Its categories |
 |---|---|
 | Phrasing | `concise-and-natural`, at most 9 words; `verbose-and-natural`, at least 10 |
-| Premise | `direct`; `with-premise`, opening with a very short premise in which the asker says what they need or something about themselves |
+| Premise | `direct`; `with-premise`, of form `premise` (since v0.4.3), opening with a short premise in which the asker states, in the first person, a fact of their own situation, something they have, did, bought or plan, and never only the topic, the kind of answer wanted or that they are reading, checking or trying to understand something, nor the answer |
+| Linguistic variation (since v0.4.3) | `similar-to-document`, in the document's own terms; `distant-from-document`, in other words than the document uses, every thing, party, period and action it names keeping the meaning it has there, and no word coined |
 
 Every category of the default is at even odds within its categorization,
-because the paper's Table 5 gives no probabilities. Table 5's Factuality is
-not among them: whether a question is factoid or open-ended is read off the
-answer form its type gives it. Its Linguistic variation and User expertise
-are not either, and are there to opt into: in calibration the questions
-written distant from the document and those asked by an expert fell below
-the floor for complete keys (0.57 and 0.60 against 0.72), and a
+because the paper's Table 5 gives no probabilities. `with-premise` is
+reworded because the paper's "very short premise, where the user reveals
+their needs or some information" made the asker optional, and a quarter of
+accepted with-premise questions in calibration opened on a label naming a
+setting. `distant-from-document` is reworded because the paper's "terms
+completely different" swapped the ones that carry the meaning; so worded it
+passed calibration against similar-to-document (keys correct 58 and 57 of
+60, complete 57 and 54, invalid 4 and 11 per 60, conformance 0.80), and
+Linguistic variation entered the default. Table 5's Factuality is not among
+them: whether a question is factoid or open-ended is read off the answer
+form its type gives it. Its User expertise is not either, and is there to
+opt into, the expert described by what an expert asks, in the material's
+own terms, where the paper's "a specialized user" invented insider words.
+Even so worded its conformance was 0.59 in calibration: told on a slot whose
+fact is basic, it asks a basic question in an expert's voice. A
 categorization left with its one other category would rewrite every
-question. Listed beside the default's two, they read in the paper's words:
+question. Listed beside the default's three, it reads:
 
 ```json
 [
   {
-    "categorization_name": "Linguistic variation",
-    "categories": [
-      {"name": "similar-to-document", "description": "phrased using the same terminology and phrases appearing in the document."},
-      {"name": "distant-from-document", "description": "phrased using terms completely different from the ones appearing in the document."}
-    ]
-  },
-  {
     "categorization_name": "User expertise",
     "role": "user",
     "categories": [
-      {"name": "expert", "description": "The user asking the question is a specialized user with a deep understanding of the corpus."},
+      {"name": "expert", "description": "The user asking the question knows the material and its terms, uses them exactly as the material writes them, and asks about a detail, an exception or a condition a newcomer would not know to ask about."},
       {"name": "novice", "description": "The user asking the question is a regular user with no understanding of specialized terms."}
     ]
   }
@@ -185,16 +190,27 @@ PYTHONPATH=backend poetry run python -m settings.run --service questions \
 ```
 
 Not `make settings-set`: it splits `SET` at its spaces, so a JSON value
-reaches the store in pieces. A value is refused, naming the categorization
-at fault, before anything is stored when it is not JSON, misspells a key,
-names a category or a categorization twice, puts an `=`, a comma or a line
-break in a name, leaves a description blank, gives a role other than
-`question` or `user` or a form other than `question` or `query`, gives word bounds that are not whole numbers of at
-least 1 or a minimum above its maximum, gives probabilities for some
-of a categorization's categories and not the others, or has probabilities
-outside 0 to 1 or not summing to 1 within 0.01. `make settings-unset
-SERVICE=questions UNSET=QUESTIONS_CATEGORIZATIONS` goes back to the default
-in code.
+reaches the store in pieces. A value is refused before anything is stored,
+naming the categorization or category at fault, when:
+
+- it is not JSON, or an item of it is not a categorization object;
+- a categorization has no `categorization_name`, or one holding an `=`, a
+  comma or a line break;
+- two categorizations have the same name;
+- a categorization or a category has a key the format does not have;
+- a categorization's role is not `question` or `user`;
+- a categorization has no categories, or names one category twice;
+- a category has no name, or one that is empty or holds an `=`, a comma or a
+  line break, or has no description;
+- some categories of a categorization have a probability and others do not,
+  a probability is not between 0 and 1, or the probabilities do not sum to 1
+  within 0.01;
+- a category's `words` is not an object of `min` and `max`, a bound is not a
+  whole number of at least 1, or its minimum is above its maximum;
+- a category's form is not `question`, `query` or `premise`.
+
+`make settings-unset SERVICE=questions UNSET=QUESTIONS_CATEGORIZATIONS` goes
+back to the default in code.
 
 A categorization describes the question unless it says `"role": "user"`,
 which makes it describe the person asking, as the paper's Figure 3
@@ -216,6 +232,23 @@ customer, at even odds:
 ]
 ```
 
+A category of `"form": "premise"` (since v0.4.3) is a question opening on
+what the asker says about themselves, as the default's with-premise is. A
+premise needs words of its own, so it is not told beside a category capping
+the question's words, such as concise-and-natural, nor beside a search
+query: on concise slots the writer shrank it to a label naming a setting.
+Such a slot is written as no category of the premise's categorization. A
+first draft whose premise holds none of its language's first- or
+second-person pronouns and possessives (`_SPEAKING` in
+`question_generation/generation.py`, German and English), or whose verbs
+only want, try, check or understand (`_ENQUIRING` beside it, read through
+the infinitive such a verb takes, so "I want to know" is noted and "I want
+to return a jacket" is not), is written once more, with a note asking for
+the asker's own situation, and the second draft is kept; neither is refused
+for it. The premise ends where a comma, a colon, a full stop or a dash set
+off by spaces opens the question, and a language with no row is never
+noted.
+
 A value replaces the default whole, so a value holding only this one writes
 no phrasing category: list the default's categorizations beside it to keep
 both.
@@ -224,10 +257,19 @@ A category is a question asked unless it says `"form": "query"`, which
 makes it a search query: keywords typed into a box. The writer is told the
 question-mark rule does not apply to it, and no gate refuses it for ending
 without one, when it is written or when it is re-checked; every other rule
-holds. Table 5's short and long search queries are of form `query`, and
-neither is dealt unset: in calibration the short ones fell below the floors
-for correct and complete keys (0.70 and 0.57 against 0.80 and 0.72), and a
-third of the long ones written were not queries. A Phrasing listing them
+holds. Since v0.4.3 a search query is not told on a slot that spans two
+passages, whose keywords cannot say how the two meet, nor on a `reason`,
+`comparison`, `implication` or `temporal` slot, whose question word is the
+ask: such a slot is written as no category of the query's categorization. A
+query bounded to a few words, by a `max` in its `words`, is also read
+against the `QUESTIONS_ELSEWHERE_PASSAGES` passages nearest it that it does
+not cite, and is refused as not recoverable where one of them answers it
+differently. Table 5's short and long search queries are of form `query`,
+and neither is dealt unset. The short one was accepted for 30% of its rows
+in calibration, against 82-86% for the natural phrasings on the same slots.
+The long one, described since v0.4.3 as keywords and nothing else, with no
+question word and nothing about the asker, reached 36 accepted rows, under
+the 40 a category is measured on. A Phrasing listing them
 beside the two natural phrasings, set in place of the default's, deals all
 four at even odds:
 
@@ -239,23 +281,26 @@ four at even odds:
       {"name": "concise-and-natural", "description": "phrased in the way people typically speak, reflecting everyday language use, without formal or artificial structure. It is a concise, direct question consisting of less than 10 words.", "words": {"max": 9}},
       {"name": "verbose-and-natural", "description": "phrased in the way people typically speak, reflecting everyday language use, without formal or artificial structure. It is a relatively long question consisting of more than 9 words.", "words": {"min": 10}},
       {"name": "short-search-query", "form": "query", "description": "phrased as a typed web query for search engines (only keywords, without punctuation and without a natural-sounding structure). It consists of less than 7 words.", "words": {"max": 6}},
-      {"name": "long-search-query", "form": "query", "description": "phrased as a typed web query for search engines (only keywords, without punctuation and without a natural-sounding structure). It consists of more than 6 words.", "words": {"min": 7}}
+      {"name": "long-search-query", "form": "query", "description": "phrased as a typed web query for search engines: keywords only, the nouns, names and figures of what is wanted, with no article, no auxiliary verb, no question word and nothing about the asker. It consists of more than 6 words.", "words": {"min": 7}}
     ]
   }
 ]
 ```
 
 A category may also carry word bounds, `"words": {"min": 10}`, `{"max": 9}`
-or both, each a whole number of at least 1. They are a label for reading the
-result, never an instruction and never a refusal: the writer is not sent
-them, no question is refused for missing them, and `make diversity
-BY=category` reports the share of each category's questions inside them.
+or both, each a whole number of at least 1. The writer is not sent them, no
+question is refused for missing them, and `make diversity BY=category`
+reports the share of each category's questions inside them.
 The default bounds concise-and-natural to at most 9 words and
 verbose-and-natural to at least 10, the counts their descriptions name; the
 search queries above are bounded to at most 6 and at least 7 the same way.
 The report reads the bounds configured when it runs, from the stored
 settings of the database `APP_DB_NAME` names, so a question written under
-other bounds is counted against today's.
+other bounds is counted against today's. Since v0.4.3 a `max` does two things
+besides, whatever the `min` beside it: a premise is not told beside a
+category carrying one, and a search query carrying one is read once more
+against the passages it does not cite and is refused as not recoverable
+where one of them answers it differently.
 
 ## The eight services
 
@@ -504,7 +549,7 @@ new ones. The comments in the file are the long form of each.
 | `QUESTIONS_RELEASE_UNANSWERABLE` | 0.10 → **0** | No question written to have no answer is released until the `settles` judgement keeping them can be trusted: on the labelled calibration set it read too many of the unanswerable questions the material does answer as silent ([the rates](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#unanswerable-questions-the-passages-answer)). Raise it once a re-measured rate is at or below 0.15 in every release language |
 | `QUESTIONS_ELSEWHERE_PASSAGES` | 10 → **20** | The probe now fuses the passages nearest the question's vector with those sharing most of its content words, by reciprocal rank, and shows the verifier this many, plus the passages two ordinals either side of each cited one |
 | `QUESTIONS_FOLLOWUP_TYPES` | `condition,reason,comparison` → **`condition,reason`** | A follow-up comparison was refused nearly every time: a thread's second turn rarely names two things to compare |
-| `QUESTIONS_RELEASE_TYPES` | `aggregation:4` → **`aggregation:1`**, the other kinds unchanged | The scarcest kind against its weight caps the whole release. A count whose key holds no single figure is now stored as the enumeration or factoid it is, which leaves few true totals, and at the others' weight they set the size of everything else |
+| `QUESTIONS_RELEASE_TYPES` | `aggregation:4` → **`aggregation:1`**, the other kinds unchanged | The scarcest kind against its weight caps the whole release. A count whose key holds no single figure is now stored as the enumeration or factoid it is, which leaves few true totals, and at the others' weight they set the size of everything else. Since v0.4.3 a kind the pool holds too few of is capped at what a release can take of it and its places go to the other kinds, none above its weight of the size plus the tolerance, so a scarce kind no longer caps the release, though a very scarce one still keeps it below the pool |
 | `QUESTIONS_MEETS_SHARE` | **new**, 0.02 | A second passage is dealt beside the first only where their closest facts are among the topic's closest pairs: this share of its cross-passage pairs, by cosine, with a pair restating one claim never counted. 0 turns it off; since v0.3.1 an absent line reads 0.02. A relative bar, so it holds for any corpus and any embedder |
 
 ## Changed in v0.2.2

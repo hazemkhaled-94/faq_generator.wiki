@@ -52,6 +52,16 @@ make questions-balance    # draw the release out of everything accepted
 | Gate | An accepted `needs_both` question citing two passages is read once more (v0.3.35, prompt `verifier: stated`): the verifier lists the parts of the answer and quotes each cited passage that states one, the code finds the quotes, and the question stays two-passage only when each cited passage holds a part no other holds; otherwise it is cited from the passage that holds them all and stored `single`. Where every passage states every part and the question joins cases with a coordinating conjunction, both stay. A reading that cannot be had keeps the question as cited. A padded question citing a bridge fact keeps both passages, since the bridge rests on two |
 | Plan | A declined slot keeps the shape and kind it was dealt (v0.4.2). A declined `application` slot is written as a one-passage question of another type, still `single`, and its planned medium or hard band reads as a band not met; before, the swap was re-shaped by its band and told to span while it stayed labelled `single`. A spanning slot is swapped only to a type that can span, keeping `needs_both` or `compound` and its shape, and is not written where the mix holds no such type |
 | Gate | The type rules read a question behind a premise (v0.4.2). Where nothing opens at its start, a question is typed by its opening past the last sentence or clause end before its first question word (`Ich bin neu bei der Bank. Wann …?`, `As a new customer, why …?`), in German and English; a question that opens on its question word reads as before |
+| Plan | A compound slot is planned at the medium band its kind fixes, however it was first planned, and a declined slot written as another type takes the band its kept shape reaches, so `planned_met` no longer misses slots that could never meet their band; a follow-up is stored `needs_both` only where its root was dealt `needs_both` (v0.4.3) |
+| Deal | A compound partner offers its own facts in its own order, so a bridge or a fact near the head no longer displaces the claim its passage was dealt for; no second passage offers a word-for-word copy of a fact already offered, and a compound partner is never a copy of the head, while a rule that differs by a verb, a negation or a preposition is still offered; a two-passage reading keeps to its ceiling of eight facts (v0.4.3) |
+| Gate | A question opening on a premise is typed by the question word that asks (v0.4.3): the first one outside a relative or adverbial clause, so `When I travel abroad, why …?` is a *why*, or the first one at all where the parser hangs the question under its premise |
+| Gate | Readings (v0.4.3): an amount grouped by spaces (`5 000 Euro`, `EUR 100 000`) is one figure where a currency code, symbol or word stands beside it and no reference label (*Section*, *Abschnitt*) before it; an ordinal written as a word on one side and as a figure on the other (*the third reminder*, *the 3rd reminder*, *ab der 3. Mahnung*) is one ordinal and never a count; and one predicate, `is_number`, decides what a number is for the type relabelling, the numbered-source check and a range's unit; ordinals past twelve (*thirteenth*, *dreizehnten*) are composed from the cardinals |
+| Gate | A count is stored a factoid only when the cited fact the question asks about, the one sharing most of its content words, lists that many items; an answerable question written without its explanation is refused `explanation_unusable`; a question citing three or more passages keeps, besides the passages holding a part of their own, the first passage holding each part they leave uncovered (v0.4.3) |
+| Gate | A German keyword query typed all in lower case keeps its nouns, so the gates read it as naming what it names and hold it to what its passages are about (v0.4.3) |
+| Gate | The round trip's read also says whether the passages give a why a reason beyond its own rule, and answers only where they answer the question as it is asked; a question for which they do not is `not_recoverable` (verifier prompt 12, no new call). A search query bounded to a few words is read once more against the passages nearest it that it does not cite (v0.4.3) |
+| Write | Writer prompt 28 (v0.4.3): a count is of the figures or items the facts state, never of the facts, and a person or a story in the material illustrates a rule, which is what the question asks about |
+| Plan | Categories (v0.4.3): Linguistic variation joins the default; with-premise asks for a fact of the asker's own situation and is a form of its own, never told beside a word cap or a search query; a search query is never told on a spanning slot or on a `reason`, `comparison`, `implication` or `temporal` slot. See [Categories](#categories) |
+| Release | A kind the pool holds too few of is capped at what a release can take of it, and its places go to the other kinds by largest remainder, none above its share of the size plus the tolerance; a thread ends at the first turn with no place left; and the draw after the last twin round is read for twins once more (v0.4.3) |
 
 ## Changed in v0.3.0
 
@@ -125,14 +135,22 @@ DataMorgana paper (Filice et al.,
 ACL 2025 Industry Track) describes the traffic a benchmark should look like: each is a set of
 mutually exclusive categories, each category a description of what a
 question of it is like and how often it is wanted. The setting holds them as
-the paper's Figure 2 JSON. Unset, it reads two of the paper's Table 5
+the paper's Figure 2 JSON. Unset, it reads three of the paper's Table 5
 categorizations, every category at even odds: Phrasing, a concise natural
-question of fewer than 10 words or a verbose one of more than 9; and
-Premise, a direct question or one opening with a very short premise in which
-the asker says what they need or something about themselves. `[]` deals
-none. Table 5's Linguistic variation, User expertise and search queries are
-not dealt unset and are there to opt into; their JSON and the setting's keys
-are on [Configuration Reference](Configuration-Reference#a-json-value).
+question of fewer than 10 words or a verbose one of more than 9; Premise, a
+direct question or one opening with a short premise in which the asker
+states, in the first person, a fact of their own situation, something they
+have, did, bought or plan, never only the topic, the kind of answer wanted
+or that they are reading or checking something; and, since v0.4.3,
+Linguistic variation, a question in the document's own terms or one in
+other words that keeps every term's meaning and coins none. `[]` deals none.
+The premise is reworded from the paper's "very short premise, where the
+user reveals their needs or some information", which made the asker
+optional: in calibration a quarter of accepted with-premise questions
+opened on a label naming a setting, never the asker. Table 5's User
+expertise and search queries are not dealt unset and are there to opt into;
+their JSON and the setting's keys are on
+[Configuration Reference](Configuration-Reference#a-json-value).
 
 **The deal draws no random number**, like the rest of the plan. Each
 categorization's probabilities become an exact quota of the topic's slots,
@@ -166,8 +184,10 @@ question, while a compound slot written as `single`, because its sample
 holds one passage, is told them. A slot told none is sent the
 message writer prompt version 16 sent, byte for byte; version 17 is the
 first to send the block. A retry is sent the same block as the draft it
-rewrites. No gate reads a category bar a search query's form, below, and
-the verifier never sees one.
+rewrites. A category a slot cannot hold beside the others is not told, and
+the question stores no category of its categorization: see the premise and
+the search query, below. No gate reads a category bar a search query's form
+and its word bound, below, and the verifier never sees one.
 
 **A categorization of `"role": "user"`** describes the person
 asking rather than the question, as the paper's Figure 3 does with its
@@ -187,6 +207,23 @@ cannot be got back out of them and is refused as not recoverable. A slot
 dealt only user categories gets no question block. Writer prompt version 18
 is the first to send the asker block; a slot dealt no user category is sent
 what version 17 sent.
+
+**A category of `"form": "premise"`** (since v0.4.3) is a question opening
+on what the asker says about themselves, as the default's with-premise is. A
+premise needs words of its own, so it is not told beside a category capping
+the question's words, as concise-and-natural does, nor beside a search
+query: on concise slots the writer shrank it to a label naming a setting.
+Such a slot is written as no category of the premise's categorization. A
+first draft whose premise holds none of its language's first- or
+second-person pronouns and possessives, or whose main verbs, read through
+the infinitive each takes, only want, try, check or understand (*I want to
+know* is noted, *I want to return a jacket* is not), is written once more
+with a note asking for the asker's own situation, and the second draft is
+the one checked; nothing is refused for it. Both readings are per-language
+tables, German and English, and a language with no row is never noted. The
+premise ends where a comma, a colon, a full stop or a dash set off by spaces
+opens the question. Writer prompt version 24 is the first to keep a premise
+off those slots.
 
 **A category of `"form": "query"`** is a search query: keywords typed into
 a box, as the paper's short and long search queries are, which are opt-in.
@@ -209,6 +246,21 @@ one is held to the question mark as it was when it was written. Writer
 prompt version 19 is the first to send the line; a slot dealt no query is
 sent what version 18 sent.
 
+**Search queries are told on fewer slots, and a short one is read once
+more** (since v0.4.3). Keywords cannot say how two passages meet or ask why,
+so a search query is not told on a slot that spans two passages, nor on a
+`reason`, `comparison`, `implication` or `temporal` slot; the slot is written
+as no category of the query's categorization. Two thirds of the short
+queries' wrong keys in calibration came from such slots. A query bounded to a
+few words, by a `max` in its `words`, is also read against the
+`QUESTIONS_ELSEWHERE_PASSAGES` passages nearest it that it does not cite, and
+is refused `not_recoverable` where one of them answers it differently: its
+keywords drop the qualifier that tells two cases apart, and a chatbot
+answering from the other passage would be marked wrong for being right. That
+is one passage probe and one more verifier read for such a question. A long
+query is not read so, because its keys passed in calibration without it.
+Writer prompt version 26 is the first to leave a query off those slots.
+
 **The question keeps what it was told** in `questions.categories`, as
 categorization, category, role, form and description, so a categorization edited
 later does not rewrite what an earlier question was asked to be. The workbook
@@ -230,7 +282,8 @@ for the same labels:
 No quota holds a category. The shares the release is held to are kinds,
 bands, languages and answerability, and those correlate with categories: a
 search query, where a configured categorization deals one, tends to be a
-factoid, and a thread drawn whole brings its uncategorised follow-ups. So a
+factoid, and a thread brings the uncategorised follow-ups its quotas have
+room for, ending at the first turn with no place left. So a
 release can drift from the mix its questions were written in, and the two
 lines are where that shows. A share is of every question in the release or
 the pool, the unanswerable, compound and follow-up questions included, which
@@ -261,7 +314,9 @@ This is the stage to budget for.
 | Plus threads | `QUESTIONS_FOLLOWUP_SHARE` of accepted questions get up to `QUESTIONS_MAX_FOLLOWUPS` turns, each another **pair** of calls |
 | Plus phrasing | up to three short `QUESTIONS_PHRASING_MODEL` calls per candidate reaching the phrasing gates, where no rule settled the wording |
 | Plus `answerable_elsewhere` | one extra verifier call, a second `settles`, on the unanswerable share only |
-| Re-judging, by hand | `make questions-rejudge`: up to two verifier calls per accepted unanswerable question no run has judged yet |
+| Plus a short search query | since v0.4.3, one passage probe (an index lookup) and one more verifier read for a search query bounded by a `max` in its `words`, while such a category is configured and `QUESTIONS_ELSEWHERE_PASSAGES` is above 0. The default categories hold none |
+| Plus a premise rewrite | since v0.4.3, one more writer call for a with-premise first draft whose premise names no asker, or whose verbs only want, try, check or understand |
+| Re-judging, by hand | `make questions-rejudge`: up to two verifier calls per accepted unanswerable question no run has judged under the current verifier version. v0.4.3 moved that version, so the first run on an upgraded database asks every stored accepted unanswerable question again |
 
 At the defaults this is a large number of model calls, and **how many topics
 there are follows the corpus** rather than being fixed: see
@@ -401,8 +456,8 @@ of its passages.
 | `GET /questions` | One page, filtered by every column a question is classified by. `released=true` narrows it to the release |
 | `GET /questions/{id}` | One question with the facts it was written from |
 | `GET /questions/plan` | What the next run is configured to write: the mixes, the shares and the answer bounds |
-| `GET /questions/quality` | How many hold up, which gate stopped the rest, the coverage and the level spread |
-| `GET /questions/export` | The same selection as an `.xlsx` workbook; since v0.3.34 a Kind column (single, needs_both, compound) follows Type, and since v0.4.2 a Categories column follows Language |
+| `GET /questions/quality` | How many hold up, which gate stopped the rest, the coverage and the level spread; since v0.4.3 also how many were written as each kind and each `categorization=category` |
+| `GET /questions/export` | The same selection as an `.xlsx` workbook; since v0.3.34 a Kind column (single, needs_both, compound) follows Type, and since v0.4.2 a Categories column follows Language. Since v0.4.3 its rows, citations and counts are read in one database snapshot, a control character is dropped from any cell, and a document with no title is named by the first 12 characters of its digest on every sheet |
 | `PATCH /questions/{id}` | Accept or reject one |
 | `GET /questions/status` | The queue depth |
 | `POST /questions/{action}` | `start`, `stop`, `retry`, `rerun`, `reclaim` |
@@ -449,7 +504,7 @@ restart.
 | `QUESTIONS_TYPE_MIX` | Which kinds are planned and in what proportion. A weight of 0, or a name left out, is **never planned**; a follow-up takes its kind from `QUESTIONS_FOLLOWUP_TYPES` instead. Since v0.2.2 an answerable `reason` slot whose topic states no reason is written as another kind of the mix, and the swap is logged |
 | `QUESTIONS_KIND_MIX` | New in v0.3.20, optional: `kind:weight`, how the questions that span passages are shared among the kinds of question (`needs_both` and `compound`). Defaults to `needs_both:5,compound:1` since v0.3.26, one spanning slot in six as compound; `needs_both:1` turns compound questions off. A kind that deals one passage is refused |
 | `QUESTIONS_DIFFICULTY_MIX` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
-| `QUESTIONS_CATEGORIZATIONS` | New in v0.4.2, optional: the paper's categorizations as JSON, one category of each dealt to every slot and told to the writer of an answerable root question that is not compound; see [Categories](#categories). Unset reads `DEFAULT_CATEGORIZATIONS` in code, Phrasing (concise, verbose) and Premise (direct, with-premise) at even odds, because `backend.env` cannot hold JSON; `[]` deals none. Its keys and its default: [Configuration Reference](Configuration-Reference#a-json-value) |
+| `QUESTIONS_CATEGORIZATIONS` | New in v0.4.2, optional: the paper's categorizations as JSON, one category of each dealt to every slot and told to the writer of an answerable root question that is not compound; see [Categories](#categories). Unset reads `DEFAULT_CATEGORIZATIONS` in code, Phrasing (concise, verbose), Premise (direct, with-premise) and, since v0.4.3, Linguistic variation (similar-to-document, distant-from-document) at even odds, because `backend.env` cannot hold JSON; `[]` deals none. Its keys and its default: [Configuration Reference](Configuration-Reference#a-json-value) |
 | `QUESTIONS_ANSWER_CHARS` | Shortest and longest target answer per form |
 | `QUESTIONS_EXPLANATION_CHARS` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
 | `QUESTIONS_ANSWER_OVERLAP` | How much of a list or explanation must come back for the verifier to have recovered it. **Numbers are always exact**, and a count written out is its figure |
@@ -460,7 +515,7 @@ restart.
 | `QUESTIONS_MEETS_SHARE` | New in v0.3.0: the relative bar that replaced a fixed one. A second passage is dealt beside the first only where their closest facts are among the topic's closest pairs — this share of its cross-passage fact pairs, by cosine — and a pair restating one claim never counts. `0` turns it off |
 | `QUESTIONS_UNANSWERABLE_SHARE` | What share are **attempted** with no answer in the corpus. Set above the share a release should hold, because their own gates bite. Over-setting is safe — `QUESTIONS_RELEASE_UNANSWERABLE` is a ceiling |
 | `QUESTIONS_OFF_TOPIC_OVERLAP` | Below this share of shared lemmas, an unanswerable question is about nothing the material covers. **Off** (`0`) since v0.2.2: see [Unanswerable questions](What-Is-A-Question#unanswerable-questions) |
-| `QUESTIONS_ELSEWHERE_PASSAGES` | How many uncited passages the `answerable_elsewhere` probe shows the verifier. Since v0.3.0 the passages nearest by vector and those sharing most of the question's content words are fused by reciprocal rank, and the default is 20. Where the corpus is embedded, the passages two ordinals either side of each cited one are read on top, and the writer of an unanswerable question is shown them first |
+| `QUESTIONS_ELSEWHERE_PASSAGES` | How many uncited passages the `answerable_elsewhere` probe shows the verifier. Since v0.3.0 the passages nearest by vector and those sharing most of the question's content words are fused by reciprocal rank, and the default is 20. Where the corpus is embedded, the passages two ordinals either side of each cited one are read on top, and the writer of an unanswerable question is shown them first. Since v0.4.3 the same probe is read against a short search query too |
 | `QUESTIONS_ENTAILMENT_OVERLAP` | How much of what a question asks **about** must occur in its passages before the entailment encoder may rescue its answer. `0` turns the guard off |
 | `QUESTIONS_FOLLOWUP_SHARE` | What share of the accepted, **answerable roots** get a thread |
 | `QUESTIONS_MAX_FOLLOWUPS` | How far a thread may run past its root |

@@ -50,9 +50,9 @@ unrelated, which is why the service is part of the key.
 | `extraction` | repair | `repair` | **repair-1** (v0.3.10) | New: the statements the checker refused as carrying more than one claim go back once per passage, to be written one claim each, repeating the shared subject and condition |
 | `extraction` | bridge | `bridge` | **6** (v0.3.16; was 5) | The right example is a claim one excerpt changes by defining what the other's rule applies to; two facts side by side ("both A and B", "stated separately") is the wrong one |
 | `topics` | label | `label` | **2** | All of a language's topics are named in one call, with distinct names that leave out the domain they share and spell every word as the excerpts do |
-| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **19** (v0.4.2; was 16) | 17 tells an answerable slot the categories it was dealt, 18 adds the asker block and 19 the search-query line, below; a slot told no category is sent what 16 sent |
+| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **28** (v0.4.3; was 19) | 17 tells an answerable slot the categories it was dealt, 18 adds the asker block and 19 the search-query line, below; a slot told no category is sent what 16 sent. 20 to 28 are v0.4.3's, below: the count rule, people and stories, the premise and the search queries. Every writer digest moved bar `follow`'s |
 | `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | **4** | `source` is shown that a clause or a procedure a question asks about is its subject |
-| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **6** (v0.3.12) | `settles`' role no longer says the question was written to have no answer; it writes the reply a chatbot could give before its verdict, and is shown an answer in another form than asked and a categorical rule ruling out the question's premise |
+| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **12** (v0.4.3; was 6) | `settles`' role no longer says the question was written to have no answer; it writes the reply a chatbot could give before its verdict, and is shown an answer in another form than asked and a categorical rule ruling out the question's premise (6). Under 12 `recover` also says whether the passages give a reason beyond the rule a why asks about, and answers only where they answer the question as it is asked; only `recover`'s digest moved |
 | `questions` | verifier | `verifier: stated` | **1** (v0.3.35) | new: lists the parts of the answer and quotes every cited passage that states each; the code locates the quotes and decides which passages a `needs_both` question needs |
 | `assessment` | templates | one per kind and metric, and `question: rubric` | **4** (v0.4.2; was 2) | `question: rubric`, new in 3 and below, is added; 4 deletes `question: relevance`, which it replaced. The other templates' digests are unchanged |
 
@@ -96,6 +96,44 @@ is another dataset.
 Under version 19 the question block of a slot dealt a category of form
 `query` carries one more line, saying the question-mark rule does not apply
 to it. Again no recorded template or digest changes, only the version.
+
+v0.4.3 moved the writer from 19 to 28. A question written under one of
+these versions is another dataset from one written under the next:
+
+- 20: the aggregation prompt says a count is of the figures or items the
+  facts state, never of the facts themselves.
+- 21: a person or a story in the material illustrates a rule, so the writer
+  asks about the rule and never about the person, and never about a page's
+  contact box, legend or list of changes.
+- 22 let a heading or a title name the thing a question asks about, never
+  where the answer is. 28 takes that back, with the title rule it was to ship
+  with (see [Limitations And Roadmap](Limitations-And-Roadmap#tried-in-v043-and-withdrawn)),
+  so the writer is told about titles what 19 told it: never to quote or name
+  a heading or a title out of the passages.
+- 23 to 25 and 27: the premise. 23 rewords the default with-premise
+  description, which the release words as a fact of the asker's own situation
+  (see [Configuration Reference](Configuration-Reference#a-json-value)); 24
+  makes a premise a category form of its own, never told beside a category
+  capping the question's words or beside a search query; 25 writes a first
+  draft whose premise names no asker once more, with a note; 27 reads the
+  asker off a per-language table of pronouns and possessives, and a premise
+  joined to its question by a dash as a premise.
+- 26: a search query is not told on a slot spanning two passages or on a
+  type whose question word is the ask.
+
+Under verifier version 12, `verifier: recover` returns one more field,
+`reason_given`: for a question asking why or what for, whether the passages
+give a reason beyond the rule asked about. A key restating the rule is no
+reason, and a question for which the passages give none is refused
+`not_recoverable`.
+The same read answers only where the passages answer the question as it is
+asked, not a narrower one. Both ride on the call every answerable question
+already gets. An `asks_one` field, tried on the same read as versions 10 and
+11, failed its bars and was taken out (see
+[Measurements](Measurements#the-read-fields-on-300-labelled-rows)). Because
+the version is the verifier module's, the first `make questions-rejudge` on an
+upgraded database asks every stored accepted unanswerable question's
+`settles` reading again.
 
 The pins show which prompts moved: the digests of the unchanged ones are the
 same under the new version.

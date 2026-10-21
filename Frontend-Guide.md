@@ -191,7 +191,10 @@ offers it for download.
 
 The Analysis fold carries which gate stopped what, the coverage, the
 cognitive-level spread, and the share where the planned band matched the
-derived one.
+derived one. Since v0.4.3 it also gives the share of questions written as
+each kind and each `categorization=category`, a question counting once in
+each of its categories, and a picked question's details name its
+Categories.
 
 Every gate is listed whether or not anything failed it. That list is pinned
 against the schema by `tests/static/test_frontend_vocabularies.py`, so a gate

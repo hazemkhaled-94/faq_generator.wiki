@@ -77,8 +77,8 @@ one's, and only that replay gives it back. `make delete` and
 | `GET` | `/questions` | Questions, accepted and rejected alike, with what each cites |
 | `GET` | `/questions/{id}` | One question with the facts it was written from |
 | `GET` | `/questions/plan` | What generation is configured to write per topic, deployment-wide: the type and band mix, the shares and the answer bounds |
-| `GET` | `/questions/quality` | How many hold up, which gate stopped the rest, coverage, level spread |
-| `GET` | `/questions/export` | The questions a filter selects, as an `.xlsx`. **No default scope** — a request naming no filter gets every question, the rejected ones included |
+| `GET` | `/questions/quality` | How many hold up, which gate stopped the rest, coverage, level spread, and since v0.4.3 how many were written as each kind and each `categorization=category` |
+| `GET` | `/questions/export` | The questions a filter selects, as an `.xlsx`. **No default scope** — a request naming no filter gets every question, the rejected ones included. Since v0.4.3 its rows, citations and counts are read in one database snapshot, and a control character is dropped from any cell rather than failing the workbook with a 500 |
 | `PATCH` | `/questions/{id}` | Accept or reject one question |
 
 ### Assessment

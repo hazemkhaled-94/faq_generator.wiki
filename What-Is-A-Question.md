@@ -70,9 +70,11 @@ ACL 2025 Industry Track), which describes with them the traffic a benchmark
 should look like: a concise question or a verbose one, say. The kind says what a
 question asks for; a category says how it is put. The two are dealt
 independently, and a category never moves a slot's kind, band or
-answerability. Unset, the setting deals two of the paper's
-categorizations, Phrasing (concise or verbose) and Premise (a direct
-question, or one opening with a very short premise about the asker); the
+answerability. Unset, the setting deals three of the paper's
+categorizations: Phrasing (concise or verbose), Premise (a direct question,
+or one opening with a short premise in which the asker states a fact of
+their own situation) and, since v0.4.3, Linguistic variation (in the
+document's own terms, or in other words that keep every term's meaning); the
 paper's others are opt-in.
 
 The writer of an answerable slot is told its categories' descriptions after
@@ -85,15 +87,21 @@ is told the asker in a block of its own, and that the answer and its
 explanation assume nothing about the asker the question does not say. The
 verifier is never shown the asker, so an answer leaning on one fails the
 round trip. The question stores what it was told, in
-`questions.categories`. A category may carry word bounds, which
+`questions.categories`. Since v0.4.3 a category that cannot hold beside the
+others on a slot is not told, and the question stores no category of its
+categorization: a premise beside a category capping the question's words or
+beside a search query, and a search query on a slot spanning two passages or
+of a kind whose question word is the ask (`reason`, `comparison`,
+`implication`, `temporal`). A category may carry word bounds, which
 are never sent and refuse nothing: `make diversity BY=category` reports how
 many of its questions keep to them, and how many are factoid (a value or a
 list) or open-ended (an explanation) by the answer form they were stored
-with. No
+with. A `max` also keeps a premise from being told beside it. No
 gate reads a category bar one: a question is held to the same rules whatever it was
 asked to be, except that a category of form `query`, a search
 query typed as keywords, is not `malformed` for ending without a question
-mark, when it is written or re-checked. The deal and the setting are on
+mark, when it is written or re-checked, and since v0.4.3 one bounded to a
+few words is read once more against the passages it does not cite. The deal and the setting are on
 [Stage: Question Generation](Stage-Question-Generation#categories).
 
 ## The thirteen kinds
@@ -113,13 +121,16 @@ domain.**
 | `procedure` | how something is done, or in what order | explanation | 1 | apply |
 | `consequence` | what happens when something is or is not done | explanation | 1 | analyse |
 | `comparison` | how two named things differ | list | 2 | analyse |
-| `aggregation` | a total no single fact states on its own | value | 2 | analyse |
+| `aggregation` | a total no single fact states on its own, of figures or items the facts state and never of the facts themselves | value | 2 | analyse |
 | `temporal` | what changed between two periods | list | 2 | analyse |
 | `implication` | what must be true when two stated things both hold | explanation | 2 | analyse |
 | `application` | which stated rule governs a case the material omits | explanation | 1 | apply |
 
 One shared rule block holds what is true of every question — do not name the
-source, name the subject, one question, the language of the facts — and each
+source, name the subject, ask about the rule a person or a story in the
+material illustrates and never about the person or a page's contact box,
+legend or list of changes (since v0.4.3), one question, the language of the
+facts — and each
 kind adds what it asks for, what its answer looks like, and one worked
 example. **Two prompts for one rule is how the two come to disagree.**
 
@@ -321,14 +332,14 @@ document — runs in it too.
 | `off_topic` | was written to have no answer and is about nothing the material mentions. **Off** as shipped — see [Unanswerable questions](#unanswerable-questions) | nothing |
 | `wrong_type` | is not the kind it was planned as, where a rule can say so | nothing |
 | `restates_question` | is answered with almost no word the question did not already carry, counting nouns, proper nouns, adjectives, verbs, adverbs and interjections. An answer with a number, one saying a yes or no the question did not to a question asked with no question word, and a `comparison`, are not read | nothing |
-| `explanation_unusable` | carries a long answer that is the wrong length, asserts a figure or a name the passages do not — every proper noun it carries counts as a name — or only restates the key | nothing |
+| `explanation_unusable` | is answerable and carries no long answer (since v0.4.3), or carries one that is the wrong length, asserts a figure or a name the passages do not — every proper noun it carries counts as a name — or only restates the key | nothing |
 | `asks_nothing_new` | is a follow-up citing nothing its root did not | nothing |
 | `off_thread` | is a follow-up resting on no passage the turn before it used | nothing |
 | `duplicate` | is a near twin of one already accepted in its own language and of its own answerability, by a bar set by what the two cite — see [below](#duplicate-what-the-two-cite-sets-the-bar) | one index probe; two for an unanswerable question |
 | `answerable_after_all` | was written to have no answer and turns out to have one: an accepted answerable question resting on the same fact sits near it, or its own passages settle it | the same probe, or one `settles` call |
 | `leaks_source` | names the material its answer is in | nothing, or one question-only call |
 | `unanchored` | nobody could have asked without the passage in front of them | nothing, or up to two question-only calls |
-| `not_recoverable` | cites evidence its own answer is not in | the round trip |
+| `not_recoverable` | cites evidence its own answer is not in, or asks why where the passages give no reason beyond its rule, or is a search query bounded to a few words that a passage it does not cite answers differently (both since v0.4.3) | the round trip; for such a query, a passage probe and one more read |
 | `answer_incomplete` | has a `list` key naming far less than the verifier found | the same round trip |
 | `answerable_elsewhere` | was written to have no answer and a passage it does **not** cite settles it | a passage probe and a second `settles` call |
 | `source_changed` | rests on a fact that no longer passes its own checks or that a person rejected, or whose citations no longer match its stored passage or document scope | nothing |
@@ -424,7 +435,11 @@ difference, a `temporal` answer carrying fewer than two periods. Since v0.4.2
 the question word is read behind a premise too: where nothing opens at a
 question's start, its opening is read past the last sentence or clause end
 before its first question word, so *As a new customer, why …?* is typed by
-its *why*.
+its *why*. Since v0.4.3 that question word is the one that asks: the first
+outside a relative or adverbial clause, so the *When* opening *When I travel
+abroad, why …?* is the premise's own and the question is a *why*. Where the
+parser hangs the question under its premise, the first question word at all
+is read.
 
 Since v0.2.2 a `comparison` answer is split at the seam between the two
 subjects the question names, and it states a difference when:
@@ -470,6 +485,30 @@ compared by overlap (`QUESTIONS_ANSWER_OVERLAP`) — demanding that every lemma
 of prose survive a paraphrase refuses answers the verifier plainly found.
 **Numbers are always exact whatever the form**, so `4 hours` never passes for
 `48 hours`.
+
+Changed in v0.4.3:
+
+- for a question that asks why, the read also says whether the passages give
+  a reason beyond the rule asked about, and a question for which they give
+  none is refused `not_recoverable`. Before, a key that said the rule again
+  in the passage's words added the new words the overlap counts, and was
+  accepted. The answer rides on the same call;
+- the read answers only where the passages answer the question as it is
+  asked, not a narrower one, so a question reworded until it drifted from
+  its passage comes back `not_recoverable` instead of being mapped back to
+  it;
+- a search query bounded to a few words is read once more, against the
+  passages nearest it that it does not cite, and refused where one of them
+  answers it differently;
+- an amount grouped by spaces (`5 000 Euro`, `EUR 100 000`) is one figure
+  where a currency code, symbol or word stands beside it, and an ordinal
+  written as a word on one side and as a figure on the other (*the third
+  reminder*, *the 3rd reminder*, *ab der 3. Mahnung*) is one ordinal, never
+  the count of its digits, so a key is not refused for the form its verifier
+  chose and *the 5th day* is not *5 days*.
+
+Ordinals past twelve (*thirteenth*, *dreizehnten*) are composed from the
+cardinals, in both languages.
 
 Changed in v0.3.4: the verifier is not asked to give back what only the
 writer was shown. A name the question carries, or every heading trail of the
@@ -729,8 +768,10 @@ make questions-balance
 
 It fills a quota out of everything accepted and writes `questions.release_id`
 on what it drew. It always draws over **every** accepted question: `--only` is
-refused, and `make questions-balance` takes no `TOPIC=`. Threads are drawn
-whole, a root bringing its turns. Four shares are held at once:
+refused, and `make questions-balance` takes no `TOPIC=`. A root brings its
+thread's turns, and since v0.4.3 the thread ends at the first turn whose
+band, kind or language has no place left, the test a root passes. Four
+shares are held at once:
 
 | | |
 |---|---|
@@ -766,11 +807,16 @@ creation order back into the draw. The twin read probes the index as the gate
 does, past the rows its filters drop. Since v0.3.0 the draw also asks the
 verifier whether each released question and its nearest released neighbour
 want one answer, and draws again over the twins it finds, up to three rounds,
-so `make questions-balance` calls a model.
+so `make questions-balance` calls a model. Since v0.4.3 the last draw is
+asked about too, in a fourth round that does not draw: of each pair it reads
+as one answer, the question the draw's hash ranks later is dropped with the
+turns that follow it, or the turn where a question and its own follow-up are
+the pair. So the release handed back holds no pair the verifier read as one,
+and is a little smaller than the draw.
 
 **Beyond that, the draw does not judge quality.** Every accepted question in
-a bucket is as good as another to it, a bucket short of its quota is drained
-whole, and the turns a thread brings can overdraw their kind's quota. The
+a bucket is as good as another to it, and a bucket short of its quota is
+drained whole. The
 stored signals are too weak to rank by, so v0.2.2 leaves this as it is: the
 levers are upstream.
 
@@ -782,6 +828,19 @@ number to pick. The command reports its spread over every share, the
 languages included, and any quota the pool came up short on.
 
 Since v0.3.27 the draw **scans sizes down** from the largest the pool's supply of each band, kind and language allows, and keeps the first that fills. It used to bisect, which assumes a size fills whenever a larger one does; a thread's follow-ups overfill their kind, so that is not so, and on the v0.3.12 pool 43 of 100 hash salts released under 200 rows. A pool whose stored draw already filled is released the same. The scan takes seconds at one or two thousand rows and minutes at ten thousand.
+
+Since v0.4.3 **a kind the pool holds too few of does not cap the release**.
+Before, it asked for its whole share at every size, refused every large size
+and held the release to a fraction of what was accepted. Now a kind short of
+its share beyond what the tolerance allows is asked for the rows a release
+can take of it (not the spare members of twin groups, not rows in a language
+the release gives no weight), and the places it frees go to the other kinds
+by largest remainder, none asked for more than its share of the size plus
+the tolerance. The downward scan then finds the largest size that fills
+under those caps, so the release grows only as far as that balance allows.
+Over 100 paired hash salts of the labelled v0.3.0 snapshot the mean release
+grew from 371.1 to 453.3 rows at an unchanged welded share (22.72% to
+22.77%); see [Measurements](Measurements#the-release-draw-over-100-salts).
 
 Nothing is deleted. The draw **re-checks first**, as `questions-reverify`
 does, so a question that no longer passes the free gates is rejected before it

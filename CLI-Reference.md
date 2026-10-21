@@ -172,6 +172,16 @@ compound one, a follow-up, and every question written before writer prompt
 version 17. See
 [Stage: Question Generation](Stage-Question-Generation#categories).
 
+Since v0.4.3 `--question-type` and `--answer-form` take only the types and
+forms that exist and refuse a typo, as `GET /questions/export` does with a
+422, where a typo wrote an empty workbook and exited 0. The Questions,
+Citations and Summary sheets are read in one database snapshot, so a question
+written meanwhile is on all of them or none; a control character in any
+text is dropped from its cell, which Excel would otherwise refuse; and a
+document with no title is named by the first 12 characters of its digest on
+every sheet. The Summary sheet also counts each kind and each
+`categorization=category` a question was written as.
+
 ### How varied the questions are
 
 ```bash

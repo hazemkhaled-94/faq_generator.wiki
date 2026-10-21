@@ -4,6 +4,106 @@ Everything here is **known, recorded and deliberate**. Most are properties of
 the approach rather than defects. Defects in what a run produced are in
 [`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
 
+## Closed in v0.4.3
+
+A third review took the 269 items open at v0.4.2: 177 were confirmed, 66
+already fixed, 8 refuted and 8 wrongly stated, and 10 were transferred to the
+work on the features of the DataMorgana paper (Filice et al.,
+[*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
+ACL 2025 Industry Track). The confirmed ones were cut into three
+releases: v0.4.3 for everything that decides which questions are planned,
+written, accepted and released, v0.4.4 for reading documents, and v0.4.5 for
+the API, the frontend and what a whole-project QA pass finds. What each
+defect was, what the fix does and what it measured is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#found-by-the-finalize-review-of-2026-10-21);
+the figures are in [Measurements](Measurements#the-v043-calibration). In
+short:
+
+- **Planning** keeps a compound slot at the medium band, stores a follow-up
+  `needs_both` only on a `needs_both` root, offers a compound partner its own
+  facts and no word-for-word copy, keeps a two-passage reading to eight
+  facts, and types a question behind a premise by the question word that
+  asks.
+- **Readings** read an amount grouped by spaces beside a currency as one
+  figure, an ordinal in a word and in a figure as one ordinal, and a number
+  by one `is_number` everywhere, and ordinals past twelve are read in both
+  languages. A space-grouped amount read as one figure by every reader of a
+  figure was tried and withdrawn after three reviews: a claim's figures and a
+  passage's are read by two readers that fold the amount differently.
+- **Gates** keep the nouns of a lower-case German keyword query, store a
+  count of one fact's list as a factoid, refuse an answerable question with
+  no explanation, and, narrowing a citation of three passages, keep one for
+  each part the others leave uncovered.
+- **The read and the writer** refuse a reason key that restates its rule and
+  a question reworded away from its passage, and tell the writer how to
+  count and to ask about a rule, not about a person in a case study or a
+  page's contact box. Writer prompt 28, verifier prompt 12.
+- **Categories**: Linguistic variation joins the default; with-premise asks
+  for a fact of the asker's own situation and is a form of its own; a search
+  query is not told where keywords cannot ask, and a short one is read
+  against the passages it does not cite; the opt-in descriptions of expert
+  and long-search-query are rewritten.
+- **Review and export**: kind and categories are counted in the quality
+  report and reach Argilla and the Questions page; `BY=kind` prints the
+  factoid and open-ended shares; the workbook drops control characters,
+  names an untitled document one way on every sheet and reads one snapshot,
+  and the export command line refuses an unknown type or form.
+- **The release draw** caps a scarce kind at its supply instead of letting it
+  cap the release, ends a thread at a full bucket and reads the final draw
+  for twins.
+- **Test runs** no longer load the checkout's `.env`:
+  `LITELLM_MODE=PRODUCTION` is set when the model client is imported.
+
+### Tried in v0.4.3 and withdrawn
+
+Each was held to a bar written before it was measured, and taken out where
+it failed. The figures that withdrew each are in `docs/bugs.md`.
+
+- **A topic's finished threads kept on an outage:** the retry writes the
+  topic's full plan again and duplicates questions; it needs a slot index on
+  the stored question.
+- **A spelled count validated anywhere in the passage, and German count
+  words read as units:** the first validated wrong counts, and the second
+  refused correct facts (2 of the 3 newly refused were correct).
+- **Only clause-heading verbs allowed in a key:** a bare noun phrase and an
+  imperative parse alike.
+- **A table of pronoun numerals:** it dropped real counts (*at most one*).
+- **A key naming part of a list read as incomplete:** it newly refused 3
+  German rows, 2 of them usable.
+- **A table of the writer prompt's own labels, and a check for a person the
+  passages lack:** the table newly refused 3 accepted rows, 2 usable, and
+  the check refused an asker who names themselves in a premise.
+- **A space-grouped amount read as one figure by every reader of a figure:**
+  three reviews each found a case read worse than in v0.4.2 (a glued price
+  dash, *3 500-Euro-Scheine*, a passage writing the amount with a no-break
+  space), because a claim's figures and a passage's are read by two readers.
+- **`asks_one` on the round trip's read:** it caught 2, then 8, of 35
+  labelled welds, with half of its refusals usable. Welds need the writer
+  not to weld, or a reading of their own.
+- **A title naming its page's subject left to the phrasing judge**, with the
+  writer line that allowed naming it: it cut the free title rule's wrong
+  refusals from 79 to 1, but the admitted rows that also pass the later
+  gates held 6 invalid in 31 (11.6 per 60, against a bar of 2). The free
+  title rule is v0.4.2's.
+- **Expert and the two search queries in the default:** expert's
+  conformance was 0.59, the short query is accepted on 29 to 31% of its
+  slots, and the long one has too few rows to measure. All three stay
+  opt-in.
+
+### Still open after v0.4.3
+
+- Two-column pages and titles that re-level chapters need parser passes no
+  real document in hand can measure.
+- A follow-up gate through `adds_to` has too few follow-up rows to measure
+  (about 10 in a 60-row arm).
+- No stored signal separates usable rows (the confidence's AUC is 0.55 on
+  298 labelled rows).
+- The unanswerable and false-premise questions are redesigned in v0.5.0,
+  with the other items transferred to the work on the DataMorgana paper's
+  features.
+- The rest, each with its reason, is in the *Deferred* table of
+  `docs/bugs.md`.
+
 ## Closed from v0.3.13 to v0.4.0
 
 Two reviews of the v0.3.12 build, and a hunt for bugs on the top of the stack
@@ -456,9 +556,9 @@ The rescue is unchanged.
 **Open after v0.2.2.** The draw reads answerability, band, kind, language
 and thread, and not how good a question is: even of two twins it keeps the
 one its hash ranks first. It drains any bucket short of its quota, so a scarce kind is
-released whole, and a thread is debited for its turns without checking them,
-so a kind can be released past its quota. The stored confidence is too weak
-to order by. The levers are upstream.
+released whole. Since v0.4.3 a thread ends at the first turn with no place
+left, so its turns no longer carry a kind past its quota. The stored
+confidence is too weak to order by. The levers are upstream.
 
 ### Unanswerable questions are not released
 

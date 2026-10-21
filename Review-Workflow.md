@@ -20,6 +20,8 @@ A `6-questions` record carries in its metadata the kind the question was written
 
 A follow-up's record carries a `thread` field listing the turns it follows, oldest first, and a `turn` metadata term; the guideline says it is judged after those turns and not rejected for leaning on them (since v0.3.34).
 
+A record whose question was dealt categories has a `categories` field listing them as `Categorization=category`, with `(query)` after one written as a search query; the guideline says such a question is judged as a query typed into a search box and not rejected as a malformed question (since v0.4.3).
+
 Argilla is where **a hundred of those decisions get made in a row** instead of
 one at a time through a table.
 
@@ -191,6 +193,10 @@ None of them reaches a network.
   and no other.
 - **Reviewers who disagree are not applied.** Both answers stay in Argilla
   for a person to settle.
+- **A questions dataset created before v0.4.3 has no `categories` field.** A
+  push to it drops the field, with a warning naming the steps, and its
+  guideline is the old one: `make review-pull-questions`, then delete the
+  dataset in Argilla and push again.
 - **`extract-revalidate` does not touch `reviewed_verdict`.** That is why it
   is a separate column.
 - **This never runs in a container.** No image carries the Argilla client.

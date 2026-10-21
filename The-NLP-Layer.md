@@ -133,7 +133,7 @@ Three deliberate exclusions sit inside that:
 |---|---|
 | **Web addresses** | Markdown renders a link as `[text](url)` and the tokenizer offers every path segment as a word. One repeated link put `publikationen`, `fokus`, `im` and `en` among the most widespread terms in a corpus |
 | **Lemmas with no letter, or of one character** | A lemmatiser handed a word from another language returns the placeholder `--`. Any letter rather than every one, so a hyphenated compound such as `KI-Verordnung` is kept |
-| **Lower-case nouns in a `NLP_CAPITALISED_NOUNS` language** | The German pipeline tags the English `the`, `and` and `of` as proper nouns, **and they otherwise reach the top terms of a German topic**. A capital after the first letter, as in `eGovernment`, marks a name and is kept |
+| **Lower-case nouns in a `NLP_CAPITALISED_NOUNS` language** | The German pipeline tags the English `the`, `and` and `of` as proper nouns, **and they otherwise reach the top terms of a German topic**. A capital after the first letter, as in `eGovernment`, marks a name and is kept. Since v0.4.3 a text that writes no word after its first with a capital, such as a keyword query typed all in lower case, keeps its nouns: its case says nothing |
 
 ### Lone conjunctions in the heading trail
 
@@ -233,6 +233,36 @@ A language with no number words listed compares its digits and, where they
 are tagged as numerals, whatever words `like_num` reads as numbers, as
 written.
 
+### Amounts and ordinals, since v0.4.3
+
+An amount grouped by spaces is one figure where a currency code, symbol or
+name of its language stands beside it (`5 000 Euro`, `EUR 100 000`,
+`1 299,99 EUR`; the table is `AMOUNT_WORDS`) and no word labelling a
+reference by its number stands before it (`Section 3 100 customers`;
+`REFERENCE_LABELS`). Anywhere else the groups stay separate, as in a table
+row or a phone number. So one amount written two ways agrees, and a right
+total is no longer refused. Two limits remain: one group only, so
+`1 000 000 EUR` stays three figures, and a two-cell table row whose second
+cell is an amount (`Kontoführung 5 120 Euro`) is read as 5120.
+
+An ordinal figure is the ordinal its word is. What a language writes after
+the digits (`ORDINAL_SUFFIX`: `st`, `nd`, `rd`, `th`, and a German `.`)
+makes `3rd` and *ab der 3. Mahnung* the ordinal that *third* and *dritte*
+are, never the count 3, where the question gates compare a key with what
+came back.
+
+And one predicate, `is_number`, decides what a number is for the type
+relabelling, the numbered-source check and a range's unit, so the pronoun
+*one* in a key (*the one on file*) is no second number.
+
+In v0.4.3 ordinals past twelve are composed from `CARDINALS` (English *th*
+or *ieth*, German *t* under twenty and *st* from twenty, in every ending).
+An English hyphenated ordinal (*twenty-first*) is still read as its last
+word. The merged space-grouped amount is still no number to `is_number`, so
+the explanation check does not see it: one figure for every reader was tried
+and withdrawn, because the claim side and the passage side fold the amount
+with two readers.
+
 ### What `unsupported_addition` compares, and why it is narrow
 
 **Numbers and proper nouns only.** Both are things a writer *reports* rather
@@ -302,7 +332,7 @@ See
 |---|---|
 | `NLP_MODELS` | The spaCy pipeline per language, **and** the languages the detector may answer with. One list, so the two cannot disagree |
 | `NLP_DEFAULT_LANGUAGE` | The pipeline a text is read with when its language is unknown or not one `NLP_MODELS` names. Must be one of the languages `NLP_MODELS` names |
-| `NLP_CAPITALISED_NOUNS` | Languages where capitalisation is not evidence of a proper noun, and a lower-case noun is foreign. Empty is valid |
+| `NLP_CAPITALISED_NOUNS` | Languages where capitalisation is not evidence of a proper noun, and a lower-case noun is foreign in a text that writes some word after its first with a capital. Empty is valid |
 
 The values are in
 [`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env).
@@ -355,6 +385,11 @@ looks like nothing happening.
   `NLP_MODELS` names, so a language added without its count, polarity,
   purpose and number rows fails that test, naming each table, rather than
   leaving those rules silently off.
+- **One capital switches the case rule back on.** A query typed all in lower
+  case keeps its nouns, but one capitalised word in it, a brand as in
+  `girokonto kündigungsfrist Sparkasse`, makes the text read as written with
+  capitals, and in a language named in `NLP_CAPITALISED_NOUNS` its
+  lower-case nouns are dropped as foreign again.
 - **Title-cased foreign text defeats the capitalisation rule**, which is how
   English function words reached the German topic vocabulary. See
   [What Is A Topic](What-Is-A-Topic#known-limits-of-the-output).

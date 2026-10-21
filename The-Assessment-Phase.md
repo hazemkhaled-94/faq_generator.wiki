@@ -342,7 +342,9 @@ paper's normalised mean, from 0 to 1. `BY=` measures one workbook and takes
 no `AGAINST=`.
 
 `BY=category` prints a second table, before the judge's, with three shares
-per category; word bounds are a category's, so `BY=kind` has none:
+per category. Since v0.4.3 `BY=kind` prints one too, with each kind's
+factoid and open-ended shares; word bounds are a category's, so it has no
+in-bounds column:
 
 | Column | The share of the category's questions |
 |---|---|
