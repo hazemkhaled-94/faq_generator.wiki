@@ -60,6 +60,42 @@ for choosing what a run produces; a follow-up takes its kind from
 `GET /questions/plan` reports the mixes, shares and answer bounds the next run
 will read, before anything is written.
 
+### Categories
+
+Since v0.4.2 a slot also carries one **category** of each categorization
+`QUESTIONS_CATEGORIZATIONS` holds. Categorizations come from the DataMorgana
+paper (Filice et al.,
+[*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
+ACL 2025 Industry Track), which describes with them the traffic a benchmark
+should look like: a concise question or a verbose one, say. The kind says what a
+question asks for; a category says how it is put. The two are dealt
+independently, and a category never moves a slot's kind, band or
+answerability. Unset, the setting deals two of the paper's
+categorizations, Phrasing (concise or verbose) and Premise (a direct
+question, or one opening with a very short premise about the asker); the
+paper's others are opt-in.
+
+The writer of an answerable slot is told its categories' descriptions after
+the passages, with the rule that where a description conflicts with a rule
+it was given, the rule wins. An unanswerable slot, a follow-up and a
+`compound` question are told none, while a compound slot written as
+`single` is told them. A categorization of `"role": "user"`
+describes the person asking instead, a novice or an expert, say: the writer
+is told the asker in a block of its own, and that the answer and its
+explanation assume nothing about the asker the question does not say. The
+verifier is never shown the asker, so an answer leaning on one fails the
+round trip. The question stores what it was told, in
+`questions.categories`. A category may carry word bounds, which
+are never sent and refuse nothing: `make diversity BY=category` reports how
+many of its questions keep to them, and how many are factoid (a value or a
+list) or open-ended (an explanation) by the answer form they were stored
+with. No
+gate reads a category bar one: a question is held to the same rules whatever it was
+asked to be, except that a category of form `query`, a search
+query typed as keywords, is not `malformed` for ending without a question
+mark, when it is written or re-checked. The deal and the setting are on
+[Stage: Question Generation](Stage-Question-Generation#categories).
+
 ## The thirteen kinds
 
 Every one is a question **form**, never a subject, so the same list applies to
@@ -216,7 +252,9 @@ Since v0.2.2 that floor is the work the type asks for, not a wider sample:
 at `medium` and `hard` an `application` is still dealt the one passage its
 rule sits in, and is never told to use two. Sent through the two-passage deal
 with an instruction to span it, it welded unrelated facts more often than any
-other kind.
+other kind. Since v0.4.2 that holds when the writer declines the slot too: it
+is written as a one-passage question of another type, still `single`, and
+its planned band reads as a band not met.
 
 The band asked for is stored as `planned_difficulty` beside the `difficulty`
 the question turned out to be. **The two disagreeing is a measurement of the
@@ -382,7 +420,11 @@ is structural: a kind declares an answer form, and `wrong_form` reads the
 answer against it. `wrong_type` came back as rules a parse can settle — a
 question word asking for another kind, an `entity` question asking after no
 party, an `enumeration` answered with one thing, a `comparison` stating no
-difference, a `temporal` answer carrying fewer than two periods.
+difference, a `temporal` answer carrying fewer than two periods. Since v0.4.2
+the question word is read behind a premise too: where nothing opens at a
+question's start, its opening is read past the last sentence or clause end
+before its first question word, so *As a new customer, why …?* is typed by
+its *why*.
 
 Since v0.2.2 a `comparison` answer is split at the seam between the two
 subjects the question names, and it states a difference when:

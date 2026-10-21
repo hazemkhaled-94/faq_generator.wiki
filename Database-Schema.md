@@ -29,7 +29,7 @@ ingest_events ──▶ documents ──▶ passages ──▶ facts ──▶ q
 | `question_facts` | Which facts each question cites | question generation |
 | `service_settings` | The settings a deployment changed | the API, the CLI, the UI |
 | `assessments` | What an independent judge made of one artefact, and the queue the phase claims over. Reaches its artefact through exactly one of three foreign keys, each cascading | [the assessment phase](The-Assessment-Phase) |
-| `assessment_metrics` | One judgement one judge made about one artefact. The names, labels and scores are Phoenix's, so a metric means here what it means anywhere else that posts one | the assessment phase |
+| `assessment_metrics` | One judgement one judge made about one artefact. The names, labels and scores are Phoenix's, so a metric means here what it means anywhere else that posts one. The six `rubric_` names (v0.4.2) are the scores of the DataMorgana paper's judge (Filice et al., [*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/), ACL 2025 Industry Track), labelled 1 to 3 and scored (s − 1) / 2 | the assessment phase |
 | `prompts` | One prompt per version per service, stored **as composed** — what a `prompt_version` on a row actually asked for | each stage, once before its first claim — see [Prompts And Versions](Prompts-And-Versions) |
 | `archived_rows` | Every row deleted from any of the thirteen above, as JSON, with the table it came from and when it went | an AFTER DELETE trigger — see [The Archive](The-Archive) |
 
@@ -152,6 +152,7 @@ documents.
 | `planned_difficulty` | What the plan asked for. Disagreeing is a measurement, not a fault |
 | `passage_scope`, `document_scope`, `topic_scope` | The three criteria |
 | `kind` | `single`, `needs_both`, `compound` or `false_premise`, `NOT NULL` (v0.3.20). What the question was written as, backfilled from `passage_scope`; `make questions-rescore` narrows it to `single` when the citations rest on one passage |
+| `categories` | JSONB, NULL (v0.4.2, revision `626a5b07ae34`). The categories `QUESTIONS_CATEGORIZATIONS` dealt the question, each as its writer was told it: one object per categorization, with its categorization, category, role, form and description. NULL where none was told: an unanswerable question, a compound one, a follow-up, a run with no categorizations, and every question written before the column |
 | `follows_id`, `thread_position` | The follow-up thread |
 | `language` | |
 | `embedding` | `vector(1024)`, served by an HNSW index |
@@ -231,6 +232,7 @@ why `make wipe` runs both in order.
 | `(language, topic_index)` unique | NULLs do not collide, so any number of refit requests can coexist |
 | `questions_released_is_accepted` | A question in a release is `accepted` |
 | `fact_passages_citation_complete` | A citation that names its sentences carries both evidence bounds, and one that names none carries neither |
+| `assessment_metrics_metric_valid` | A metric is one of thirteen names: phoenix-evals' seven and, since v0.4.2 (revision `733a3eadef7c`), the paper's six `rubric_` scores. Taking the revision back out deletes the `rubric_` rows first |
 
 ## Column comments
 
@@ -272,7 +274,7 @@ A revision's docstring says **why**, not what — the diff says what.
 head the code carries: until they match, `/status` says so and no queue
 claims anything.
 
-### The twenty revisions
+### The twenty-three revisions
 
 Oldest first, in the order the chain applies them. The three v0.2.2 adds
 change column comments only: no table, column or constraint moves, and each
@@ -300,6 +302,9 @@ downgrades cleanly.
 | `20261018_1200_passages_comment_says_what_a_rechunk_keeps.py` | Comment only: the `passages` table says a re-chunk keeps every passage it cuts again unchanged |
 | `20261019_2300_question_kind.py` | Adds `questions.kind` (`single`, `needs_both`, `compound`, `false_premise`), `NOT NULL` with a CHECK, backfilled from `passage_scope` in the table and in archived question payloads; the downgrade takes the key out of the payloads again |
 | `20261020_0100_a_bridge_keeps_its_reading.py` | Adds `facts.bridge`, a nullable JSONB column holding a bridge's `{relation, question, answer}`, NULL on every other fact and on every bridge already stored, with a CHECK that only a bridge carries it |
+| `20261020_1200_a_thread_leaves_the_release_whole.py` | A trigger takes every follow-up below a question that stops being accepted out of the release, and the upgrade does the same for the threads already split |
+| `20261021_0100_the_papers_judge_scores_a_question.py` | Revision `733a3eadef7c` (v0.4.2): `assessment_metrics.metric` also accepts the DataMorgana paper's six question scores, `rubric_fluency` to `rubric_answerability`, in its CHECK and its comment. Its downgrade deletes those rows first, because the narrower CHECK refuses them |
+| `20261021_0200_a_question_records_its_categories.py` | Revision `626a5b07ae34` (v0.4.2): adds `questions.categories`, a nullable JSONB column holding the categories `QUESTIONS_CATEGORIZATIONS` dealt a question as its writer was told them, NULL where none was rendered and on every question already stored. Taking it out drops them |
 
 ## Connections
 

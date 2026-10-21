@@ -35,7 +35,7 @@ worker rebuilds itself for a changed setting. It never fails a start.
 | [Extraction](Stage-Extraction) | `atomic`, `digest`, `bridge` | per module — three decisions, bumped separately |
 | [Topic modelling](Stage-Topic-Modelling) | `label`, recorded only where a naming model is configured | one module |
 | [Question generation](Stage-Question-Generation) | a prompt per question type, `perturb`, `follow`, the phrasing judgements, the verifier's six | per module, three of them |
-| Assessment | one per kind and metric the judge is asked | one version over all of them, and over which metrics a kind is judged on |
+| Assessment | one per kind and metric the judge is asked, and since v0.4.2 `question: rubric`, one prompt returning six metrics | one version over all of them, and over which metrics a kind is judged on |
 
 A version is **per module, not per stage**: extraction's digest extractor
 and question generation's phrasing judgements are both at version 4 and are
@@ -50,11 +50,11 @@ unrelated, which is why the service is part of the key.
 | `extraction` | repair | `repair` | **repair-1** (v0.3.10) | New: the statements the checker refused as carrying more than one claim go back once per passage, to be written one claim each, repeating the shared subject and condition |
 | `extraction` | bridge | `bridge` | **6** (v0.3.16; was 5) | The right example is a claim one excerpt changes by defining what the other's rule applies to; two facts side by side ("both A and B", "stated separately") is the wrong one |
 | `topics` | label | `label` | **2** | All of a language's topics are named in one call, with distinct names that leave out the domain they share and spell every word as the excerpts do |
-| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **15** | The retry note quotes the refused draft; the writer may set `declined`, and writes about the subject, never about the facts or the task; `perturb` shows the passage as what the chatbot will read and the passages either side of it |
+| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **19** (v0.4.2; was 16) | 17 tells an answerable slot the categories it was dealt, 18 adds the asker block and 19 the search-query line, below; a slot told no category is sent what 16 sent |
 | `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | **4** | `source` is shown that a clause or a procedure a question asks about is its subject |
 | `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **6** (v0.3.12) | `settles`' role no longer says the question was written to have no answer; it writes the reply a chatbot could give before its verdict, and is shown an answer in another form than asked and a categorical rule ruling out the question's premise |
 | `questions` | verifier | `verifier: stated` | **1** (v0.3.35) | new: lists the parts of the answer and quotes every cited passage that states each; the code locates the quotes and decides which passages a `needs_both` question needs |
-| `assessment` | templates | one per kind and metric | 2 | — |
+| `assessment` | templates | one per kind and metric, and `question: rubric` | **4** (v0.4.2; was 2) | `question: rubric`, new in 3 and below, is added; 4 deletes `question: relevance`, which it replaced. The other templates' digests are unchanged |
 
 A bump moves **every** prompt in its module, so a version says which module
 changed, not which prompt in it. Questions moved three times in this
@@ -66,6 +66,36 @@ Under verifier 5, `same answer` asks whether two released questions, each
 with its key, want one answer; `make questions-balance` asks it of each
 released question and its nearest released neighbour. See
 [Stage: Question Generation](Stage-Question-Generation).
+
+Under assessment template version 3, `question: rubric` is the DataMorgana
+paper's judge (Filice et al.,
+[*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
+ACL 2025 Industry Track, Appendix D): its prompt in its own words and with
+its own examples, laid out under the six section headings every prompt here
+carries, asked of a question that opens its thread. Version 4 deletes
+`question: relevance`, which the paper's judge replaced. A question judged
+under version 2 holds none of its six scores until `make assess-rerun`
+judges it again. See
+[The Assessment Phase](The-Assessment-Phase#the-papers-judge).
+
+Under writer prompt version 17 the user message carries a `{{profile}}` slot
+between the passages and the request. A slot dealt the paper's categories
+fills it with the block
+[Stage: Question Generation](Stage-Question-Generation#categories) shows; a
+slot told none leaves it empty, so it is sent exactly what version 16 sent.
+The block is filled in at call time and is not a recorded prompt of its
+own: a unit test pins its exact rendering, and what a question was told is
+on its row, in `questions.categories`. Every writer entry moves to 17; those
+whose user message gained the slot change digest, the rest keep theirs.
+
+Under version 18 a categorization of role `user` fills the same slot with
+an asker block before the question block. No recorded template and no
+digest changes, only the version, because a question written with an asker
+is another dataset.
+
+Under version 19 the question block of a slot dealt a category of form
+`query` carries one more line, saying the question-mark rule does not apply
+to it. Again no recorded template or digest changes, only the version.
 
 The pins show which prompts moved: the digests of the unchanged ones are the
 same under the new version.

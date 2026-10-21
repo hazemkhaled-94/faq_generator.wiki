@@ -295,7 +295,8 @@ make assess-start ONLY=--only\ kind=question   # the deliverable only
 make assess
 ```
 
-A question costs six model calls, a fact three and a topic two, so
+A root question costs six model calls, one of them returning six scores, a
+follow-up five, a fact three and a topic two, so
 `assess-enrol` before `assess-start` is the difference between a few hundred
 calls and tens of thousands.
 
@@ -303,16 +304,20 @@ calls and tens of thousands.
 
 | Target | Does |
 |---|---|
-| `make diversity FILE=<workbook>` | N-gram diversity, self-repetition and the word compression ratio of an exported workbook's questions, one row per language. `CODE=de` measures one language; `SIZE=200` draws that many from each, the same ones on every run, because the metrics move with a set's size. No model is asked, and the phase need not be on |
+| `make diversity FILE=<workbook>` | N-gram diversity, self-repetition, the word and part-of-speech compression ratios and the homogenization score of an exported workbook's questions, one row per language. `CODE=de` measures one language; `SIZE=200` draws that many from each, the same ones on every run, because the metrics move with a set's size. `AGAINST=<workbook>` compares with a second workbook: both drawn fifty times to 80% of the smaller set, each metric's mean and spread, the difference, and Welch's p, starred below 0.05; it takes no `SIZE`. `BY=category` measures each category of each language on its own, from the workbook's Categories column, then gives each category the share of its questions inside the word bounds configured today, which reads the stored settings, and the shares whose answer form is factoid and open-ended. `BY=kind` measures each kind (single, needs_both, compound) of each language on its own, from the workbook's Kind column. Where the workbook holds `rubric_` judgements, their mean scores per category or per kind follow. `BY=document` draws the part-of-speech compression ratio of `SIZE` questions (200 unless given) from 5, 10, 15 and more documents, for a corpus of many documents and a workbook exported with its citations. `BY=` measures one workbook and takes no `AGAINST`. No LLM is asked, and the phase need not be on; the spaCy pipelines and `EMBEDDING_MODEL` load on the host, so it takes about a minute |
 
 ```bash
 make questions-export OUT=set.xlsx FILTER="--status accepted --answerable --roots-only"
 make diversity FILE=set.xlsx SIZE=200
+make diversity FILE=new.xlsx AGAINST=old.xlsx
+make diversity FILE=set.xlsx BY=category
+make diversity FILE=set.xlsx BY=kind
+make diversity FILE=pool.xlsx BY=document SIZE=200
 ```
 
 The metrics are the DataMorgana paper's (Filice et al.,
 [*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
-ACL 2025 Industry Track, Appendix E). What each one is:
+ACL 2025 Industry Track, Appendix E; `BY=document` draws its Figure 1). What each one is:
 [The Assessment Phase](The-Assessment-Phase#how-varied-the-questions-are).
 
 ## Questions

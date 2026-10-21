@@ -156,10 +156,30 @@ python -m evaluation.run --publish-prompts
 Mutually exclusive, one required. See
 [Evaluation Harness](Evaluation-Harness).
 
+### The question export
+
+```bash
+python -m question_generation.export --out set.xlsx --status accepted --answerable --roots-only
+python -m question_generation.export --help    # every filter there is
+```
+
+The questions a filter selects, as a workbook; `make questions-export OUT=
+FILTER=` wraps it. Since v0.4.2 its Questions sheet carries a **Categories**
+column after Language: the categories each question's writer was told, as
+`categorization=category` (`Phrasing=concise-and-natural`), comma-joined,
+and blank for a question told none, which is an unanswerable one, a
+compound one, a follow-up, and every question written before writer prompt
+version 17. See
+[Stage: Question Generation](Stage-Question-Generation#categories).
+
 ### How varied the questions are
 
 ```bash
 python -m assessment.run --diversity --file set.xlsx [--language CODE] [--size N]
+python -m assessment.run --diversity --file new.xlsx --against old.xlsx
+python -m assessment.run --diversity --file set.xlsx --by category
+python -m assessment.run --diversity --file set.xlsx --by kind
+python -m assessment.run --diversity --file pool.xlsx --by document --size 200
 ```
 
 How varied an exported workbook's questions are, one row per language, as

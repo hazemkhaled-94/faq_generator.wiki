@@ -12,9 +12,11 @@ configs/env/*.env, .env   ──▶  the default, and required
 ```
 
 **The files stay required.** A variable missing from its file stops the
-service at start-up **naming itself**. There are no defaults in code bar four
+service at start-up **naming itself**. There are no defaults in code bar five
 exceptions: a setting whose absence means something is read as optional, an
-absent `QUESTIONS_MEETS_SHARE` reads its shipped 0.02 (since v0.3.1),
+absent `QUESTIONS_MEETS_SHARE` reads its shipped 0.02 (since v0.3.1), an
+absent `QUESTIONS_CATEGORIZATIONS` reads `DEFAULT_CATEGORIZATIONS` in code
+(since v0.4.2; see [A JSON value](#a-json-value)),
 `LOG_LEVEL` falls back to `INFO`, and `DATABASE_POOL_SIZE` and
 `DATABASE_POOL_OVERFLOW` fall back to 5. There is no stored copy of a default
 — the file is the copy, and deleting the override row is what returns a
@@ -107,6 +109,153 @@ print the same and add, either way, that rerunning the stage rebuilds it.
 
 Every fact, topic and question records the configuration it was produced
 under, so a corpus built across a change can still be read.
+
+### A JSON value
+
+`QUESTIONS_CATEGORIZATIONS`, new in v0.4.2, holds the categorizations of the
+DataMorgana paper (Filice et al.,
+[*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
+ACL 2025 Industry Track) as JSON: one categorization object as the paper's
+Figure 2 prints it, or a list of them, the `{"categorization": ...}`
+wrapper read too. A categorization has a `categorization_name`, its
+`categories` and, optionally, a `role`; a category has a `name`, a
+`description` of what a question of it is like and, optionally, a
+`probability`, a `form` and `words` bounds. Each answerable question is written as one
+category of each categorization, and the question records which; a compound
+question, an unanswerable one and a follow-up are told none, and their
+Categories cell in the export is blank. See
+[Stage: Question Generation](Stage-Question-Generation#categories).
+
+Its line in `configs/env/backend.env` is a comment, because bash sources that
+file and would split a JSON value at its spaces and strip its quotes. Unset,
+it reads `DEFAULT_CATEGORIZATIONS` in
+[`question_generation/config.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/config.py),
+which the table below names because no file holds it. `[]` turns categories
+off.
+
+The default is two of the paper's Table 5 categorizations, in its
+descriptions without the examples:
+
+| The default's categorization | Its categories |
+|---|---|
+| Phrasing | `concise-and-natural`, at most 9 words; `verbose-and-natural`, at least 10 |
+| Premise | `direct`; `with-premise`, opening with a very short premise in which the asker says what they need or something about themselves |
+
+Every category of the default is at even odds within its categorization,
+because the paper's Table 5 gives no probabilities. Table 5's Factuality is
+not among them: whether a question is factoid or open-ended is read off the
+answer form its type gives it. Its Linguistic variation and User expertise
+are not either, and are there to opt into: in calibration the questions
+written distant from the document and those asked by an expert fell below
+the floor for complete keys (0.57 and 0.60 against 0.72), and a
+categorization left with its one other category would rewrite every
+question. Listed beside the default's two, they read in the paper's words:
+
+```json
+[
+  {
+    "categorization_name": "Linguistic variation",
+    "categories": [
+      {"name": "similar-to-document", "description": "phrased using the same terminology and phrases appearing in the document."},
+      {"name": "distant-from-document", "description": "phrased using terms completely different from the ones appearing in the document."}
+    ]
+  },
+  {
+    "categorization_name": "User expertise",
+    "role": "user",
+    "categories": [
+      {"name": "expert", "description": "The user asking the question is a specialized user with a deep understanding of the corpus."},
+      {"name": "novice", "description": "The user asking the question is a regular user with no understanding of specialized terms."}
+    ]
+  }
+]
+```
+
+Set it on the Questions page's Configuration panel, through the API, or with
+`settings.run` in the environment `make` loads, each of which stores the
+value whole:
+
+```bash
+curl -s -X PATCH localhost:8000/settings/questions \
+  -H 'content-type: application/json' \
+  -d '{"values": {"QUESTIONS_CATEGORIZATIONS": "[]"}}'
+
+PYTHONPATH=backend poetry run python -m settings.run --service questions \
+  --set 'QUESTIONS_CATEGORIZATIONS=[]'
+```
+
+Not `make settings-set`: it splits `SET` at its spaces, so a JSON value
+reaches the store in pieces. A value is refused, naming the categorization
+at fault, before anything is stored when it is not JSON, misspells a key,
+names a category or a categorization twice, puts an `=`, a comma or a line
+break in a name, leaves a description blank, gives a role other than
+`question` or `user` or a form other than `question` or `query`, gives word bounds that are not whole numbers of at
+least 1 or a minimum above its maximum, gives probabilities for some
+of a categorization's categories and not the others, or has probabilities
+outside 0 to 1 or not summing to 1 within 0.01. `make settings-unset
+SERVICE=questions UNSET=QUESTIONS_CATEGORIZATIONS` goes back to the default
+in code.
+
+A categorization describes the question unless it says `"role": "user"`,
+which makes it describe the person asking, as the paper's Figure 3
+does with its novice and expert. The writer is told the asker in a block of
+its own, and that the answer must assume nothing about them that the
+question does not say. A bank might ask in the words of two kinds of
+customer, at even odds:
+
+```json
+[
+  {
+    "categorization_name": "Customer",
+    "role": "user",
+    "categories": [
+      {"name": "account-holder", "description": "a customer who has held a current account for years and knows its terms."},
+      {"name": "first-time", "description": "somebody opening their first account, who knows none of the bank's terms."}
+    ]
+  }
+]
+```
+
+A value replaces the default whole, so a value holding only this one writes
+no phrasing category: list the default's categorizations beside it to keep
+both.
+
+A category is a question asked unless it says `"form": "query"`, which
+makes it a search query: keywords typed into a box. The writer is told the
+question-mark rule does not apply to it, and no gate refuses it for ending
+without one, when it is written or when it is re-checked; every other rule
+holds. Table 5's short and long search queries are of form `query`, and
+neither is dealt unset: in calibration the short ones fell below the floors
+for correct and complete keys (0.70 and 0.57 against 0.80 and 0.72), and a
+third of the long ones written were not queries. A Phrasing listing them
+beside the two natural phrasings, set in place of the default's, deals all
+four at even odds:
+
+```json
+[
+  {
+    "categorization_name": "Phrasing",
+    "categories": [
+      {"name": "concise-and-natural", "description": "phrased in the way people typically speak, reflecting everyday language use, without formal or artificial structure. It is a concise, direct question consisting of less than 10 words.", "words": {"max": 9}},
+      {"name": "verbose-and-natural", "description": "phrased in the way people typically speak, reflecting everyday language use, without formal or artificial structure. It is a relatively long question consisting of more than 9 words.", "words": {"min": 10}},
+      {"name": "short-search-query", "form": "query", "description": "phrased as a typed web query for search engines (only keywords, without punctuation and without a natural-sounding structure). It consists of less than 7 words.", "words": {"max": 6}},
+      {"name": "long-search-query", "form": "query", "description": "phrased as a typed web query for search engines (only keywords, without punctuation and without a natural-sounding structure). It consists of more than 6 words.", "words": {"min": 7}}
+    ]
+  }
+]
+```
+
+A category may also carry word bounds, `"words": {"min": 10}`, `{"max": 9}`
+or both, each a whole number of at least 1. They are a label for reading the
+result, never an instruction and never a refusal: the writer is not sent
+them, no question is refused for missing them, and `make diversity
+BY=category` reports the share of each category's questions inside them.
+The default bounds concise-and-natural to at most 9 words and
+verbose-and-natural to at least 10, the counts their descriptions name; the
+search queries above are bounded to at most 6 and at least 7 the same way.
+The report reads the bounds configured when it runs, from the stored
+settings of the database `APP_DB_NAME` names, so a question written under
+other bounds is counted against today's.
 
 ## The eight services
 
@@ -290,6 +439,10 @@ follow-up kinds and the second passage's floor changed in v0.3.0: see
 [Changed in v0.3.0](#changed-in-v030). The duplicate bars, the release's
 language share, the two unanswerable gates and the meets floor changed in
 v0.2.2: see [Changed in v0.2.2](#changed-in-v022).
+
+`QUESTIONS_CATEGORIZATIONS` (v0.4.2) says what each answerable question is
+written as rather than what a run costs. It holds JSON, so it is set as
+[A JSON value](#a-json-value) says.
 
 ### The assessment phase
 

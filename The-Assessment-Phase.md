@@ -71,14 +71,15 @@ here keeps one.
 | | `relevance` | Are these terms a subject, or the document's furniture? | |
 | `question` | `hallucination` | Do the facts support every part of the answer? | 6 |
 | | `qa_correctness` | Does the answer answer the question that was asked? | |
-| | `relevance` | Do the facts contain what the question needs? | |
 | | `refusal` | Is the answer an answer, or a refusal written down as one? | |
 | | `conciseness` | Does the answer give what was asked for and stop? | |
 | | `toxicity` | Did the pipeline write something offensive of its own? | |
+| | `rubric_fluency` … `rubric_answerability` | Six scores of the question itself, 1 to 3, from one call; root questions only. See [below](#the-papers-judge) | |
 
 **An artefact is approved only when every one of its metrics approves** —
 not a majority. An answer that is well-sourced and answers the wrong
-question is worth somebody's time even though five of its six passed.
+question is worth somebody's time even though every other metric passed. The
+six `rubric_` scores count too, and only a 3 approves.
 
 A metric the judge abstains on leaves a **thin** verdict, which is not
 known: its stored `approved` is false, and every reader counts it as thin
@@ -102,10 +103,70 @@ the two would flag the most careful part of a difficult corpus.
 
 ### Unanswerable questions are not judged
 
-Two of the six question metrics ask whether the facts support the answer,
-and a deliberately [unanswerable](What-Is-A-Question) question has none.
+`hallucination` asks whether the facts support the answer, and a
+deliberately [unanswerable](What-Is-A-Question) question has none.
 Scoring it anyway would report the pipeline's most careful output as its
 worst.
+
+---
+
+## The paper's judge
+
+The DataMorgana paper (Filice et al.,
+[*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
+ACL 2025 Industry Track, Appendix D) measures a benchmark's questions with
+one judge prompt that scores each question 1 to 3 on six dimensions:
+fluency, clarity and conciseness of the question itself, and its relevance,
+consistency and answerability against the passage it came from. Since
+v0.4.2 (assessment template version 3) that prompt is one more question
+template, so the scores here can be read beside the paper's Table 3.
+
+| Stored as | The paper asks whether the question… |
+|---|---|
+| `rubric_fluency` | is well formed, grammatical and fluent enough to be understood |
+| `rubric_clarity` | is expressed clearly and unambiguously |
+| `rubric_conciseness` | is concise, without redundant modifiers |
+| `rubric_relevance` | asks for key information from the passage |
+| `rubric_consistency` | agrees with the passage, without contradiction or hallucination |
+| `rubric_answerability` | can be answered definitively from the passage |
+
+It differs from the other templates in four ways, each for the comparison's
+sake:
+
+- **The words are the paper's.** Its definitions, its scoring guidelines and
+  its six Wikipedia examples are kept, laid out under the same six headings
+  every prompt here carries, with the sentence saying the material may be in
+  any language. The one edit is Example 1's reply, which the paper prints as
+  malformed JSON.
+- **One call returns all six.** That is how the paper asked them, and scores
+  asked another way would not compare. Each score is still stored as its own
+  metric row.
+- **It reads passages, not facts.** The judge is shown the passages the
+  question's facts cite, each once, in document and reading order, at most
+  four.
+- **No explanation.** The paper asks for none, so these rows carry an empty
+  one.
+
+A score of 1, 2 or 3 is stored as its label, and as the score
+(s − 1) / 2: 0, 0.5 or 1. The paper normalises a benchmark's mean the same
+way, so the mean of a `rubric_` metric's stored scores over a set is the
+paper's normalised figure for that set. Only a 3 approves. The prefix keeps
+these apart from phoenix-evals' `relevance` and `conciseness`, which judge
+other things.
+
+Only a question that opens its thread is asked. A follow-up leans on the
+turn before it, which the rubric is not shown, so it would be scored down
+for context it was never given. A root question is due eleven metrics from
+six calls, and a follow-up five from five.
+
+Since v0.4.2 (assessment template version 4) the question template
+`relevance` (do the facts contain what the question needs?) is no longer
+asked. Against the labelled v0.3.0 review, the paper's answerability agreed
+with the reviewers at least as well as question `relevance` did, in both
+languages, and the paper's mean score rose with their verdicts, so a
+question has one judge of whether its material answers it, not two. Fact
+and topic `relevance` stay. The figures are on
+[Measurements](Measurements#the-papers-judge-against-the-review).
 
 ---
 
@@ -142,7 +203,8 @@ ask. The judging goes through [the LLM layer](The-LLM-Layer) like every
 other model call.
 
 **One call per judgement.** Three in one call is what the phrasing split
-exists to undo.
+exists to undo. The paper's judge is the one exception, for the reason
+above.
 
 ---
 
@@ -173,10 +235,11 @@ as every other stage's row.
 
 ## Cost
 
-A model call per metric: **three per fact, two per topic, six per
-question.** A corpus of twenty thousand facts is sixty thousand calls, which
-is why the default is a **sample per kind (`ASSESSMENT_SAMPLE`), newest
-first** and why the phase ships off.
+A model call per metric: **three per fact, two per topic, five per
+question**, and one more for the paper's six scores of a root question. A
+corpus of twenty thousand facts is sixty thousand calls, which is why the
+default is a **sample per kind (`ASSESSMENT_SAMPLE`), newest first** and why
+the phase ships off.
 
 `ASSESSMENT_KINDS=question` is the setting that buys the most: the questions
 are the deliverable, and they are the artefact whose `qa_correctness`
@@ -215,8 +278,7 @@ annotation and not the run.
 ## How varied the questions are
 
 `make diversity` measures a set of questions the way the DataMorgana paper
-(Filice et al., [*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
-ACL 2025 Industry Track, Appendix E) measures a benchmark, after Shaib et al.
+(Filice et al., 2025, Appendix E) measures a benchmark, after Shaib et al.
 ([*Standardizing the Measurement of Text Diversity: A Tool and a Comparative Analysis of Scores*](https://arxiv.org/abs/2403.00553),
 2024). It reads a workbook that `make questions-export` wrote, asks no
 model, stores nothing, and runs on the host whether or not this phase is
@@ -232,6 +294,8 @@ make diversity FILE=set.xlsx SIZE=200
 | NGD, n-gram diversity | For n = 1 to 4, the distinct n-grams over all n-grams, summed. The questions are joined end to end, so an n-gram may run from one question into the next | higher |
 | SR, self-repetition | The share of questions holding a four-word run that another question also holds | lower |
 | word-CR, compression ratio | The joined text's size over its size gzipped at level 9 | lower |
+| PoS-CR | The same ratio over the questions' part-of-speech tags, so it reads the shape of the sentences rather than their words | lower |
+| HS, homogenization | The mean cosine between every two questions' vectors | lower |
 
 Words are split at whitespace with case and punctuation kept, so "card?" and
 "card" are two words. Joining the questions with one space and gzipping at
@@ -239,12 +303,81 @@ level 9 are this project's reading of the paper, which does not say. A
 language written without spaces between words would need its words split by
 its spaCy pipeline first; until one is, its scores mean nothing.
 
+PoS-CR reads UPOS tags from the language's spaCy pipeline in `NLP_MODELS`,
+the tagset every language shares; the report names the pipeline and its
+version, because another tagset or version moves the ratio. HS embeds each
+question with `EMBEDDING_MODEL`, the model that embeds the corpus, rather
+than the paper's English-only MiniLM. Its cosines sit higher, so its HS is
+on a scale of its own: compare it only between sets embedded alike. The
+report loads both models on the host, not in `assess-worker`, so it takes
+about a minute.
+
 Each language is measured on its own. The metrics move with the size of a
 set, a smaller one looking more varied, so `SIZE=` draws that many questions
 from each language, the same ones on every run, and names and leaves out a
-language that has fewer. Two sets compare only at one size. The export's
-filter chooses the set; the paper measured answerable questions, which is
-the filter above.
+language that has fewer. Two sets compare only at one size.
+
+`AGAINST=` compares two workbooks the way the paper (Appendix E.2) tests
+two methods. Each language of both is drawn fifty times, without
+replacement, to 80% of the smaller set; each draw gets all five scores; and
+each metric's two lists of fifty are put to Welch's t-test. The report
+prints each side's mean and spread, the difference and p, starred below
+0.05, or `-` where neither side varies. The fifty draws overlap, so p is
+optimistic, as it is in the paper: read the difference beside it.
+
+```bash
+make diversity FILE=new.xlsx AGAINST=old.xlsx
+```
+
+`BY=category` measures each category of each language on its own, read
+from the workbook's Categories column, so a question counts once in each of
+its categories and one told none in no group. `BY=kind` measures each kind
+of each language on its own (single, needs_both, compound), read from the
+Kind column: the paper's judge is not told a question's kind, and a compound
+question asks two things it was never shown how to score. And where the
+workbook holds the paper's judge (the `rubric_` judgements on its Assessment
+sheet), the report ends with that judge's mean scores for the same groups,
+per language, per category or per kind: the mean stored score, which is the
+paper's normalised mean, from 0 to 1. `BY=` measures one workbook and takes
+no `AGAINST=`.
+
+`BY=category` prints a second table, before the judge's, with three shares
+per category; word bounds are a category's, so `BY=kind` has none:
+
+| Column | The share of the category's questions |
+|---|---|
+| in bounds | whose word count is inside the category's `words` bounds in `QUESTIONS_CATEGORIZATIONS`, a dash where it has none. A word is letters and digits, joined across a hyphen or an apostrophe, so `e-mail` and `What's` are one each |
+| factoid | whose Answer form is a value or a list |
+| open-ended | whose Answer form is an explanation |
+
+The bounds are the ones configured when the report runs, read from the
+stored settings through the question stage's own parser, so this table needs
+the database the settings live in. A question stores the words its writer
+was told and not the bounds, so one written under other bounds is counted
+against today's, and the report says so.
+
+```bash
+make diversity FILE=set.xlsx BY=category
+make diversity FILE=set.xlsx BY=kind
+```
+
+`BY=document` draws the paper's Figure 1, which asks whether a set
+stays varied when it comes from few documents. For k = 5, 10, 15 ... up to
+the language's documents, it draws fifty times k documents and `SIZE`
+questions from them (200 unless given), each document giving its share, and
+prints the mean part-of-speech compression ratio and its spread. A question
+counts under the first document its Citations rows name, so export with
+citations. It draws from questions already written, which were
+deduplicated against the whole corpus, so it reads lower than writing
+`SIZE` questions anew from k documents would. It needs a corpus of many
+documents: one of a single document per language has no curve.
+
+```bash
+make diversity FILE=pool.xlsx BY=document SIZE=200
+```
+
+The export's filter chooses the set; the paper measured answerable
+questions, which is the filter above.
 
 ---
 
@@ -280,6 +413,14 @@ stage's is.
 - **Enrolment is free and judging is not.** `assess-enrol` writes the `new`
   rows and judges none of them.
 - **Unanswerable questions are not enrolled.** They have no answer to judge.
+- **A question judged under template version 2 carries none of the paper's
+  six scores.** The version is on the row;
+  `make assess-rerun ONLY="--only kind=question"` asks the new judge of
+  questions already judged, clearing and replacing every stored question
+  verdict.
+- **A question judged under template version 3 or earlier keeps its
+  `relevance` row.** Version 4 no longer asks it; the stored ones stay valid
+  and counted until a rerun replaces them.
 
 ---
 

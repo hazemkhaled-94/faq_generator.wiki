@@ -18,7 +18,7 @@ chatbot, and then **tries hard to prove the result is no good**.
 ```
 claim a topic
    │
-   ├─ 1. plan        one slot per question: kind, band, answerable?
+   ├─ 1. plan        one slot per question: kind, band, answerable, categories
    ├─ 2. deal        a sample of facts, shaped by the band asked for
    ├─ 3. write       one writer call per candidate
    ├─ 4. gate        free checks, one index probe, the phrasing, the round trip
@@ -50,6 +50,8 @@ make questions-balance    # draw the release out of everything accepted
 | Deal | A compound sample is dealt a passage's own claims and never a bridge, and its second passage is never one holding only bridges; an unanswerable slot is dealt only facts resting on one passage, and a slot with only bridges left is skipped and logged while the topic goes on (v0.3.30) |
 | Gate | The round trip reads figures as values (v0.3.33): a price of four or more digits with a fraction (`1299,99 EUR`) is one figure, the pronoun *one* is not a count, a recovery's step numbers (`Step 1:`, `Schritt 1:`, `(1) ... (2)`) are not figures the key lacks, and a list opened by an adverb (`also commissions, fees and taxes`) still names its new item |
 | Gate | An accepted `needs_both` question citing two passages is read once more (v0.3.35, prompt `verifier: stated`): the verifier lists the parts of the answer and quotes each cited passage that states one, the code finds the quotes, and the question stays two-passage only when each cited passage holds a part no other holds; otherwise it is cited from the passage that holds them all and stored `single`. Where every passage states every part and the question joins cases with a coordinating conjunction, both stay. A reading that cannot be had keeps the question as cited. A padded question citing a bridge fact keeps both passages, since the bridge rests on two |
+| Plan | A declined slot keeps the shape and kind it was dealt (v0.4.2). A declined `application` slot is written as a one-passage question of another type, still `single`, and its planned medium or hard band reads as a band not met; before, the swap was re-shaped by its band and told to span while it stayed labelled `single`. A spanning slot is swapped only to a type that can span, keeping `needs_both` or `compound` and its shape, and is not written where the mix holds no such type |
+| Gate | The type rules read a question behind a premise (v0.4.2). Where nothing opens at its start, a question is typed by its opening past the last sentence or clause end before its first question word (`Ich bin neu bei der Bank. Wann …?`, `As a new customer, why …?`), in German and English; a question that opens on its question word reads as before |
 
 ## Changed in v0.3.0
 
@@ -113,6 +115,126 @@ The concepts behind each are on [What Is A Question](What-Is-A-Question):
 [the round trip](What-Is-A-Question#the-round-trip),
 [unanswerable questions](What-Is-A-Question#unanswerable-questions) and
 [the release](What-Is-A-Question#the-balanced-release).
+
+## Categories
+
+Since v0.4.2 each slot of the plan is also dealt one **category** of every
+categorization in `QUESTIONS_CATEGORIZATIONS`. Categorizations are how the
+DataMorgana paper (Filice et al.,
+[*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/),
+ACL 2025 Industry Track) describes the traffic a benchmark should look like: each is a set of
+mutually exclusive categories, each category a description of what a
+question of it is like and how often it is wanted. The setting holds them as
+the paper's Figure 2 JSON. Unset, it reads two of the paper's Table 5
+categorizations, every category at even odds: Phrasing, a concise natural
+question of fewer than 10 words or a verbose one of more than 9; and
+Premise, a direct question or one opening with a very short premise in which
+the asker says what they need or something about themselves. `[]` deals
+none. Table 5's Linguistic variation, User expertise and search queries are
+not dealt unset and are there to opt into; their JSON and the setting's keys
+are on [Configuration Reference](Configuration-Reference#a-json-value).
+
+**The deal draws no random number**, like the rest of the plan. Each
+categorization's probabilities become an exact quota of the topic's slots,
+rounded up or down by an offset hashed from the topic, so no category takes
+the spare slot in every topic. The quota is then put in an order of its own,
+hashed from the topic id and the categorization, so two categorizations meet
+in every pairing and a topic that runs out of material early has drawn a
+fair sample of the quota rather than its first category. A rerun of a topic
+is dealt the same categories, and a slot swapped to another kind keeps the
+ones it was dealt. Probabilities set the mix, not the number of questions:
+with concise at 0.3 and verbose at 0.7, 120 questions of a topic are 36 and
+84.
+
+**The writer is told them.** The categories an answerable slot was dealt go
+into its user message, between the passages and the request, one
+description per line:
+
+```text
+THE QUESTION - besides every rule you were given, it must be:
+- phrased in the way people typically speak, ... less than 10 words.
+Where one of these conflicts with a rule you were given, the rule wins.
+```
+
+The rules win because a category is an operator's text and the rules are
+what keeps a question usable: fewer than ten words does not license dropping
+the subject a searcher has to name. A description is sent as written, and a
+placeholder typed into one fills nothing. An unanswerable slot is dealt
+categories and told none, because the paper asks only questions that have
+an answer, and a follow-up is told none either. Nor is a `compound`
+question, while a compound slot written as `single`, because its sample
+holds one passage, is told them. A slot told none is sent the
+message writer prompt version 16 sent, byte for byte; version 17 is the
+first to send the block. A retry is sent the same block as the draft it
+rewrites. No gate reads a category bar a search query's form, below, and
+the verifier never sees one.
+
+**A categorization of `"role": "user"`** describes the person
+asking rather than the question, as the paper's Figure 3 does with its
+novice and expert. Its categories go in a block of their own, before the
+question block, as the paper's Figure 4 splits them:
+
+```text
+THE ASKER - write the question as this person would ask it:
+- a regular user with no understanding of specialized terms.
+Use this only to write the question. The answer and the explanation must ignore it: they assume nothing about the asker that the question does not say.
+```
+
+The asker shapes the question only. The verifier and the judges are never
+shown it: the round trip reads the question and its passages alone, so an
+answer that leans on something about the asker the question does not say
+cannot be got back out of them and is refused as not recoverable. A slot
+dealt only user categories gets no question block. Writer prompt version 18
+is the first to send the asker block; a slot dealt no user category is sent
+what version 17 sent.
+
+**A category of `"form": "query"`** is a search query: keywords typed into
+a box, as the paper's short and long search queries are, which are opt-in.
+The rules ask for a question ending in a question mark, and the rules win,
+so its question block carries one more line, before the rules are said to
+win:
+
+```text
+This one is typed into a search box: keywords, no question mark. The rule about the question mark does not apply to it; every other rule does.
+```
+
+The gates lift that one rule for it too, and only that one: a query is
+still refused for two question marks, for asking two things, for naming its
+source or for an answer the passages do not give. A malformed query is
+asked again for one well-formed search query in keywords, where a question
+is told to end in a single question mark. A re-check, by
+`make questions-reverify` or the first step of `make questions-balance`,
+reads the form off the categories the row stores, so a row stored without
+one is held to the question mark as it was when it was written. Writer
+prompt version 19 is the first to send the line; a slot dealt no query is
+sent what version 18 sent.
+
+**The question keeps what it was told** in `questions.categories`, as
+categorization, category, role, form and description, so a categorization edited
+later does not rewrite what an earlier question was asked to be. The workbook
+names them in a Categories column, and `make diversity FILE= BY=category`
+measures each category on its own; see
+[The Assessment Phase](The-Assessment-Phase#how-varied-the-questions-are).
+
+**The release reports them.** `make questions-balance` gives the
+categories the released questions' writers were told, as
+`categorization=category` on an axis of its own, so a category named like a
+kind is never counted as one, and on the line after it the pool's counts
+for the same labels:
+
+```text
+  category    Phrasing=concise-and-natural 30 (25%), Phrasing=verbose-and-natural 28 (23%), ...
+  in the pool Phrasing=concise-and-natural 120 (24%), Phrasing=verbose-and-natural 131 (26%), ...
+```
+
+No quota holds a category. The shares the release is held to are kinds,
+bands, languages and answerability, and those correlate with categories: a
+search query, where a configured categorization deals one, tends to be a
+factoid, and a thread drawn whole brings its uncategorised follow-ups. So a
+release can drift from the mix its questions were written in, and the two
+lines are where that shows. A share is of every question in the release or
+the pool, the unanswerable, compound and follow-up questions included, which
+are told no category.
 
 ## The queue
 
@@ -280,7 +402,7 @@ of its passages.
 | `GET /questions/{id}` | One question with the facts it was written from |
 | `GET /questions/plan` | What the next run is configured to write: the mixes, the shares and the answer bounds |
 | `GET /questions/quality` | How many hold up, which gate stopped the rest, the coverage and the level spread |
-| `GET /questions/export` | The same selection as an `.xlsx` workbook; since v0.3.34 a Kind column (single, needs_both, compound) follows Type |
+| `GET /questions/export` | The same selection as an `.xlsx` workbook; since v0.3.34 a Kind column (single, needs_both, compound) follows Type, and since v0.4.2 a Categories column follows Language |
 | `PATCH /questions/{id}` | Accept or reject one |
 | `GET /questions/status` | The queue depth |
 | `POST /questions/{action}` | `start`, `stop`, `retry`, `rerun`, `reclaim` |
@@ -313,7 +435,8 @@ runs, and print the command that stops it.
 
 The values are in
 [`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env),
-except `QUESTIONS_VERIFIER_MODEL`'s, which is in `.env`. The three model
+except `QUESTIONS_VERIFIER_MODEL`'s, which is in `.env`, and the default of
+`QUESTIONS_CATEGORIZATIONS`, which is in code. The three model
 settings are fixed: served read-only and never stored, so changing one needs a
 restart.
 
@@ -326,6 +449,7 @@ restart.
 | `QUESTIONS_TYPE_MIX` | Which kinds are planned and in what proportion. A weight of 0, or a name left out, is **never planned**; a follow-up takes its kind from `QUESTIONS_FOLLOWUP_TYPES` instead. Since v0.2.2 an answerable `reason` slot whose topic states no reason is written as another kind of the mix, and the swap is logged |
 | `QUESTIONS_KIND_MIX` | New in v0.3.20, optional: `kind:weight`, how the questions that span passages are shared among the kinds of question (`needs_both` and `compound`). Defaults to `needs_both:5,compound:1` since v0.3.26, one spanning slot in six as compound; `needs_both:1` turns compound questions off. A kind that deals one passage is refused |
 | `QUESTIONS_DIFFICULTY_MIX` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
+| `QUESTIONS_CATEGORIZATIONS` | New in v0.4.2, optional: the paper's categorizations as JSON, one category of each dealt to every slot and told to the writer of an answerable root question that is not compound; see [Categories](#categories). Unset reads `DEFAULT_CATEGORIZATIONS` in code, Phrasing (concise, verbose) and Premise (direct, with-premise) at even odds, because `backend.env` cannot hold JSON; `[]` deals none. Its keys and its default: [Configuration Reference](Configuration-Reference#a-json-value) |
 | `QUESTIONS_ANSWER_CHARS` | Shortest and longest target answer per form |
 | `QUESTIONS_EXPLANATION_CHARS` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
 | `QUESTIONS_ANSWER_OVERLAP` | How much of a list or explanation must come back for the verifier to have recovered it. **Numbers are always exact**, and a count written out is its figure |

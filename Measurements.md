@@ -292,6 +292,7 @@ Acceptance falls from 36.3% at the root to 30.4% and 26.4%.
 | Kind | `condition`, `reason` 101; `application`, `definition`, `factoid`, `implication`, `procedure` 100; `consequence`, `enumeration` 99; `aggregation` 91; `comparison` 24 |
 | Difficulty | `easy` 345, `medium` 325, `hard` 345 — 34.0 / 32.0 / 34.0% |
 | Unanswerable | 103 — the ceiling of 10% of the 1,035 places the draw aimed at |
+| Category | Not held to a quota, only reported beside the pool's counts (v0.4.2). None here: every question of this run was written before writer prompt version 17 told a writer any category |
 
 The draw aimed at 1,035 places and filled 1,015. Two quotas could not fill
 from the pool. `aggregation`: all 91 accepted were drawn, 10 short of its
@@ -444,6 +445,85 @@ metric is, is on
   unanswerable questions too.
 - **Punctuation stays on the word**, the same on both sides of a comparison,
   so "card?" and "card" are two words.
+- **PoS-CR within one pipeline.** The tags come from the language's spaCy
+  pipeline, and another tagset or version moves the ratio, so the report
+  names the pipeline and its version and two sets compare only under one.
+- **HS, never beside the paper's.** The questions are embedded with
+  `EMBEDDING_MODEL`, not the paper's MiniLM, and its cosines sit higher, so
+  an HS here compares only with another set embedded alike.
+- **Two sets, by Welch's t-test.** `make diversity FILE= AGAINST=` draws
+  each language of both fifty times, without replacement, to 80% of the
+  smaller set, and puts each metric's two lists of fifty scores to Welch's
+  t-test, as the paper's Appendix E.2 does; Welch's because one set's scores
+  can spread far less than the other's. The draws overlap, so p is
+  optimistic, as it is in the paper, and a significant difference can be
+  noise: the difference is read beside p, never p alone.
+- **Few documents, the paper's Figure 1.** `make diversity BY=document`
+  draws the part-of-speech compression ratio of a fixed number of questions
+  from 5, 10, 15 and more documents, fifty draws each, from questions
+  already written. Those were deduplicated against the whole corpus, so a
+  small k reads lower than writing the questions anew from k documents, the
+  paper's protocol, would. It needs many documents per language; the corpus
+  of the runs on this page, one document per language, has no curve.
+
+### The paper's judge
+
+From assessment template version 3 (v0.4.2), a question that opens its
+thread is also scored by the paper's judge (Filice et al., 2025,
+Appendix D). The run above was judged under version 2 and carries none of
+these scores.
+
+The judge is the paper's prompt, in its words and with its six Wikipedia
+examples. It is shown the passages the question's facts cite, each once and
+at most four, and in one call it scores the question 1 to 3 on fluency,
+clarity, conciseness, relevance, consistency and answerability. Each score
+is stored as its own metric, `rubric_fluency` to `rubric_answerability`,
+with the score (s − 1) / 2.
+
+The paper reports, per benchmark, the mean of each score shifted by
+(mean − 1) / 2 into the range 0 to 1. The shift is linear, so that figure
+equals the mean of the stored scores over the same questions, and it can be
+read straight from `assessment_metrics`:
+
+```sql
+SELECT q.language, m.metric, count(*) AS questions,
+       round(avg(m.score)::numeric, 3) AS normalised
+FROM assessment_metrics m
+JOIN assessments a ON a.id = m.assessment_id
+JOIN questions q ON q.id = a.question_id
+WHERE m.metric LIKE 'rubric%'
+GROUP BY q.language, m.metric
+ORDER BY q.language, m.metric;
+```
+
+The figures are per language, as everything on this page is: the paper
+judged English questions with an English prompt, and this corpus is half
+German.
+
+### The paper's judge against the review
+
+Under template version 3, the paper's judge was held against the labelled
+v0.3.0 review: 350 answerable root questions of the Laws of the Game (175
+accepted, 175 rejected, half in each language), judged by azure/gpt-4.1 for
+USD 1.26, every reply complete.
+
+| | German | English |
+|---|---|---|
+| Spearman's rho, the judge's mean score against the reviewers' verdict | 0.385 | 0.295 |
+| Kappa, answerability below 3 against the reviewers' "breaks" signal | 0.200 | 0.288 |
+| Kappa, question relevance's `unrelated` against the same signal | 0.191 | 0.256 |
+| Questions question relevance called `unrelated` | 3 | 3 |
+| Share the judge approves (every score 3) | 90% | 90% |
+| Share the reviewers found usable | 62% | 69% |
+| Kappa, the judge's approval against "usable" | 0.239 | 0.212 |
+| Kappa, question relevance's approval against "usable" | 0.114 | 0.064 |
+
+The rule was set before the run: a question's `relevance` goes if the
+paper's answerability agrees with the reviewers at least as well and the
+judge's mean correlates with their verdict, in both languages. Both held, so
+template version 4 no longer asks it. The margins are thin, since question
+relevance called three questions in each language `unrelated`. These are
+agreement figures on one corpus; nothing was tuned to them.
 
 ## Model latency
 
