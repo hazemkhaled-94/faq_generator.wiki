@@ -52,6 +52,8 @@
 - [Testing](Testing)
 - [Review Workflow](Review-Workflow)
 - [Evaluation Harness](Evaluation-Harness)
+- [DataMorgana Features](DataMorgana-Features)
+- [Papers Features](Papers-Features)
 
 **Meta**
 - [Development Workflow](Development-Workflow)
