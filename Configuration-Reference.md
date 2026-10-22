@@ -433,7 +433,7 @@ file and restarting.
 | `LLM_TEMPERATURE` | `backend.env` | So a re-run is comparable to the last one |
 | `LLM_STRUCTURED_MODE` | `backend.env` | How a typed answer is asked for: one of the eight instructor modes litellm's client takes (`FUNCTIONS`, `PARALLEL_TOOLS`, `TOOLS`, `TOOLS_STRICT`, `JSON`, `JSON_O1`, `MD_JSON`, `JSON_SCHEMA`). Any other is refused at start-up, naming these |
 | `LLM_NUM_CTX` | `backend.env` | The context window to ask a self-hosted runtime for. Never sent to a hosted model |
-| `LLM_REASONING_EFFORT` | `backend.env` | For a model that has the knob. One set for Ollama (`off`) is not sent to a hosted model a stage names |
+| `LLM_REASONING_EFFORT` | `backend.env` | For a model that has the knob. One set for Ollama (`off`) is not sent to a hosted model a stage names, nor to a hosted model litellm knows does not reason (gpt-4.1, gpt-4o), which refuses it, so `none` for a reasoning writer serves a split whose other roles do not reason (v0.5.1) |
 | `OLLAMA_BASE_URL` | `.env` | Where a **self-hosted** model is served, for the case where one stage names `ollama_chat/…` while the shared model is somewhere else. **The address follows the provider**: a stage overriding only the model would otherwise send an Ollama request to Azure. Fixed |
 | `EXTRACTION_MODEL`, `QUESTIONS_MODEL` | `backend.env` | One stage calling a different model. **The model only**: the timeout and the attempts are shared. Unset means `LLM_MODEL`. Fixed |
 | `TOPIC_MODEL` | `backend.env` | The same, for topic naming — a short prompt over a term list, which does not need the writer's model. Fixed |

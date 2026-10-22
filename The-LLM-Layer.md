@@ -243,7 +243,7 @@ which is not in git.
 | `LLM_TIMEOUT_SECONDS` | `backend.env` | How long one call may take. Size it against the slowest call in [Measurements](Measurements). **Raise it for a larger model** |
 | `LLM_MAX_ATTEMPTS` | `backend.env` | Attempts per call |
 | `LLM_NUM_CTX` | `backend.env` | Context window to ask for |
-| `LLM_REASONING_EFFORT` | `backend.env` | For a model that has the knob. Unset sends nothing, so the model keeps its own default |
+| `LLM_REASONING_EFFORT` | `backend.env` | For a model that has the knob. Unset sends nothing, so the model keeps its own default, nor to a hosted model litellm knows does not reason (gpt-4.1, gpt-4o), which refuses it, so `none` for a reasoning writer serves a split whose other roles do not reason (v0.5.1) |
 | `OLLAMA_BASE_URL` | `.env` | Where a self-hosted model is served, for a stage overriding onto one |
 | `LLM_CONTAINER_MODEL` | `.env` | `LLM_MODEL` as the containers see it: an Ollama model |
 | `OLLAMA_CONTAINER_URL` | `.env` | Where the containers reach Ollama |
