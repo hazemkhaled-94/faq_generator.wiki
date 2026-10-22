@@ -27,6 +27,53 @@ their own.
 This is the only page on this wiki that holds run figures. A page that
 needs one links here.
 
+## What a generated benchmark can rank
+
+The figures in this section are not this project's. They come from two
+studies of generated benchmarks, and they are the limits within which the
+project's figures below should be read:
+
+- van Elburg et al. ([*Can We Evaluate RAGs with Synthetic
+  Data?*](https://arxiv.org/abs/2508.11758), 2025) compare a generated
+  benchmark with a human one over four datasets, on four or five RAG set-ups
+  each, with no significance test;
+- Rahmani et al. ([*Synthetic Test Collections for Retrieval
+  Evaluation*](https://arxiv.org/abs/2405.07767), SIGIR 2024) rank 31
+  retrieval runs on 51 real and 31 generated, curated queries.
+
+Both compare rankings by Kendall's τ, which is 1 when two rankings agree and
+−1 when one reverses the other.
+
+- **It ranks retrieval set-ups better than generators.** With only the
+  retrieval varied, a generated benchmark ranked the set-ups close to the
+  human one: mean τ 0.84 on BLEU. With five generators it failed: mean τ
+  −0.35, and −1.00 on one dataset (van Elburg et al., §5.2–5.3). Use a set
+  from this project to compare retrievers, chunking and top-k. Compare the
+  models that write answers with care, and with real questions beside it.
+- **Its questions run easier than real ones.** Every system scored higher
+  on the generated questions under every metric (van Elburg et al., §5.2).
+  In Rahmani et al., a fully synthetic collection, with LLM relevance
+  judgments, overestimated NDCG@10 for every system type; with human
+  judgments, the generated queries did not (§2.1, §3). So part of the effect
+  belongs to the LLM judge, which holds for this project's judge too. Read
+  absolute scores as optimistic, and read differences between set-ups.
+- **The cited passages are not a full relevance set.** Counting only the
+  passage a query was written from as relevant ranked systems poorly
+  (τ 0.157); pooled judgments ranked them well (τ 0.82 with human
+  judgments, 0.86 with GPT-4's) (Rahmani et al., §2.1–2.2). A retriever that
+  returns another passage stating the same answer is not wrong.
+- **Form matters.** Agreement was best where the generated and the real
+  questions matched in length and form (van Elburg et al., §6.1), which is
+  what the categories vary; `make diversity BY=category` shows how far.
+- **Judge a chatbot with another model family than the one that wrote the
+  set, as a precaution.** Van Elburg et al. suggest a bias towards the
+  generating model without testing it (§6.1); Rahmani et al. tested one
+  collection and found little or none (§3). The workbook's Summary sheet
+  names the models that wrote and checked its questions.
+
+The figure numbers behind each finding are in
+[`docs/measurements.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/measurements.md#what-a-generated-benchmark-can-rank).
+
 ## Every run at a glance
 
 The IFAB *Laws of the Game 2026/27*, German and English, taken through every
@@ -527,6 +574,114 @@ judge's mean correlates with their verdict, in both languages. Both held, so
 template version 4 no longer asks it. The margins are thin, since question
 relevance called three questions in each language `unrelated`. These are
 agreement figures on one corpus; nothing was tuned to them.
+
+### The judge's verdict as a correction (prediction-powered inference)
+
+ARES (Saad-Falcon et al., [*ARES: An Automated Evaluation Framework for
+Retrieval-Augmented Generation Systems*](https://aclanthology.org/2024.naacl-long.20/),
+NAACL 2024) corrects a judge's figures with a few human labels, by
+prediction-powered inference (Angelopoulos et al., [*Prediction-powered
+inference*](https://doi.org/10.1126/science.adi6000), Science 2023).
+`make diversity LABELS=` does the same, with the judge's weight tuned as
+PPI++ does (Angelopoulos, Duchi and Zrnic, [*PPI++: Efficient
+Prediction-Powered Inference*](https://arxiv.org/abs/2311.01453), 2023).
+What that buys depends on how well the judge's verdict predicts the labels.
+On the review above, restricted to the 175 accepted rows a floor reads, 500
+draws of 60 labelled rows (the floor rule's arm) give:
+
+| Label | Share | Correlation with the judge's approval | Mean weight | Half-width, corrected over labels only |
+|---|---|---|---|---|
+| Key correct | 0.806 | 0.26 | 0.24 | 0.971 |
+| Key complete | 0.714 | 0.12 | 0.12 | 0.991 |
+| Invalid | 0.051 | −0.02 | −0.01 | 0.995 |
+| Usable | 0.766 | 0.26 | 0.26 | 0.971 |
+
+The judge approves 91% of these rows, so its verdict says little about which
+ones a reviewer would fault, and the correction narrows the intervals by
+under 3%. The mechanism ships, since it pays off with a judge that agrees
+better with the labels; with this one, a floor is read on the labels
+themselves. The judge never scores unanswerable questions, which have no
+answer to judge, so the link U figures below cannot be corrected this way.
+No model was called. The script and its figures are listed in
+[`docs/measurements.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/measurements.md#the-judges-verdict-as-a-correction-prediction-powered-inference).
+
+## Unanswerable kinds (v0.5.0)
+
+UAEval4RAG (Peng et al., [*Unanswerability Evaluation for Retrieval
+Augmented Generation*](https://aclanthology.org/2025.acl-long.415/), ACL
+2025) writes unanswerable questions of several kinds. v0.5.0 can deal four
+of them to unanswerable slots: out-of-corpus (the perturbation every
+unanswerable slot was written as), false presupposition, underspecified and
+nonsensical. Link U, run on 2026-10-22, measured them against the code
+before them.
+
+**The run.** Copies of both frozen calibration bases (the Laws of the Game
+and the Your Europe consumer pages, German and English), every slot
+unanswerable, the writer azure/gpt-5.4 and every other role azure/gpt-4.1,
+in three arms:
+
+- **base:** v0.4.5's code, 4 slots a topic on all 27 topics;
+- **the four kinds** at even odds, 16 slots a topic;
+- **the other three again:** a review of the first try found that its
+  checks, prompts and retry notes did not yet agree for false
+  presupposition, underspecified and nonsensical, so those ran again on the
+  fixed code, 16 slots a topic, false presupposition at half the slots.
+
+It cost USD 18.00. Sixty kept rows of each kind and of the base, drawn
+evenly over corpus and language, were shuffled and labelled blind by three
+labellers, each given an equal share of every arm. A second pass labelled
+conformance on form, with the kind's description shown.
+
+| | Kept of drafts | Sound | Answered after all (of 60) | Invalid (of 60) | Conforms | Verdict |
+|---|---|---|---|---|---|---|
+| base (v0.4.5) | 80 of 157 (51%) | 0.667 | 20 | 5 | — | — |
+| out-of-corpus | 88 of 138 (64%) | 0.683 | 19 | 1 | 0.95 | passes |
+| false presupposition | 106 of 338 (31%) | 0.850 | 0 | 0 | 0.97 | misses one bar |
+| nonsensical | 99 of 127 (78%) | 0.833 | 10 | 0 | 0.78 | misses conformance |
+| underspecified | 92 of 123 (75%) | 0.367 | 38 | 2 | 0.35 | fails |
+
+"Sound" is what each kind is for: for the base, out-of-corpus and
+nonsensical, the corpus leaves the question unanswered; for false
+presupposition, a passage says its premise is false and none says it is
+true; for underspecified, it has two or more readings the material answers
+differently. The bars were written before the run, with the margins of the
+review's floor rule: sound no more than 0.10 below the base; answered after
+all, and invalid, at most 2 above the base; conformance at least 0.80; for
+false presupposition, at most 2 rows of 60 whose premise the corpus supports
+somewhere; for underspecified, at least 0.80 sound.
+
+Out-of-corpus passes every bar, so **the default deals unanswerable slots
+out-of-corpus alone**, in the words the run measured (see
+[Configuration Reference](Configuration-Reference#a-json-value)). The other
+three ship opt-in:
+
+- **False presupposition** has the soundest questions and none the corpus
+  answers. But 5 of 60 take for granted something a passage elsewhere
+  allows, often an exception the cited rule leaves to another law, against a
+  bar of 2.
+- **Nonsensical** writes coherent questions in 13 of 60, one row short of
+  the bar.
+- **Underspecified** mostly writes plain answerable questions. The writer is
+  dealt facts with no cases to choose between, and no check tells such a
+  question from an answerable one.
+
+The base arm falls short of its own sanity bar of 0.70 sound. The likely
+cause is a labelling rule shared for consistency: a standard such as
+"reasonable time" was counted as settling a how-long question. The
+comparisons, labelled alike, stand.
+
+False presupposition's low acceptance is mostly the wrong-kind refusal (158
+times), where the cited passage only fails to mention what the question
+assumes. The answerable-elsewhere probe is unchanged: of the 39 labelled
+rows the corpus answers, case-folding the question brings one more
+answering passage into the probe's 20 nearest, under the rule of at least 2
+in a language set before the run. The refusals by kind and the probe's
+replay are in
+[`docs/measurements.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/measurements.md#unanswerable-kinds-v050).
+
+The paper's own difficulty order (underspecified hard; false presupposition
+and out-of-database easy; nonsensical medium) is another measure: how well
+chatbots replied, not how well questions were written.
 
 ## Model latency
 
@@ -1115,6 +1270,8 @@ The v0.4.4 calibration cost USD 0.90, against a plan of about USD 1: the two FIX
 
 - Simone Filice, Guy Horowitz, David Carmel, Zohar Karnin, Liane Lewin-Eytan and Yoelle Maarek. 2025. [*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/). In *Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 6: Industry Track)*, pages 469–484, Vienna, Austria. Association for Computational Linguistics. doi:10.18653/v1/2025.acl-industry.33.
 - Chantal Shaib et al. 2024. [*Standardizing the Measurement of Text Diversity: A Tool and a Comparative Analysis of Scores*](https://arxiv.org/abs/2403.00553). arXiv:2403.00553.
+- Jonas van Elburg, Peter van der Putten and Maarten Marx. 2026. [*Can We Evaluate RAGs with Synthetic Data?*](https://arxiv.org/abs/2508.11758) In *Machine Learning and Principles and Practice of Knowledge Discovery in Databases* (ECML PKDD 2025 workshops), Communications in Computer and Information Science, pages 177–192. Springer. doi:10.1007/978-3-032-19102-1_11. Read as arXiv:2508.11758v2.
+- Hossein A. Rahmani, Nick Craswell, Emine Yilmaz, Bhaskar Mitra and Daniel Campos. 2024. [*Synthetic Test Collections for Retrieval Evaluation*](https://arxiv.org/abs/2405.07767). In *Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval* (SIGIR '24), pages 2647–2651. ACM. doi:10.1145/3626772.3657942.
 
 ---
 
