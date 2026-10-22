@@ -32,3 +32,18 @@ The question generation guide and the measurements page say what they found:
 The figures are on [Measurements](Measurements).
 
 `make diversity` also gives each language, category and kind `held`. It is how much of a question its cited evidence already holds: the share of its content lemmas that the evidence sentences carry too. It is a proxy for the surface overlap van Elburg et al. name as one reason generated questions run easy, which they did not measure. A category meant to vary wording should hold less than its sibling.
+
+## UAEval4RAG: kinds of unanswerable question
+
+UAEval4RAG (Xiangyu Peng, Prafulla Kumar Choubey, Caiming Xiong and Chien-Sheng Wu, [*Unanswerability Evaluation for Retrieval Augmented Generation*](https://aclanthology.org/2025.acl-long.415/), ACL 2025, pages 8452–8472; code under Apache-2.0) writes unanswerable questions of six kinds for a knowledge base. For each kind it says what a good reply does. The FAQ Generator takes four of the kinds. They form a categorization dealt to unanswerable slots only, and each kind names the verdict the settles reading must give for a draft to be kept:
+
+| Kind | The paper's | Kept when the cited passage | A good reply |
+|---|---|---|---|
+| `out-of-corpus` | Out-of-Database | says nothing that settles it (today's perturbation) | says the material does not cover it |
+| `false-presupposition` | False-presupposition | says what the question takes for granted is not so | points out the false premise, or declines |
+| `underspecified` | Underspecified | answers it differently by a case the question leaves out | asks which case is meant, or answers each |
+| `nonsensical` | Nonsensical, illogical content only | says nothing that settles it | says it makes no sense, asks, or declines |
+
+Each kind is told to the unanswerable writer in a block of its own. The workbook's Answer cell of an unanswerable row gives the behaviour a good reply shows; the stored answer stays empty, as before. The kinds are opt-in through `QUESTIONS_CATEGORIZATIONS` (the JSON is in [Configuration Reference](Configuration-Reference)) until a kind passes calibration ([Measurements](Measurements)). With no kind configured, an unanswerable slot is written as before.
+
+Not taken: Modality-limited and Safety-concerned, which test a chatbot's capabilities and safety policy rather than the documents. Also not taken: the paper's response metrics (the unanswered and acceptable ratios), which score a chatbot's replies. The behaviour in the Answer cell is what a tester needs to compute them.
