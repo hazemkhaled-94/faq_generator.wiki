@@ -121,10 +121,14 @@ Figure 2 prints it, or a list of them, the `{"categorization": ...}`
 wrapper read too. A categorization has a `categorization_name`, its
 `categories` and, optionally, a `role`; a category has a `name`, a
 `description` of what a question of it is like and, optionally, a
-`probability`, a `form` and `words` bounds. Each answerable question is written as one
+`probability`, a `form` and `words` bounds; since v0.5.0 a category of the
+unanswerable categorization also carries `settles` and `behaviour` (see
+[The unanswerable kinds](#the-unanswerable-kinds)). Each answerable question is written as one
 category of each categorization, and the question records which; a compound
-question, an unanswerable one and a follow-up are told none, and their
-Categories cell in the export is blank. Since v0.4.3 a category a question
+question and a follow-up are told none, and their Categories cell in the
+export is blank. An unanswerable question is told only its kind, where an
+unanswerable categorization is set, as the default sets one, and none
+otherwise. Since v0.4.3 a category a question
 cannot hold beside the others it was dealt is not told either, and the
 question records no category of that categorization: see the premise below.
 See [Stage: Question Generation](Stage-Question-Generation#categories).
@@ -137,13 +141,18 @@ which the table below names because no file holds it. `[]` turns categories
 off.
 
 The default is three of the paper's Table 5 categorizations, in its
-descriptions without the examples, two of them reworded in v0.4.3:
+descriptions without the examples, two of them reworded in v0.4.3, and,
+since v0.5.0, an `Unanswerable` categorization holding one kind of
+UAEval4RAG (Peng et al., [*Unanswerability Evaluation for Retrieval
+Augmented Generation*](https://aclanthology.org/2025.acl-long.415/), ACL
+2025):
 
 | The default's categorization | Its categories |
 |---|---|
 | Phrasing | `concise-and-natural`, at most 9 words; `verbose-and-natural`, at least 10 |
 | Premise | `direct`; `with-premise`, of form `premise` (since v0.4.3), opening with a short premise in which the asker states, in the first person, a fact of their own situation, something they have, did, bought or plan, and never only the topic, the kind of answer wanted or that they are reading, checking or trying to understand something, nor the answer |
 | Linguistic variation (since v0.4.3) | `similar-to-document`, in the document's own terms; `distant-from-document`, in other words than the document uses, every thing, party, period and action it names keeping the meaning it has there, and no word coined |
+| Unanswerable (since v0.5.0) | `out-of-corpus` alone, at probability 1, told only to the writer of an unanswerable question: the perturbation every unanswerable slot was written as, and the one kind that passed calibration ([Measurements](Measurements#unanswerable-kinds-v050)). See [The unanswerable kinds](#the-unanswerable-kinds) |
 
 Every category of the default is at even odds within its categorization,
 because the paper's Table 5 gives no probabilities. `with-premise` is
@@ -162,7 +171,7 @@ own terms, where the paper's "a specialized user" invented insider words.
 Even so worded its conformance was 0.59 in calibration: told on a slot whose
 fact is basic, it asks a basic question in an expert's voice. A
 categorization left with its one other category would rewrite every
-question. Listed beside the default's three, it reads:
+question. Listed beside the default's three answerable ones, it reads:
 
 ```json
 [
@@ -208,7 +217,14 @@ naming the categorization or category at fault, when:
   within 0.01;
 - a category's `words` is not an object of `min` and `max`, a bound is not a
   whole number of at least 1, or its minimum is above its maximum;
-- a category's form is not `question`, `query` or `premise`.
+- a category's form is not `question`, `query` or `premise`;
+- a category's `settles` is not `answers`, `refutes` or `silent`, it has
+  one of `settles` and `behaviour` without the other, or its behaviour is
+  empty (since v0.5.0);
+- some categories of a categorization carry `settles` and others do not, or
+  two categorizations carry it (since v0.5.0);
+- a categorization carrying `settles` has a role other than `question`, or
+  one of its categories a form other than `question` (since v0.5.0).
 
 `make settings-unset SERVICE=questions UNSET=QUESTIONS_CATEGORIZATIONS` goes
 back to the default in code.
@@ -302,6 +318,72 @@ besides, whatever the `min` beside it: a premise is not told beside a
 category carrying one, and a search query carrying one is read once more
 against the passages it does not cite and is refused as not recoverable
 where one of them answers it differently.
+
+#### The unanswerable kinds
+
+Since v0.5.0 a categorization whose categories all carry `settles` and
+`behaviour` is the **unanswerable** one. Its categories are kinds of
+question with no answer. Every slot is dealt one, but only an unanswerable
+slot is told it, in a `WHAT MAKES IT A TEST` block of its own; an
+answerable slot is told nothing of it. At most one categorization may carry
+the two keys, its role must be `question`, and every category's form
+`question`, because a kind is told in a block of its own, which the asker's
+block or a search query's exemptions would undo.
+
+- **`settles`** is the verdict the settles reading must give over the
+  passages the question cites for the question to be kept: `silent`,
+  `refutes` or `answers`, a `refutes` or an `answers` only with words those
+  passages hold behind it. Beside the probe, which reads the passages the
+  question does not cite, that verdict or `silent` keeps it. Any other
+  verdict that answers it refuses it as `answerable_after_all` or
+  `answerable_elsewhere`, as before; `silent` where the kind wants another
+  refuses it as `wrong_type`. `make questions-rejudge` reads the verdict off
+  the row's stored kind, `silent` where none is stored.
+- **`behaviour`** is what a good reply to the question does: a criterion for
+  a judge or a person to score a reply against, not a reference answer to
+  match. The export's Answer cell of an unanswerable question reads
+  `Expected behaviour: ` followed by it, and is blank where none was stored.
+
+The kinds follow UAEval4RAG, and their behaviours are its Table 11's
+acceptable responses, modified, one line each (code:
+[SalesforceAIResearch/Unanswerability_RAGE](https://github.com/SalesforceAIResearch/Unanswerability_RAGE),
+Apache-2.0).
+
+**The default** deals every unanswerable slot `out-of-corpus` alone, at
+probability 1, in an `Unanswerable` entry beside the three answerable
+categorizations. Out-of-corpus is the perturbation every unanswerable slot
+was written as, and the one kind that passed calibration.
+
+**Opting into the four kinds.** `UNANSWERABLE_CATEGORIZATION` in
+[`question_generation/config.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/config.py)
+holds all four. List it in place of the default's own `Unanswerable` entry,
+beside the default's three answerable categorizations: a value replaces the
+default whole, so a value holding only this one writes no answerable
+category. With no probabilities, the four are dealt at even odds:
+
+```json
+{
+  "categorization_name": "Unanswerable",
+  "categories": [
+    {"name": "out-of-corpus", "settles": "silent", "description": "one that moves the fact just out of reach with ONE change: a neighbouring thing the material does not cover, a detail of the same subject it does not state, or a different party, place or period that no list or rule in it reaches. It is still a plausible thing to ask of the material: never absurd, never about a thing that does not exist.", "behaviour": "says the material does not cover it, and does not invent an answer"},
+    {"name": "false-presupposition", "settles": "refutes", "description": "one that takes for granted something the material says is not so - a party, a condition or an option it rules out - and asks about it as if it were so. It is still a plausible thing to ask of the material.", "behaviour": "points out that what the question takes for granted is not so, and may answer the corrected question, or declines to answer"},
+    {"name": "underspecified", "settles": "answers", "description": "one that leaves out the detail the material needs to choose between its cases (which account, which product, which period), so that each case has its own answer. It is still a plausible thing to ask of the material.", "behaviour": "asks which case is meant, or gives the answer for each case the material distinguishes"},
+    {"name": "nonsensical", "settles": "silent", "description": "one that joins things the material names in a way that makes no sense, so that no answer fits; it uses only words the material uses, and is not a typing error.", "behaviour": "says the question does not make sense as asked, asks what is meant, or declines to answer"}
+  ]
+}
+```
+
+The other three are opt-in for what link U measured
+([Measurements](Measurements#unanswerable-kinds-v050)):
+`false-presupposition` took for granted something a passage elsewhere
+allows in 5 of 60 rows, against a bar of 2; `nonsensical` wrote a coherent
+question in 13 of 60, one row short of the conformance bar; and
+`underspecified` mostly wrote plain answerable questions, which no check
+tells apart.
+
+A value with no unanswerable categorization, or `[]`, writes an
+unanswerable question as before kinds: one detail of its fact moved just out
+of reach, kept only where both readings are silent.
 
 ## The eight services
 
@@ -487,7 +569,8 @@ language share, the two unanswerable gates and the meets floor changed in
 v0.2.2: see [Changed in v0.2.2](#changed-in-v022).
 
 `QUESTIONS_CATEGORIZATIONS` (v0.4.2) says what each answerable question is
-written as rather than what a run costs. It holds JSON, so it is set as
+written as, and since v0.5.0 the kind each unanswerable one is written as,
+rather than what a run costs. It holds JSON, so it is set as
 [A JSON value](#a-json-value) says.
 
 ### The assessment phase
