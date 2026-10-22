@@ -167,10 +167,16 @@ The questions a filter selects, as a workbook; `make questions-export OUT=
 FILTER=` wraps it. Since v0.4.2 its Questions sheet carries a **Categories**
 column after Language: the categories each question's writer was told, as
 `categorization=category` (`Phrasing=concise-and-natural`), comma-joined,
-and blank for a question told none, which is an unanswerable one, a
-compound one, a follow-up, and every question written before writer prompt
-version 17. See
-[Stage: Question Generation](Stage-Question-Generation#categories).
+and blank for a question told none, which is a compound one, a follow-up,
+and every question written before writer prompt version 17. Since v0.5.0 an
+unanswerable question names only its kind (`Unanswerable=out-of-corpus`):
+an unset `QUESTIONS_CATEGORIZATIONS` tells every unanswerable slot the
+out-of-corpus kind, and only a configured value naming no kind writes one as
+before kinds. Such a question, and an unanswerable one written before writer
+prompt version 29, has a blank cell. An unanswerable question's Answer cell
+gives what a good reply does for its kind, as `Expected behaviour: …`. See
+[Stage: Question Generation](Stage-Question-Generation#categories) and
+[Unanswerable kinds](Stage-Question-Generation#unanswerable-kinds).
 
 Since v0.4.3 `--question-type` and `--answer-form` take only the types and
 forms that exist and refuse a typo, as `GET /questions/export` does with a

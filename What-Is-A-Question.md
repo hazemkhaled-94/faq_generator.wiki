@@ -75,13 +75,18 @@ categorizations: Phrasing (concise or verbose), Premise (a direct question,
 or one opening with a short premise in which the asker states a fact of
 their own situation) and, since v0.4.3, Linguistic variation (in the
 document's own terms, or in other words that keep every term's meaning); the
-paper's others are opt-in.
+paper's others are opt-in. Since v0.5.0 it also holds an `Unanswerable`
+categorization of one kind, out-of-corpus, dealt to every unanswerable slot.
 
 The writer of an answerable slot is told its categories' descriptions after
 the passages, with the rule that where a description conflicts with a rule
-it was given, the rule wins. An unanswerable slot, a follow-up and a
-`compound` question are told none, while a compound slot written as
-`single` is told them. A categorization of `"role": "user"`
+it was given, the rule wins. A follow-up and a `compound` question are told
+none, while a compound slot written as `single` is told them. Since v0.5.0
+an unanswerable slot is told only its kind, in a block of its own: an unset
+`QUESTIONS_CATEGORIZATIONS` tells every unanswerable slot the out-of-corpus
+kind, and only a configured value naming no kind writes one as before kinds
+(see [Stage: Question Generation](Stage-Question-Generation#unanswerable-kinds)).
+A categorization of `"role": "user"`
 describes the person asking instead, a novice or an expert, say: the writer
 is told the asker in a block of its own, and that the answer and its
 explanation assume nothing about the asker the question does not say. The
