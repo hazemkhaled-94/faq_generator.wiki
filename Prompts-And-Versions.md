@@ -146,7 +146,7 @@ The system prompt gets the action, the step that checks the draft, the
 worked examples and the rule that the kind's `settles` verdict names:
 out-of-corpus's for `silent`, false-presupposition's for `refutes` and
 underspecified's for `answers`. Nonsensical shares out-of-corpus's verdict
-and is also given a fact line and a worked example of its own. A kind of
+and is given its own action, check, fact line and worked examples. A kind of
 another name is written as the shipped kind of its verdict. The catalogue
 records the unanswerable writer once told no kind, as `perturb`, and once
 per shipped kind, as `perturb (out-of-corpus)` to `perturb (nonsensical)`,
@@ -162,6 +162,29 @@ entry holds them. Since v0.5.0 the default tells every unanswerable slot
 `out-of-corpus` (see
 [Configuration Reference](Configuration-Reference#the-unanswerable-kinds)),
 so a default run writes with `perturb (out-of-corpus)`.
+
+After link U, three of the four variants were fixed under the same version
+29, and none was re-calibrated, so link U's figures describe the prompts
+before the fixes and the three kinds stay opt-in. The writer stays at 29, so
+the version does not tell the two texts apart: link U's rows of these kinds
+were written with the earlier one, and the pins hold the fixed one. The
+fixes:
+
+- `perturb (nonsensical)` gets its own action and check: the question asks
+  of a thing the material names something that cannot be so of that kind of
+  thing, and the writer first checks whether it could be so. Its examples
+  show a question swapping who does what and a count that fits as wrong, and
+  a reason no answer fits as right. Its retry note, when the passages
+  answer a draft, keeps the question senseless.
+- `perturb (false-presupposition)` also checks the other way: no sentence of
+  the fact, its passage or the passages beside may say that what the
+  question takes for granted is so in a case they name.
+- `perturb (underspecified)` asks for a value the passage gives differently
+  by case, and its response may set `declined` where no sentence gives one;
+  the slot is then skipped rather than written as another kind.
+
+`perturb` and `perturb (out-of-corpus)`, which the default writes with, are
+the text link U measured.
 
 The verifier stays at 12. A draft written to a kind is read by the same
 `settles` prompt every unanswerable draft already gets, so

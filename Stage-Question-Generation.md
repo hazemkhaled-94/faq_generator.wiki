@@ -321,7 +321,9 @@ the one kind link U passed
 opt-in, listed in place of the default's own `Unanswerable` entry. In link U
 false presupposition took for granted something a passage elsewhere allows
 too often, nonsensical wrote coherent questions one row too often, and
-underspecified mostly wrote plain answerable questions. A value with no
+underspecified mostly wrote plain answerable questions. The three then got
+writer-prompt fixes that were not re-calibrated, so link U's figures
+describe the prompts before them, and they stay opt-in. A value with no
 unanswerable categorization, or `[]`, writes an unanswerable slot as before
 kinds.
 
@@ -339,13 +341,22 @@ The block wins over FORMAT so that a nonsensical question is not held to
 being plausible; the other three kinds say they are plausible in their
 descriptions. The system prompt gets the action, the step that checks the
 draft, the worked examples and the rule that the kind's `settles` verdict
-names. Nonsensical, which shares out-of-corpus's verdict, also gets a fact
-line and a worked example of its own, and a kind of another name is written
-as the shipped kind of its verdict. The passages beside the cited one are
-told the same rule as it, or, under a kind that must be refuted or answered
-by case, that none of them may answer the question as asked. Writer prompt
-29 is the first to send the block (see
-[Prompts And Versions](Prompts-And-Versions)).
+names. Nonsensical, which shares out-of-corpus's verdict, gets its own
+action, check, fact line and worked examples: it asks of a thing the material
+names something that cannot be so of that kind of thing, first checks
+whether it could be so, and is shown a question that swaps who does what and
+a count that fits as wrong. A kind of another name is written as the shipped
+kind of its verdict. False presupposition also looks the other way: no
+sentence of the fact or the passages may say that what its question takes
+for granted is so in a case they name. Underspecified asks for a value the
+passage gives differently by case, and may decline a passage with no such
+value; the slot is then skipped, not written again as another kind. The
+passages beside the cited one are told the same rule as it, or, under a kind
+that must be refuted or answered by case, that none of them may answer the
+question as asked, and under false presupposition that none may say its
+premise is so in a case they name. Writer prompt 29 is the first to send the
+block (see [Prompts And Versions](Prompts-And-Versions)). The fixes to the
+three opt-in kinds came after link U and were not re-calibrated.
 
 **Kept by the verdict its kind names.** The check is the `settles` reading
 every unanswerable draft already gets, so no model call is added. A draft is
@@ -356,8 +367,9 @@ gives that verdict or `silent`. Any other verdict that answers it refuses it
 as before, `answerable_after_all` or `answerable_elsewhere`; `silent` where
 the kind wants another is `wrong_type`. A refused draft of the other three
 kinds is written again with its kind's note where it has one, never with
-the out-of-corpus move; out-of-corpus gets the notes every unanswerable
-draft gets.
+the out-of-corpus move; a nonsensical one the passages answer is told to
+keep it senseless. Out-of-corpus gets the notes every unanswerable draft
+gets.
 The row's `settles` and `settles_elsewhere` readings are 1 where the reading
 kept it, so a kept refutation reads 1 as a kept silence does.
 `make questions-rejudge` reads the verdict off the row's stored kind, and

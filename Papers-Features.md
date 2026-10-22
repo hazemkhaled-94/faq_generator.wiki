@@ -51,6 +51,8 @@ Link U measured the four kinds against v0.4.5's perturbation on both calibration
 - `nonsensical` writes a coherent question in 13 of 60, one row short of the bar;
 - `underspecified` mostly writes plain answerable questions: the writer is dealt facts with no cases to choose between, and no check tells such a question from an answerable one.
 
+After link U the three got writer-prompt fixes that were not re-calibrated, so these figures describe the prompts before them and the three stay opt-in. Nonsensical gets its own action, check, fact line and examples, and a retry note that keeps it senseless. False presupposition also checks that no sentence grants its premise in a case it names. Underspecified may decline a passage with no value differing by case, and the slot is then skipped. Out-of-corpus, the default, is unchanged. Checks of their own for the three are left for a later release.
+
 To opt into them, list the four kinds of `UNANSWERABLE_CATEGORIZATION` in `QUESTIONS_CATEGORIZATIONS`, in place of the default's own `Unanswerable` entry (the JSON is in [Configuration Reference](Configuration-Reference#a-json-value)). A value with no unanswerable categorization, or `[]`, writes an unanswerable slot as before kinds.
 
 Since v0.5.0 a release holds up to a tenth unanswerable questions (`QUESTIONS_RELEASE_UNANSWERABLE=0.10`; it was 0). On link U, 19 of 60 kept out-of-corpus rows were answered by the corpus after all, so up to about a third of the released unanswerable rows test a chatbot for saying no to a question it should answer. This is a known defect; `0` releases none.

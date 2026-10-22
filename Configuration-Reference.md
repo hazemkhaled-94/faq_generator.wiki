@@ -379,7 +379,9 @@ The other three are opt-in for what link U measured
 allows in 5 of 60 rows, against a bar of 2; `nonsensical` wrote a coherent
 question in 13 of 60, one row short of the conformance bar; and
 `underspecified` mostly wrote plain answerable questions, which no check
-tells apart.
+tells apart. The three then got writer-prompt fixes that were not
+re-calibrated, so link U's figures describe the prompts before them, and the
+three stay opt-in.
 
 A value with no unanswerable categorization, or `[]`, writes an
 unanswerable question as before kinds: one detail of its fact moved just out
