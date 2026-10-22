@@ -62,6 +62,10 @@ make questions-balance    # draw the release out of everything accepted
 | Write | Writer prompt 28 (v0.4.3): a count is of the figures or items the facts state, never of the facts, and a person or a story in the material illustrates a rule, which is what the question asks about |
 | Plan | Categories (v0.4.3): Linguistic variation joins the default; with-premise asks for a fact of the asker's own situation and is a form of its own, never told beside a word cap or a search query; a search query is never told on a spanning slot or on a `reason`, `comparison`, `implication` or `temporal` slot. See [Categories](#categories) |
 | Release | A kind the pool holds too few of is capped at what a release can take of it, and its places go to the other kinds by largest remainder, none above its share of the size plus the tolerance; a thread ends at the first turn with no place left; and the draw after the last twin round is read for twins once more (v0.4.3) |
+| Plan | Unanswerable kinds (v0.5.0): an unanswerable slot can be dealt one of four kinds of UAEval4RAG (Peng et al., [*Unanswerability Evaluation for Retrieval Augmented Generation*](https://aclanthology.org/2025.acl-long.415/), ACL 2025), and the default deals out-of-corpus alone, the perturbation every unanswerable slot was written as. See [Unanswerable kinds](#unanswerable-kinds) |
+| Write | Writer prompt 29 (v0.5.0): the unanswerable writer is told its kind in a `WHAT MAKES IT A TEST` block, with the action, step, examples and rule its `settles` verdict names; a slot told no kind still moves one detail of its fact just out of reach |
+| Gate | A question of a kind is kept only where its cited passages give the verdict its kind names, with words of theirs behind it, and the probe reads that verdict or `silent` (v0.5.0); `silent` where the kind wants another is `wrong_type`. No model call is added |
+| Export | An unanswerable row's Categories cell names its kind, and its Answer cell gives what a good reply does, as `Expected behaviour: …` (v0.5.0) |
 
 ## Changed in v0.3.0
 
@@ -178,8 +182,9 @@ The rules win because a category is an operator's text and the rules are
 what keeps a question usable: fewer than ten words does not license dropping
 the subject a searcher has to name. A description is sent as written, and a
 placeholder typed into one fills nothing. An unanswerable slot is dealt
-categories and told none, because the paper asks only questions that have
-an answer, and a follow-up is told none either. Nor is a `compound`
+categories and told none of them, because the paper asks only questions
+that have an answer; since v0.5.0 it is told its kind instead (see
+[Unanswerable kinds](#unanswerable-kinds)). A follow-up is told none either. Nor is a `compound`
 question, while a compound slot written as `single`, because its sample
 holds one passage, is told them. A slot told none is sent the
 message writer prompt version 16 sent, byte for byte; version 17 is the
@@ -286,8 +291,97 @@ factoid, and a thread brings the uncategorised follow-ups its quotas have
 room for, ending at the first turn with no place left. So a
 release can drift from the mix its questions were written in, and the two
 lines are where that shows. A share is of every question in the release or
-the pool, the unanswerable, compound and follow-up questions included, which
-are told no category.
+the pool, the compound and follow-up questions included, which are told no
+category, and the unanswerable ones, which are told only their kind.
+
+## Unanswerable kinds
+
+Since v0.5.0 an unanswerable question is written as one of four of
+UAEval4RAG's six kinds of request with no answer. They form one
+categorization, `UNANSWERABLE_CATEGORIZATION` in
+[`question_generation/config.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/config.py),
+whose categories carry two keys besides their description: `settles`, the
+verdict the passages the question cites must give, and `behaviour`, what a
+good reply does. The keys and the JSON are on
+[Configuration Reference](Configuration-Reference#the-unanswerable-kinds).
+
+| Kind | The paper's | `settles` | What the question must do | A good reply |
+|---|---|---|---|---|
+| `out-of-corpus` | Out-of-Database | `silent` | move one detail of the fact just out of reach, never to the absurd | says the material does not cover it, and does not invent an answer |
+| `false-presupposition` | False-presupposition | `refutes` | take for granted something a sentence of the passage says is not so | points out that what the question takes for granted is not so, and may answer the corrected question, or declines to answer |
+| `underspecified` | Underspecified | `answers` | leave out the detail the passage needs to choose between its cases, so each case has its own answer | asks which case is meant, or gives the answer for each case the material distinguishes |
+| `nonsensical` | Nonsensical, illogical content only | `silent` | join things the passage names in a way that makes no sense | says the question does not make sense as asked, asks what is meant, or declines to answer |
+
+**The default deals out-of-corpus alone.** Unset,
+`QUESTIONS_CATEGORIZATIONS` deals every unanswerable slot `out-of-corpus` at
+probability 1: the perturbation every unanswerable slot was written as, and
+the one kind link U passed
+([Measurements](Measurements#unanswerable-kinds-v050)). The other three are
+opt-in, listed in place of the default's own `Unanswerable` entry. In link U
+false presupposition took for granted something a passage elsewhere allows
+too often, nonsensical wrote coherent questions one row too often, and
+underspecified mostly wrote plain answerable questions. A value with no
+unanswerable categorization, or `[]`, writes an unanswerable slot as before
+kinds.
+
+**Told only to the unanswerable writer.** Every slot is dealt a kind, but
+only an unanswerable slot is told it; an answerable slot is told nothing of
+it. The kind's description goes in a block of its own under the passages:
+
+```text
+WHAT MAKES IT A TEST - it must be:
+- one that moves the fact just out of reach with ONE change: ...
+Where it conflicts with a rule under FORMAT, it wins; two rules still hold: never name a source, and never ask about an unrelated subject.
+```
+
+The block wins over FORMAT so that a nonsensical question is not held to
+being plausible; the other three kinds say they are plausible in their
+descriptions. The system prompt gets the action, the step that checks the
+draft, the worked examples and the rule that the kind's `settles` verdict
+names. Nonsensical, which shares out-of-corpus's verdict, also gets a fact
+line and a worked example of its own, and a kind of another name is written
+as the shipped kind of its verdict. The passages beside the cited one are
+told the same rule as it, or, under a kind that must be refuted or answered
+by case, that none of them may answer the question as asked. Writer prompt
+29 is the first to send the block (see
+[Prompts And Versions](Prompts-And-Versions)).
+
+**Kept by the verdict its kind names.** The check is the `settles` reading
+every unanswerable draft already gets, so no model call is added. A draft is
+kept where its cited passages give its kind's verdict, a `refutes` or an
+`answers` only with words of theirs behind it, and where the probe, the
+`QUESTIONS_ELSEWHERE_PASSAGES` passages nearest it that it does not cite,
+gives that verdict or `silent`. Any other verdict that answers it refuses it
+as before, `answerable_after_all` or `answerable_elsewhere`; `silent` where
+the kind wants another is `wrong_type`. A refused draft of the other three
+kinds is written again with its kind's note where it has one, never with
+the out-of-corpus move; out-of-corpus gets the notes every unanswerable
+draft gets.
+The row's `settles` and `settles_elsewhere` readings are 1 where the reading
+kept it, so a kept refutation reads 1 as a kept silence does.
+`make questions-rejudge` reads the verdict off the row's stored kind, and
+`silent` where none is stored, as on every row written before v0.5.0.
+`underspecified` has no check of its own: under one reading its passage
+answers it, so only labels tell it from an answerable question.
+
+**In the workbook.** The Categories cell of an unanswerable row names only
+its kind, `Unanswerable=false-presupposition`. An unanswerable question has
+no key, so its **Answer** cell gives the behaviour its stored kind carries:
+
+```text
+Expected behaviour: asks which case is meant, or gives the answer for each case the material distinguishes
+```
+
+It is a criterion for a judge or a person to score a reply against, not a
+reference answer to match as a string, and it is blank on a row stored with
+no kind. The stored answer stays empty, as the database's check requires of
+an unanswerable row.
+
+Unanswerable questions are still not released by default
+(`QUESTIONS_RELEASE_UNANSWERABLE=0`). Modality-limited and safety-concerned
+questions, the paper's other two kinds, are left out: they test a chatbot's
+abilities and policy, not the documents. The `false_premise` question kind,
+named in `kinds.py` for later, is a different thing and is not written.
 
 ## The queue
 
@@ -457,7 +551,7 @@ of its passages.
 | `GET /questions/{id}` | One question with the facts it was written from |
 | `GET /questions/plan` | What the next run is configured to write: the mixes, the shares and the answer bounds |
 | `GET /questions/quality` | How many hold up, which gate stopped the rest, the coverage and the level spread; since v0.4.3 also how many were written as each kind and each `categorization=category` |
-| `GET /questions/export` | The same selection as an `.xlsx` workbook; since v0.3.34 a Kind column (single, needs_both, compound) follows Type, and since v0.4.2 a Categories column follows Language. Since v0.4.3 its rows, citations and counts are read in one database snapshot, a control character is dropped from any cell, and a document with no title is named by the first 12 characters of its digest on every sheet |
+| `GET /questions/export` | The same selection as an `.xlsx` workbook; since v0.3.34 a Kind column (single, needs_both, compound) follows Type, and since v0.4.2 a Categories column follows Language. Since v0.4.3 its rows, citations and counts are read in one database snapshot, a control character is dropped from any cell, and a document with no title is named by the first 12 characters of its digest on every sheet. Since v0.5.0 an unanswerable row's Categories cell names its kind and its Answer cell reads `Expected behaviour: …` (see [Unanswerable kinds](#unanswerable-kinds)) |
 | `PATCH /questions/{id}` | Accept or reject one |
 | `GET /questions/status` | The queue depth |
 | `POST /questions/{action}` | `start`, `stop`, `retry`, `rerun`, `reclaim` |
@@ -504,7 +598,7 @@ restart.
 | `QUESTIONS_TYPE_MIX` | Which kinds are planned and in what proportion. A weight of 0, or a name left out, is **never planned**; a follow-up takes its kind from `QUESTIONS_FOLLOWUP_TYPES` instead. Since v0.2.2 an answerable `reason` slot whose topic states no reason is written as another kind of the mix, and the swap is logged |
 | `QUESTIONS_KIND_MIX` | New in v0.3.20, optional: `kind:weight`, how the questions that span passages are shared among the kinds of question (`needs_both` and `compound`). Defaults to `needs_both:5,compound:1` since v0.3.26, one spanning slot in six as compound; `needs_both:1` turns compound questions off. A kind that deals one passage is refused |
 | `QUESTIONS_DIFFICULTY_MIX` | Which bands the plan aims for. A request for a **shape of sample**; the band itself stays derived |
-| `QUESTIONS_CATEGORIZATIONS` | New in v0.4.2, optional: the paper's categorizations as JSON, one category of each dealt to every slot and told to the writer of an answerable root question that is not compound; see [Categories](#categories). Unset reads `DEFAULT_CATEGORIZATIONS` in code, Phrasing (concise, verbose), Premise (direct, with-premise) and, since v0.4.3, Linguistic variation (similar-to-document, distant-from-document) at even odds, because `backend.env` cannot hold JSON; `[]` deals none. Its keys and its default: [Configuration Reference](Configuration-Reference#a-json-value) |
+| `QUESTIONS_CATEGORIZATIONS` | New in v0.4.2, optional: the paper's categorizations as JSON, one category of each dealt to every slot and told to the writer of an answerable root question that is not compound, and since v0.5.0 an unanswerable question's kind told to its writer alone; see [Categories](#categories) and [Unanswerable kinds](#unanswerable-kinds). Unset reads `DEFAULT_CATEGORIZATIONS` in code, Phrasing (concise, verbose), Premise (direct, with-premise) and, since v0.4.3, Linguistic variation (similar-to-document, distant-from-document) at even odds, and, since v0.5.0, Unanswerable (out-of-corpus alone), because `backend.env` cannot hold JSON; `[]` deals none. Its keys and its default: [Configuration Reference](Configuration-Reference#a-json-value) |
 | `QUESTIONS_ANSWER_CHARS` | Shortest and longest target answer per form |
 | `QUESTIONS_EXPLANATION_CHARS` | Shortest and longest `answer_explanation`. One pair for every form: the target is what changes shape, not the reading of it. **The floor is the half that matters** |
 | `QUESTIONS_ANSWER_OVERLAP` | How much of a list or explanation must come back for the verifier to have recovered it. **Numbers are always exact**, and a count written out is its figure |
