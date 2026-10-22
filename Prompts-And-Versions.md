@@ -34,7 +34,7 @@ worker rebuilds itself for a changed setting. It never fails a start.
 |---|---|---|
 | [Extraction](Stage-Extraction) | `atomic`, `digest`, `bridge` | per module — three decisions, bumped separately |
 | [Topic modelling](Stage-Topic-Modelling) | `label`, recorded only where a naming model is configured | one module |
-| [Question generation](Stage-Question-Generation) | a prompt per question type, `perturb`, `follow`, the phrasing judgements, the verifier's six | per module, three of them |
+| [Question generation](Stage-Question-Generation) | a prompt per question type, `perturb` and, since v0.5.0, one `perturb` variant per unanswerable kind, `follow`, the phrasing judgements, the verifier's six | per module, three of them |
 | Assessment | one per kind and metric the judge is asked, and since v0.4.2 `question: rubric`, one prompt returning six metrics | one version over all of them, and over which metrics a kind is judged on |
 
 A version is **per module, not per stage**: extraction's digest extractor
@@ -50,9 +50,9 @@ unrelated, which is why the service is part of the key.
 | `extraction` | repair | `repair` | **repair-1** (v0.3.10) | New: the statements the checker refused as carrying more than one claim go back once per passage, to be written one claim each, repeating the shared subject and condition |
 | `extraction` | bridge | `bridge` | **6** (v0.3.16; was 5) | The right example is a claim one excerpt changes by defining what the other's rule applies to; two facts side by side ("both A and B", "stated separately") is the wrong one |
 | `topics` | label | `label` | **3** (v0.4.4; was 2) | All of a language's topics are named in one call, with distinct names that leave out the domain they share and spell every word as the excerpts do. Under 3 the model flags a topic with no subject in a `no_subject` field instead of answering `Mixed`, so a refusal in any language is stored as no name |
-| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `follow` | **28** (v0.4.3; was 19) | 17 tells an answerable slot the categories it was dealt, 18 adds the asker block and 19 the search-query line, below; a slot told no category is sent what 16 sent. 20 to 28 are v0.4.3's, below: the count rule, people and stories, the premise and the search queries. Every writer digest moved bar `follow`'s |
+| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, since v0.5.0 `perturb (out-of-corpus)`, `perturb (false-presupposition)`, `perturb (underspecified)` and `perturb (nonsensical)`, `follow` | **29** (v0.5.0; was 28) | 17 tells an answerable slot the categories it was dealt, 18 adds the asker block and 19 the search-query line, below; a slot told no category is sent what 16 sent. 20 to 28 are v0.4.3's, below: the count rule, people and stories, the premise and the search queries. 29 tells the unanswerable writer its kind, below; only `perturb`'s digest moved, and the four kinds' variants are new |
 | `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | **4** | `source` is shown that a clause or a procedure a question asks about is its subject |
-| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **12** (v0.4.3; was 6) | `settles`' role no longer says the question was written to have no answer; it writes the reply a chatbot could give before its verdict, and is shown an answer in another form than asked and a categorical rule ruling out the question's premise (6). Under 12 `recover` also says whether the passages give a reason beyond the rule a why asks about, and answers only where they answer the question as it is asked; only `recover`'s digest moved |
+| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **12** (v0.4.3; was 6; unchanged in v0.5.0) | `settles`' role no longer says the question was written to have no answer; it writes the reply a chatbot could give before its verdict, and is shown an answer in another form than asked and a categorical rule ruling out the question's premise (6). Under 12 `recover` also says whether the passages give a reason beyond the rule a why asks about, and answers only where they answer the question as it is asked; only `recover`'s digest moved |
 | `questions` | verifier | `verifier: stated` | **1** (v0.3.35) | new: lists the parts of the answer and quotes every cited passage that states each; the code locates the quotes and decides which passages a `needs_both` question needs |
 | `assessment` | templates | one per kind and metric, and `question: rubric` | **4** (v0.4.2; was 2) | `question: rubric`, new in 3 and below, is added; 4 deletes `question: relevance`, which it replaced. The other templates' digests are unchanged |
 
@@ -134,6 +134,38 @@ already gets. An `asks_one` field, tried on the same read as versions 10 and
 the version is the verifier module's, the first `make questions-rejudge` on an
 upgraded database asks every stored accepted unanswerable question's
 `settles` reading again.
+
+v0.5.0 moved the writer from 28 to 29, for the unanswerable writer alone. A
+slot dealt one of the kinds of UAEval4RAG (Peng et al., [*Unanswerability
+Evaluation for Retrieval Augmented Generation*](https://aclanthology.org/2025.acl-long.415/),
+ACL 2025) is told its kind's description in a `WHAT MAKES IT A TEST` block
+under the passages. The block wins where a rule under FORMAT conflicts with
+it, so a nonsensical question is not held to being plausible, but two rules
+still hold: never name a source, and never ask about an unrelated subject.
+The system prompt gets the action, the step that checks the draft, the
+worked examples and the rule that the kind's `settles` verdict names:
+out-of-corpus's for `silent`, false-presupposition's for `refutes` and
+underspecified's for `answers`. Nonsensical shares out-of-corpus's verdict
+and is also given a fact line and a worked example of its own. A kind of
+another name is written as the shipped kind of its verdict. The catalogue
+records the unanswerable writer once told no kind, as `perturb`, and once
+per shipped kind, as `perturb (out-of-corpus)` to `perturb (nonsensical)`,
+each with its block filled with its own description. A slot told no kind is
+still asked to move one detail of its fact just out of reach, as under 28.
+Its digest moved because the role now fits every kind (the chatbot
+"handles a question it should not simply answer"), the rule against an
+absurd question moved into that step, and its user message carries the
+`{{profile}}` slot a kind's block fills, left empty for it. Every other writer prompt keeps its
+digest under 29. The notes a refused draft is written again with, a kind's
+included, are pinned under the writer's version too, since no catalogue
+entry holds them. Since v0.5.0 the default tells every unanswerable slot
+`out-of-corpus` (see
+[Configuration Reference](Configuration-Reference#the-unanswerable-kinds)),
+so a default run writes with `perturb (out-of-corpus)`.
+
+The verifier stays at 12. A draft written to a kind is read by the same
+`settles` prompt every unanswerable draft already gets, so
+`make questions-rejudge` asks nothing new of a row already read under 12.
 
 The pins show which prompts moved: the digests of the unchanged ones are the
 same under the new version.
