@@ -178,7 +178,6 @@ SeaweedFS is five containers, with a Caddy proxy beside them:
 | `seaweedfs-volume`, `seaweedfs-volume2` | Store the bytes |
 | `seaweedfs-filer` | The directory tree. Keys metadata in PostgreSQL |
 | `seaweedfs-s3` | The S3 gateway. The only one that publishes a port, on 127.0.0.1, and how the host reaches every blob |
-| `seaweedfs-ui` | Caddy, serving the master's and the filer's own UIs inside the network. Publishes no port |
 
 The master, filer and volume servers publish no port.
 

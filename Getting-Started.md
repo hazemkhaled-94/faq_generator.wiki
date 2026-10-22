@@ -9,7 +9,7 @@ From a clone to a corpus of questions.
 | Python | 3.12 or 3.13 |
 | [Poetry](https://python-poetry.org/docs/#installation) | 2.0 or later |
 | [Podman](https://podman.io/docs/installation) or Docker | with Compose |
-| [Ollama](https://ollama.com/download) | **Required**: the containers' model is an Ollama one. A host command may call any provider LiteLLM supports |
+| [Ollama](https://ollama.com/download) | **Required** for the container workers: the containers' model is an Ollama one. A host command may call any provider LiteLLM supports, and a deployment whose only model is hosted runs the model stages on the host: [A hosted model only](https://github.com/hazemkhaled-94/qa_generator/blob/main/README.md#a-hosted-model-only) |
 
 Python is capped below 3.14 because gensim builds against CPython internals
 removed there and has no wheel for it. Every image built here is
@@ -32,7 +32,13 @@ The model is the bottleneck. What one real run cost, stage by stage, is in
 `question-worker` is given 6 GB because it loads two encoders,
 `EMBEDDING_MODEL` and `NLI_MODEL`, each about 2.2 GB of weights. Budget
 about 15 GB of disk for the images, the model weights and the volumes, and
-16 GB of RAM.
+16 GB of RAM. On macOS and Windows the containers run in Podman's machine,
+which has a memory size of its own; the operations guide says how to size it
+and which smaller stack runs one stage worker at a time
+([Memory](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#memory)).
+A second checkout runs a stack of its own once its `.env` sets
+`COMPOSE_PROJECT_NAME` and the ten published ports
+([A second stack beside the first](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#a-second-stack-beside-the-first)).
 
 ## Install
 
@@ -130,8 +136,10 @@ backend image, because the runtime has no network.
 make doctor
 ```
 
-`doctor` checks the tools and the configuration and then **asks the model
-one question**, which is the only way to find out that a model id is wrong,
+`doctor` checks the tools and the configuration and then **asks every model
+a stage calls one question**, `LLM_MODEL` and each stage's own, the judge
+only while the assessment is on, which is the only way to find out that a
+model id is wrong,
 an address is unreachable or a credential is stale. Without it, the first
 thing to discover any of those is the first passage of a real run, hours in.
 
@@ -215,6 +223,10 @@ of a corpus is mid-flight.
 See [Frontend Guide](Frontend-Guide).
 
 ### From a terminal
+
+A file gets in with `curl -F file=@guide.pdf http://localhost:8000/documents`
+(the port is `BACKEND_PORT`), which answers with the outcome, `stored` the
+first time, and the file's `sha256`. Then:
 
 ```bash
 make all                                 # every stage but the topic fit, in the workers

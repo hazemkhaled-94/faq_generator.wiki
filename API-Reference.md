@@ -154,8 +154,12 @@ ports. A service nobody published simply gets no link. It is what
 [`make services`](Make-Reference#the-short-list) and the **System health**
 page both call — see [Services And Ports](Services-And-Ports).
 
-FastAPI serves its own pages beside these: `GET /docs`, `GET /redoc`,
-`GET /openapi.json` and `GET /docs/oauth2-redirect`.
+FastAPI serves its schema beside these at `GET /openapi.json`, and
+[`main.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/api/main.py)
+serves `GET /docs` on it. That page loads Swagger UI from the CDN by exact
+version, where FastAPI's own names only the major version and so runs
+whatever was last published under it. There is no `/redoc` and no
+`/docs/oauth2-redirect`.
 
 ## The corpus as one thing
 
@@ -294,12 +298,12 @@ caller branches on the code rather than on English:
 |---|---|---|
 | `invalid_digest` | 400 | The path segment is not a SHA-256 |
 | `invalid_language` | 400 | The language is not an ISO 639-1 code |
-| `invalid_value` | 400 | A narrowed verb was given a value its column cannot hold |
+| `invalid_value` | 400 | A narrowed verb was given a value its column cannot hold, or an upload's filename holds a NUL byte or a lone surrogate |
 | `confirm_required` | 400 | `reclaim` over a whole stage without `?confirm=true` |
 | `wrong_service` | 400 | A setting belongs to another service |
 | `fixed_setting` | 400 | A setting is the deployment's: served read-only, never stored |
 | `not_a_choice` | 400 | A value is not one the setting takes |
-| `out_of_range` | 400 | A value is outside the setting's bounds |
+| `out_of_range` | 400 | A value is outside the setting's bounds, or holds a NUL byte or a lone surrogate |
 | `would_not_load` | 400 | A stage that loads now would not with that value |
 | `unknown_document` | 404 | No document with that digest |
 | `unknown_passage` | 404 | No passage with that id |
@@ -311,12 +315,18 @@ caller branches on the code rather than on English:
 | `no_visualisation` | 404 | No fit or render has drawn that language's figure |
 | `cross_site_write` | 403 | A request other than GET, HEAD or OPTIONS carries `Sec-Fetch-Site: cross-site` or `same-site`, or an `Origin` that is not the API's own |
 | `already_running` | 409 | `POST /pipeline/run` while a run is going |
+| `assessment_cannot_run` | 409 | `POST /assessment/rerun` (or the kind-narrowed one) while `ASSESSMENT_ENABLED` is off or `ASSESSMENT_JUDGE_MODEL` names no model; no verdict is cleared |
 | `version_moved` | 409 | A settings change was sent against a version that is no longer current |
 | `length_required` | 411 | An upload declares no `Content-Length` |
 | `too_large` | 413 | An upload is over the size limit |
 | `unsupported_type` | 415 | An upload is not a readable document of an accepted type |
 | `no_orchestrator` | 503 | `run`, `GET /pipeline/runs` or `PUT /pipeline/automation` with no orchestrator answering |
-| `orchestrator_refused` | 503 | The orchestrator answered `run` with an error |
+| `orchestrator_refused` | 503 | The orchestrator answered `run`, `GET /pipeline/runs` or `PUT /pipeline/automation` with an error |
+
+A topic label holding a NUL byte or a lone surrogate is FastAPI's own 422,
+refused before the catalogue is asked. Every 422 body is written
+ASCII-escaped, so it can echo such input back; a JSON reader gets the same
+text (since v0.4.5).
 
 ### Before any route
 

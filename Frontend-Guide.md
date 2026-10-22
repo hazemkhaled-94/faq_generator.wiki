@@ -69,6 +69,20 @@ The folds share one row while closed; an opened fold stacks them at full
 width. At 1440×900 a listing page shows its table before any scrolling — see
 [`DESIGN.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/DESIGN.md#the-fold).
 
+The search box holds at most 200 characters, the bound every listing route
+holds a search to, so a pasted sentence is cut there rather than refused
+with `Failed to load: 422` (since v0.4.5). A row that leaves the listing
+after it was picked, because a colleague, the gates or a release moved it,
+is named, *Row 8036 is no longer in this list; anything pressed for it was
+not done.*, a topic by its language and number (*Row de #0*), and nothing
+pressed for it is applied.
+
+Text the pages did not write, a filename, an artefact's own text or a
+stage's reason, is drawn as written: a panel heading escapes HTML, and a
+filename in a message or the spinner, and the text in the *How this was
+produced* fold, escape Markdown, so `$4.99 ... $20` is not math and
+`*Entwurf*` not italics (since v0.4.5).
+
 ### Why configuration sits beside the controls
 
 **The remedy for changing a setting is directly above it.** A setting that
@@ -163,13 +177,18 @@ Runs **topic modelling**, and it is the whole service in one screen:
    models, unplaced passages, passages with no language and a failed fit all
    surface here — and the **topic map**, the pyLDAvis figure for the language
    picked; then how topic modelling works, and Configuration
-3. **Search and filters** — a label or term search, the language and whether
-   a topic counts towards coverage
+3. **Search and filters** — a search in the label, the terms or both, the
+   language and whether a topic counts towards coverage. The terms are
+   searched joined by commas, as the table shows them, and *Label and terms*
+   looks in each alone, so terms copied from the table find their topic
+   (since v0.4.5)
 4. **Every topic in the model** — terms, size, the passages it dominates,
    documents, facts per passage, coverage
 5. **One topic** — its figures, its terms, and the two controls that change
    it, a label and the coverage checkbox, saved together. Save is disabled
-   while a fit is queued or running
+   while a fit is queued or running. The label box takes the 120 characters
+   `PATCH /topics` takes, and the label is sent only when it was edited, so
+   saving only the coverage never cuts a longer stored name (since v0.4.5)
 6. **Delete** — behind a confirmation, warning that labels go with the topics
 
 ### Questions
@@ -213,6 +232,12 @@ Both degrade rather than break. A question written before the columns
 existed says so; a deployment with no `PHOENIX_BASE_URL` on the
 `streamlit` service shows the ids as text, because an unreachable link is
 worse than none.
+
+One row the prompt fold cannot tell apart: a question stored single on a
+spanning slot. A `needs_both` slot written single was sent the spanning
+prompt shown, but a compound slot short of its second passage is stored
+single too and was sent the plain prompt of its type, and the row does not
+record which it was. The fold says so under the prompt (since v0.4.5).
 
 `PHOENIX_BASE_URL` is the one address here compose does **not** set over to
 a container name: it goes into a link a *browser* follows, not a call the

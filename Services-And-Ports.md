@@ -42,7 +42,6 @@ weights are a volume rather than a layer.
 | `seaweedfs-volume2` | | Stores bytes |
 | `seaweedfs-filer` | | The directory tree; keys metadata in PostgreSQL |
 | `seaweedfs-s3` | 8333 | The S3 gateway, and the host's one way to the blobs |
-| `seaweedfs-ui` | | Caddy, proxying the master and filer UIs inside the network |
 | `redis` | | Argilla's queue |
 
 A blank port publishes nothing. The SeaweedFS master, filer and volume

@@ -4,6 +4,43 @@ Everything here is **known, recorded and deliberate**. Most are properties of
 the approach rather than defects. Defects in what a run produced are in
 [`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
 
+## Closed in v0.4.5
+
+The last of the three releases the finalize review cut: the API, the
+settings, the frontend and review, and what the whole-project QA pass and a
+run from a fresh clone found there and in the stack. It changes no question
+code and no prompt. What each defect was and what the fix does is in
+[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#fixed-in-v045-api-and-settings).
+In short:
+
+- **The API** refuses a NUL byte or a lone surrogate at the edge, holds
+  `EMBEDDING_MAX_TOKENS` to at least 64, stops every unfinished run, bounds
+  the run list and answers `orchestrator_refused` on a Dagster error; the
+  `arrivals` sensor retries a failed run once; the orchestrator's timings
+  must be at least a second; `REVIEW_REVIEWER` is gone.
+- **The pages** hold a search to the API's 200 characters, search a topic's
+  terms as its table shows them, send a topic's name only when it was
+  edited, draw filenames and stored text as written, name a dropped press's
+  row, and say where a question's prompt cannot be told.
+- **Review** leaves out facts already answered in Argilla, sends a fact's
+  language, and leaves a corrected topic name over 120 characters in Argilla.
+- **The stack**: a hosted model is not sent the Ollama address, `make doctor`
+  asks every model a stage calls, images and the smoke layer follow the
+  compose project, `seaweedfs-ui` is gone, and the README and the operations
+  guide give a hosted-only path, the Podman machine size, a smaller stack, a
+  second stack and a `curl` upload.
+- **The QA pass's tests** land as property, unit, guard and real-API page
+  tests. Three rows stay pinned as strict expected failures: an explanation
+  stating a wrong amount written with spaces passes (QA-questions-1), an
+  amount beside a marked currency word (`100 000 Euro/Kunde`) is read as two
+  figures (QA-questions-4), and the Hugging Face models load with no
+  revision (QA-security-3, deferred with the freeze on what the gates call).
+- **The API Reference** here lists the docs pages and refusals the API
+  serves: no `/redoc`, and the 409 `assessment_cannot_run`.
+- **Still open**: an internal storage network (FIX-R110), which the fresh
+  clone's run could not test end to end; `--dist loadscope` was timed and
+  kept off (FIX-R93: 24.0 s against 23.6 s).
+
 ## Closed in v0.4.4
 
 The second of the three releases the finalize review cut: reading documents.

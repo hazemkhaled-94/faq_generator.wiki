@@ -340,7 +340,7 @@ file and restarting.
 | Variable | Where | Purpose |
 |---|---|---|
 | `LLM_MODEL` | `.env` | LiteLLM model id; **the prefix picks the provider**. Fixed |
-| `LLM_BASE_URL` | `.env` | Where that model is served. Fixed |
+| `LLM_BASE_URL` | `.env` | Where that model is served. Left out for a hosted `LLM_MODEL` while it is the `OLLAMA_BASE_URL` address, so the provider's own is used; a gateway address is kept. Fixed |
 | `LLM_CONTAINER_MODEL` | `.env` | **Required by compose.** The model the *containers* call, which is not always the host's. It must name an Ollama model, `make doctor` checks it, and it does not inherit `LLM_MODEL`: a container holds no interactive cloud credential, and one given a hosted model it cannot authenticate to does not restart: its worker waits in place, claims nothing, and logs that it cannot reach its model, again every ten minutes |
 | `QUESTIONS_VERIFIER_CONTAINER_MODEL` | `.env` | The verifier as the containers reach it. It does **not** inherit: unset in the containers, the writer marks its own work, which is a run of questions the independent gates never read |
 | `OLLAMA_CONTAINER_URL` | `.env` | Ollama's address as a container sees it. **Required by compose** and not overridable per stage — there is nowhere else a container may send a prompt. It also reaches Phoenix as `OLLAMA_BASE_URL`, which is what gives the playground a model it can use without an API key |
@@ -377,7 +377,7 @@ why the fact checks and half the question gates cost no model call. See
 | Variable | Where | Purpose |
 |---|---|---|
 | `EMBEDDING_MODEL` | `backend.env` | The one embedding model, **and the tokenizer chunking sizes a passage by**. Changing it is a migration |
-| `EMBEDDING_MAX_TOKENS` | `backend.env` | That model's window. The chunker cuts a passage to it less the tokens the embedder adds |
+| `EMBEDDING_MAX_TOKENS` | `backend.env` | That model's window. The chunker cuts a passage to it less the tokens the embedder adds. At least 64: a settings change below it is refused |
 | `NLI_MODEL` | `backend.env` | The entailment encoder, asked whether the cited passages entail an answer recall did not find. Absent asks the verifier instead |
 | `NLI_ENTAILMENT_THRESHOLD` | `backend.env` | How sure it must be before it rescues one |
 | `QA_MODEL` | `backend.env` | An extractive reader asked for the answer span before the verifier is. Absent asks the verifier for every question |
@@ -518,10 +518,9 @@ Off by default. It judges and decides nothing — see
 | `ARGILLA_API_KEY` | `.env` | Argilla shows it under "My settings". **Not `ARGILLA_PASSWORD`** |
 | `ARGILLA_WORKSPACE` | `deployment.env` | One per deployment |
 | `REVIEW_SAMPLE_SIZE` | `review.env` | Records per push, split across the verdicts |
-| `REVIEW_REVIEWER` | `review.env` | **Read and not used**: no column records who reviewed a row |
 | `EVAL_RUN_NAME` | `evaluation.env` | **Unset names the run after its set and model** |
-| `ORCHESTRATION_DRAIN_TIMEOUT_SECONDS` | `orchestration.env` | How long an asset waits. **Giving up is not failing the rows** |
-| `ORCHESTRATION_POLL_SECONDS` | `orchestration.env` | How often it asks |
+| `ORCHESTRATION_DRAIN_TIMEOUT_SECONDS` | `orchestration.env` | How long an asset waits. **Giving up is not failing the rows**. A finite number of seconds, at least 1: the code location does not load otherwise |
+| `ORCHESTRATION_POLL_SECONDS` | `orchestration.env` | How often it asks. A finite number of seconds, at least 1 |
 | `DAGSTER_URL` | `deployment.env`, commented out | Where an api run **on the host** reaches the orchestrator, for the `/pipeline` routes and the Run button. Compose gives the api container `http://dagster-webserver:3000` whenever it is unset or empty, so unsetting it degrades only a host-run api: `GET /pipeline` and `GET /pipeline/automation` answer `available: false`, `run`, the run list and the automation switch are refused 503, and the queue verbs go on working |
 | `LOGS_RETENTION_DAYS` | `make` | How long the log **index** is kept. Applied by `make logs-retention` |
 | `LOGS_KEEP_DAYS` | `make` | How long a log **file** is kept, on the volume and in `./logs`. Applied by `make logs-prune`. The other half: retention deletes nothing from disk |

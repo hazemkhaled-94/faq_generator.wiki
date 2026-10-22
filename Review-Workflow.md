@@ -22,6 +22,12 @@ A follow-up's record carries a `thread` field listing the turns it follows, olde
 
 A record whose question was dealt categories has a `categories` field listing them as `Categorization=category`, with `(query)` after one written as a search query; the guideline says such a question is judged as a query typed into a search box and not rejected as a malformed question (since v0.4.3).
 
+Every record's metadata carries a `language`: a topic's own, a question's own,
+and for a fact the language of the passage at its own citation, `unknown`
+where it has none, so a reviewer on a bilingual corpus can be given only the
+facts of their language (since v0.4.5). A fact push, like a question push,
+leaves out what Argilla already holds an answer to and nobody has pulled.
+
 Argilla is where **a hundred of those decisions get made in a row** instead of
 one at a time through a table.
 
@@ -59,8 +65,8 @@ make review-delete           # delete the three review datasets, and no other
 `REVIEW_SAMPLE_SIZE` facts or questions spread over the verdicts is the
 default, and it is what `make review` sends; topics are pushed whole every
 time. `--all` (`make review-all` over all three kinds) sends **every fact
-nobody has reviewed and every question not already answered in Argilla**
-instead, one dataset per kind either way, so Argilla holds the corpus and
+and every question nobody has reviewed and not already answered in
+Argilla** instead, one dataset per kind either way, so Argilla holds the corpus and
 the reviewer filters there rather than taking what a draw offered.
 
 The sample is the right shape when the question is "how are we doing". The
@@ -144,7 +150,6 @@ Tuning, from `configs/env/review.env`, in git:
 | Setting | What it does |
 |---|---|
 | `REVIEW_SAMPLE_SIZE` | Records per push, split across the groups |
-| `REVIEW_REVIEWER` | **Read and not used**: no column records who reviewed a row |
 
 Where Argilla is, from `configs/env/deployment.env` and `.env`:
 
@@ -193,6 +198,14 @@ None of them reaches a network.
   and no other.
 - **Reviewers who disagree are not applied.** Both answers stay in Argilla
   for a person to settle.
+- **A corrected name over 120 characters is not pulled.** `PATCH /topics`
+  and the Topics page take no longer name, so a pull logs the topic ids and
+  leaves the answer, coverage included, in Argilla for the reviewer to
+  shorten.
+- **A facts dataset created before v0.4.5 has no `language` metadata.** A
+  push to it drops the term, with a warning naming the steps:
+  `make review-pull-facts`, then delete the dataset in Argilla and push
+  again.
 - **A questions dataset created before v0.4.3 has no `categories` field.** A
   push to it drops the field, with a warning naming the steps, and its
   guideline is the old one: `make review-pull-questions`, then delete the

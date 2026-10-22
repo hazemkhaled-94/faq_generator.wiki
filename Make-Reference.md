@@ -24,7 +24,7 @@ is safe to run twice.
 |---|---|
 | `make setup` | Write `.env` and `configs/env/provider.env`, and generate a password for every placeholder |
 | `make install` | The Python dependencies, the spaCy pipelines and Docling's weights. The weights come through the container engine, so it needs the engine running and the `.env` `make setup` writes; `make install-python` is the host-only half |
-| `make doctor` | Check the tools and the configuration, check that the API serves the settings this checkout defines (an older build lacks some), then **ask the model one question** |
+| `make doctor` | Check the tools and the configuration, check that the API serves the settings this checkout defines (an older build lacks some), then **ask every model a stage calls one question**, the judge only while the assessment is on |
 | `make dev` | Certificates, every service, the schema and the Grafana grants |
 
 `setup` is safe to run twice: it replaces `change_me_*` placeholders and

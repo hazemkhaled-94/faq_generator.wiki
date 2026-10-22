@@ -61,7 +61,7 @@ reach `ORCHESTRATION_DRAIN_TIMEOUT_SECONDS`.
 |---|---|
 | The **`corpus` job** | Every stage **but the topic fit**, in order. Run it by hand from the UI, from `make pipeline` or `make all`, from the Run button, or from `POST /pipeline/run` |
 | The **`nightly_corpus` schedule** | The `corpus` job at **02:00 UTC**, so it fits no topics |
-| The **`arrivals` sensor** | Polls parsing every minute and requests a run when documents other than the ones it last asked about are sitting `new` and `INGESTION_OPEN` is on. It requests none while a corpus run is going, while parsing has rows queued or in progress, or after a stopped run. **This is what makes the pipeline unattended** |
+| The **`arrivals` sensor** | Polls parsing every minute and requests a run when documents other than the ones it last asked about are sitting `new` and `INGESTION_OPEN` is on. It requests none while a corpus run is going, while parsing has rows queued or in progress, or after a stopped run. A run that failed is asked for once more; after a second failure on the same documents it waits for `make pipeline` or the Run button, until new documents arrive or the queue empties (since v0.4.5). **This is what makes the pipeline unattended** |
 
 **The schedule and the sensor both ship stopped**, and are switched on in the
 UI or through `PUT /pipeline/automation`. `make auto` and `make manual`
@@ -140,7 +140,12 @@ From `configs/env/orchestration.env`, which is in git:
 | Setting | What it does |
 |---|---|
 | `ORCHESTRATION_DRAIN_TIMEOUT_SECONDS` | How long an asset waits for a stage to drain. **Giving up is not failing the rows** |
-| `ORCHESTRATION_POLL_SECONDS` | How often it asks |
+| `ORCHESTRATION_POLL_SECONDS` | How often it asks, so a real pause between two polls |
+
+Both are finite numbers of seconds, at least 1: the code location refuses to
+load with `nan`, an infinity, a negative or anything under a second, which
+would never time a drain out, fail an asset mid-run, or poll the API without
+pause (since v0.4.5).
 
 The values are in
 [`configs/env/orchestration.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/orchestration.env).

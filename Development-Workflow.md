@@ -8,7 +8,7 @@ cd qa_generator
 make setup      # writes .env and configs/env/provider.env, fills every placeholder
                 # then name the model in .env
 make install
-make doctor     # checks the tools and the config, then asks the model one question
+make doctor     # checks the tools and the config, then asks each model one question
 make dev
 ```
 
