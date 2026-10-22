@@ -296,6 +296,23 @@ make diversity FILE=set.xlsx SIZE=200
 | word-CR, compression ratio | The joined text's size over its size gzipped at level 9 | lower |
 | PoS-CR | The same ratio over the questions' part-of-speech tags, so it reads the shape of the sentences rather than their words | lower |
 | HS, homogenization | The mean cosine between every two questions' vectors | lower |
+| held (v0.5.0) | Not a diversity metric: how much of a question its cited evidence already holds, the share of its content lemmas (nouns, proper nouns, adjectives) that the evidence sentences carry too, averaged over the questions that have any | an easier question, when higher |
+
+`held` is an easiness reading after van Elburg et al.
+([*Can We Evaluate RAGs with Synthetic Data?*](https://arxiv.org/abs/2508.11758),
+2025, section 6.2), who name surface overlap between a generated question
+and its source as one reason such questions run easy, without measuring it.
+`held` is a proxy for that, not their measure, which needs a chatbot's
+scores on real and generated questions. It reads the evidence sentences of
+the facts a question cites, from the workbook's "The evidence they rest on"
+column, which are narrower than the passages. It is reported per language,
+never pooled, because each language's pipeline lemmatises its own way. A
+category meant to vary wording, such as distant-from-document, should hold
+less than its sibling. Against the evidence "The monthly fee for a current
+account is EUR 5.", "What is the monthly fee for a current account?" holds
+1.0, and "How much do I pay each month to keep my everyday account?" holds
+0.25: of much, month, everyday and account, only account is in the
+evidence.
 
 Words are split at whitespace with case and punctuation kept, so "card?" and
 "card" are two words. Joining the questions with one space and gzipping at
@@ -323,7 +340,8 @@ replacement, to 80% of the smaller set; each draw gets all five scores; and
 each metric's two lists of fifty are put to Welch's t-test. The report
 prints each side's mean and spread, the difference and p, starred below
 0.05, or `-` where neither side varies. The fifty draws overlap, so p is
-optimistic, as it is in the paper: read the difference beside it.
+optimistic, as it is in the paper: read the difference beside it. It
+compares the paper's five metrics only, and leaves `held` out.
 
 ```bash
 make diversity FILE=new.xlsx AGAINST=old.xlsx
@@ -380,6 +398,76 @@ make diversity FILE=pool.xlsx BY=document SIZE=200
 
 The export's filter chooses the set; the paper measured answerable
 questions, which is the filter above.
+
+---
+
+## Labelled shares corrected by the judge
+
+Since v0.5.0, `make diversity FILE=<workbook> LABELS=<file>` reads
+reviewers' labels of some of a workbook's questions and corrects each
+labelled share by the paper's judge's verdict on all of them. This is what
+ARES (Saad-Falcon et al., [*ARES: An Automated Evaluation Framework for
+Retrieval-Augmented Generation Systems*](https://aclanthology.org/2024.naacl-long.20/),
+NAACL 2024, section 3.3) does with prediction-powered inference
+(Angelopoulos et al., [*Prediction-powered
+inference*](https://doi.org/10.1126/science.adi6000), Science 2023). A
+judge can score every question, but only a few have a reviewer's label. The
+method takes the judge's share on the many and corrects it by how far the
+judge is from the labels on the few. The estimate stays unbiased whatever
+the judge is like, and it gets a confidence interval.
+
+The labels file is JSON Lines, one question a line: an integer `id`, an
+optional `question`, and one field per label. The `question` is checked
+against the workbook's text, so labels written for another database, whose
+ids overlap, are refused. Every other field is a label, read as yes or true
+(1), no or false (0), and na or null (no label), so keep the file to those
+fields: a `released` flag in it would be read as a label too.
+
+```
+{"id": 9, "question": "Wann wird die Kontoführungsgebühr abgebucht?", "usable": "yes", "key_correct": "yes"}
+{"id": 12, "usable": "no", "key_correct": "na"}
+```
+
+The predictor is the workbook's Judge column: `approved` is 1, `refused` 0,
+and a row `not judged` is left out and counted in a closing line. The report
+follows the diversity tables, per language and, with `BY=category` or
+`BY=kind`, per group, and pooled as `all`:
+
+| Column | What it is |
+|---|---|
+| n, N | The labelled rows, and the judged rows without a label |
+| judge | The share the judge approves, over every judged row |
+| labels | The share labelled yes, over the labelled rows |
+| corrected | The labelled share, corrected by the judge's verdict on the rest |
+| 95% interval | Its interval, clipped to [0, 1] for display |
+| weight | How much of the judge's prediction was kept, from −1 to 1: 0 is the labels alone, 1 the plain method; `-` on a pooled row |
+
+The weight is tuned from the data, as PPI++ (Angelopoulos, Duchi and
+Zrnic, [*PPI++: Efficient Prediction-Powered
+Inference*](https://arxiv.org/abs/2311.01453), 2023) does. A judge that
+agrees poorly with the labels falls back towards the labels' own share
+instead of widening the interval, as the plain method would. It can be
+negative: a label whose good side is "no", such as `invalid`, is predicted
+by the judge's refusal. The `all` row pools the languages by their size,
+because a spot check is usually drawn evenly over languages and not in
+proportion to their rows. `LABELS=` takes no `AGAINST=` and no
+`BY=document`.
+
+```bash
+make diversity FILE=set.xlsx LABELS=labels.jsonl BY=category
+```
+
+Read it with three caveats:
+
+- The labelled rows must be a random sample of the workbook's rows.
+- The guarantee is asymptotic, so an interval on a few dozen labels is
+  rough. Each row's interval holds on its own; claiming K rows at once
+  needs z at α/(2K).
+- What it buys depends on the judge. With the paper's judge on this
+  project's labelled review, the intervals narrow by under 3%
+  ([Measurements](Measurements#the-judges-verdict-as-a-correction-prediction-powered-inference)).
+  Unanswerable questions are never judged, so their shares cannot be
+  corrected this way.
 
 ---
 
