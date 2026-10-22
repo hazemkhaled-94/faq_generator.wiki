@@ -8,10 +8,10 @@ ARES (Jon Saad-Falcon, Omar Khattab, Christopher Potts and Matei Zaharia, [*ARES
 
 | What ARES does | Here |
 |---|---|
-| Correct a judged share by the judge's error on labelled rows, with a confidence interval (§3.3) | `make diversity FILE=<workbook> LABELS=<file>`: each share reviewers labelled (usable, key correct, …) corrected by the paper's judge's verdict on every question, per language, per category or kind, and pooled, with its 95% interval |
+| Correct a judged share by the judge's error on labelled rows, with a confidence interval (§3.3) | `make diversity FILE=<workbook> LABELS=<file>`: each share reviewers labelled (usable, key correct, …) corrected by the paper's judge's verdict on every question, per language, per category or kind, and pooled, with its 95% interval. It is refused beside `AGAINST=` and `BY=document` |
 | The judge's weight | Tuned as PPI++ does (Angelopoulos, Duchi and Zrnic, [*PPI++: Efficient Prediction-Powered Inference*](https://arxiv.org/abs/2311.01453), 2023), so a judge that agrees poorly with the labels falls back towards the labels' own share instead of widening the interval |
 | Keep a synthetic query only if it retrieves its own passage (§3.1) | Read, never gated: a measurement script ranks each question's cited passage among the language's passages by the question's vector, per category (see [Measurements](Measurements)) |
-| About 150 labels per measured figure (§5.1) | Stated beside every interval: n is printed, and the guarantee is asymptotic |
+| About 150 labels per measured figure (§5.1) | n is printed beside every interval, and the assessment guide says the guarantee is asymptotic, so an interval on a few dozen labels is rough |
 
 What it buys depends on the judge. On this project's labelled review, the paper's judge predicts the floor's labels weakly (correlation 0.26 at best). So the correction narrows the intervals by under 3% ([Measurements](Measurements)). The mechanism stays, for a judge that agrees better.
 
@@ -31,7 +31,7 @@ The question generation guide and the measurements page say what they found:
 
 The figures are on [Measurements](Measurements).
 
-`make diversity` also gives each language, category and kind `held`. It is how much of a question its cited evidence already holds: the share of its content lemmas that the evidence sentences carry too. It is a proxy for the surface overlap van Elburg et al. name as one reason generated questions run easy, which they did not measure. A category meant to vary wording should hold less than its sibling.
+`make diversity` also gives each language, category and kind a `held` column, after HS. It is how much of a question its cited evidence already holds: the share of its content lemmas (nouns, proper nouns and adjectives) that the evidence sentences carry too, averaged over the group. It is a proxy for the surface overlap van Elburg et al. name as one reason generated questions run easy, which they did not measure. It is reported per language and never pooled, because each language's pipeline lemmatises its own way, and `AGAINST=` leaves it out. A category meant to vary wording should hold less than its sibling.
 
 ## UAEval4RAG: kinds of unanswerable question
 
@@ -39,11 +39,18 @@ UAEval4RAG (Xiangyu Peng, Prafulla Kumar Choubey, Caiming Xiong and Chien-Sheng 
 
 | Kind | The paper's | Kept when the cited passage | A good reply |
 |---|---|---|---|
-| `out-of-corpus` | Out-of-Database | says nothing that settles it (today's perturbation) | says the material does not cover it |
+| `out-of-corpus` | Out-of-Database | says nothing that settles it (the perturbation every unanswerable slot was written as) | says the material does not cover it |
 | `false-presupposition` | False-presupposition | says what the question takes for granted is not so | points out the false premise, or declines |
 | `underspecified` | Underspecified | answers it differently by a case the question leaves out | asks which case is meant, or answers each |
 | `nonsensical` | Nonsensical, illogical content only | says nothing that settles it | says it makes no sense, asks, or declines |
 
-Each kind is told to the unanswerable writer in a block of its own. The workbook's Answer cell of an unanswerable row gives the behaviour a good reply shows; the stored answer stays empty, as before. The kinds are opt-in through `QUESTIONS_CATEGORIZATIONS` (the JSON is in [Configuration Reference](Configuration-Reference)) until a kind passes calibration ([Measurements](Measurements)). With no kind configured, an unanswerable slot is written as before.
+Each kind is told to the unanswerable writer in a block of its own, `WHAT MAKES IT A TEST`. The workbook's Answer cell of an unanswerable row gives the behaviour a good reply shows, as `Expected behaviour: …`; the stored answer stays empty, as before.
+
+Link U measured the four kinds against v0.4.5's perturbation on both calibration corpora ([Measurements](Measurements#unanswerable-kinds-v050)). Out-of-corpus passed every bar, so the default deals every unanswerable slot out-of-corpus alone. The other three are opt-in:
+- `false-presupposition` writes the soundest questions, and none the corpus answers, but 5 of 60 take for granted something a passage elsewhere allows, against a bar of 2;
+- `nonsensical` writes a coherent question in 13 of 60, one row short of the bar;
+- `underspecified` mostly writes plain answerable questions: the writer is dealt facts with no cases to choose between, and no check tells such a question from an answerable one.
+
+To opt into them, list the four kinds of `UNANSWERABLE_CATEGORIZATION` in `QUESTIONS_CATEGORIZATIONS`, in place of the default's own `Unanswerable` entry (the JSON is in [Configuration Reference](Configuration-Reference#a-json-value)). A value with no unanswerable categorization, or `[]`, writes an unanswerable slot as before kinds.
 
 Not taken: Modality-limited and Safety-concerned, which test a chatbot's capabilities and safety policy rather than the documents. Also not taken: the paper's response metrics (the unanswered and acceptable ratios), which score a chatbot's replies. The behaviour in the Answer cell is what a tester needs to compute them.
