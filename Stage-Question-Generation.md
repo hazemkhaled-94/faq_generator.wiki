@@ -66,6 +66,7 @@ make questions-balance    # draw the release out of everything accepted
 | Write | Writer prompt 29 (v0.5.0): the unanswerable writer is told its kind in a `WHAT MAKES IT A TEST` block, with the action, step, examples and rule its `settles` verdict names; a slot told no kind still moves one detail of its fact just out of reach |
 | Gate | A question of a kind is kept only where its cited passages give the verdict its kind names, with words of theirs behind it, and the probe reads that verdict or `silent` (v0.5.0); `silent` where the kind wants another is `wrong_type`. No model call is added |
 | Export | An unanswerable row's Categories cell names its kind, and its Answer cell gives what a good reply does, as `Expected behaviour: …` (v0.5.0) |
+| Release | `QUESTIONS_RELEASE_UNANSWERABLE` ships at 0.10 (v0.5.0; it was 0), so a release holds up to a tenth unanswerable questions, with the known defect that about a third of the kept ones are answered by the corpus after all. `0` releases none |
 
 ## Changed in v0.3.0
 
@@ -95,7 +96,7 @@ Most of it reaches stored rows only through a rebuild; see
 | Gate | The round trip refuses a `why` whose recovery only says the question's rule back, before the entailment rescue; a rescued key is still held to completeness; a prose key's completeness is stored in shadow |
 | Gate | `answerable_after_all` and `answerable_elsewhere` read a `settles` quote only where the passages carry it, under verifier prompt 6, the elsewhere call reading the cited passages beside a probe of twenty passages fused from the nearest by vector and by shared words. `make questions-rejudge` asks again a question judged under another prompt version |
 | Recycle | An unanswerable question a passage of its own topic answers or settles by a rule is followed at once by an answerable question written from that passage's facts |
-| Release | The band split follows the answerable pool unless `QUESTIONS_RELEASE_DIFFICULTY` is set; no unanswerable question is released (`QUESTIONS_RELEASE_UNANSWERABLE=0`); and the verifier judges whether each released question and its nearest released neighbour want one answer, the release holding one of each such pair |
+| Release | The band split follows the answerable pool unless `QUESTIONS_RELEASE_DIFFICULTY` is set; no unanswerable question is released (`QUESTIONS_RELEASE_UNANSWERABLE=0`, back to 0.10 in v0.5.0); and the verifier judges whether each released question and its nearest released neighbour want one answer, the release holding one of each such pair |
 
 ## Changed in v0.2.2
 
@@ -377,8 +378,12 @@ reference answer to match as a string, and it is blank on a row stored with
 no kind. The stored answer stays empty, as the database's check requires of
 an unanswerable row.
 
-Unanswerable questions are still not released by default
-(`QUESTIONS_RELEASE_UNANSWERABLE=0`). Modality-limited and safety-concerned
+**The release.** Since v0.5.0 `QUESTIONS_RELEASE_UNANSWERABLE` ships at
+0.10, so a release holds up to a tenth unanswerable questions. This comes
+with a known defect: on link U, 19 of 60 kept out-of-corpus rows and 20 of
+60 base rows were answered by the corpus after all, so up to about a third
+of the released unanswerable rows test a chatbot for saying no to a question
+it should answer. `0` releases none. Modality-limited and safety-concerned
 questions, the paper's other two kinds, are left out: they test a chatbot's
 abilities and policy, not the documents. The `false_premise` question kind,
 named in `kinds.py` for later, is a different thing and is not written.
@@ -620,7 +625,7 @@ restart.
 | `QUESTIONS_DUPLICATE_SHARED_COSINE` | How alike two questions resting on the same fact must be before the later one is thrown away. New in v0.2.2, and lower than `QUESTIONS_DUPLICATE_COSINE`, because a shared fact is the strongest sign two questions ask the same thing. Optional: unset holds them to `QUESTIONS_DUPLICATE_COSINE`, so a `backend.env` copied from v0.2.1 still loads |
 | `QUESTIONS_DUPLICATE_FLOOR` | The cosine two unrelated questions score, which a question's stored confidence is measured from. Moves no verdict |
 | `QUESTIONS_RELEASE_SIZE` | How many to draw. `0` is the largest the pool can fill |
-| `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. A **ceiling**. `0` since v0.3.0, until the `settles` judgement can be trusted with them |
+| `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. A **ceiling**, **0.10** as shipped since v0.5.0 (`0` from v0.3.0 to v0.4.5). About a third of the kept unanswerable questions are answered by the corpus after all, a known defect, so up to that share of the released ones test a chatbot for saying no to a question it should answer; see [Unanswerable kinds](#unanswerable-kinds). `0` releases none |
 | `QUESTIONS_RELEASE_DIFFICULTY` | How a release spreads over the bands. Unset since v0.3.0, which follows the band split of the answerable pool |
 | `QUESTIONS_RELEASE_TYPES` | How a release spreads over the kinds. Unset reuses `QUESTIONS_TYPE_MIX` |
 | `QUESTIONS_RELEASE_LANGUAGES` | How a release spreads over the languages, as `language:weight` with ISO 639-1 codes. New in v0.2.2 and optional: unset follows the pool's own language split, so a corpus mostly in one language releases in proportion. Set it for any other split, an equal one included. A language the pool holds and this leaves out is not drawn, and the draw warns |

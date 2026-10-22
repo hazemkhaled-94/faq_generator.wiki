@@ -573,6 +573,15 @@ written as, and since v0.5.0 the kind each unanswerable one is written as,
 rather than what a run costs. It holds JSON, so it is set as
 [A JSON value](#a-json-value) says.
 
+`QUESTIONS_RELEASE_UNANSWERABLE`, the most of a release that may be
+questions with no answer, ships at **0.10** since v0.5.0 (it was 0), so a
+release holds up to a tenth unanswerable questions. It is a ceiling, not a
+target. A **known defect** comes with them: on link U, 19 of 60 kept
+out-of-corpus rows and 20 of 60 base rows were answered by the corpus after
+all ([Measurements](Measurements#unanswerable-kinds-v050)), so up to about a
+third of the released unanswerable rows test a chatbot for saying no to a
+question it should answer. `0` releases none.
+
 ### The assessment phase
 
 Off by default. It judges and decides nothing — see
@@ -629,7 +638,7 @@ new ones. The comments in the file are the long form of each.
 | Setting | v0.2.2 → v0.3.0 | What it does now |
 |---|---|---|
 | `QUESTIONS_RELEASE_DIFFICULTY` | `easy:1,medium:1,hard:1` → **unset** | Unset follows the band split of the answerable questions the pool holds, as the language share follows the pool's languages. Equal thirds drew every hard question the pool had, and a band that mostly means "cites several passages" brought the welded ones in with it. Set it for any other split |
-| `QUESTIONS_RELEASE_UNANSWERABLE` | 0.10 → **0** | No question written to have no answer is released until the `settles` judgement keeping them can be trusted: on the labelled calibration set it read too many of the unanswerable questions the material does answer as silent ([the rates](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#unanswerable-questions-the-passages-answer)). Raise it once a re-measured rate is at or below 0.15 in every release language |
+| `QUESTIONS_RELEASE_UNANSWERABLE` | 0.10 → **0** | No question written to have no answer is released until the `settles` judgement keeping them can be trusted: on the labelled calibration set it read too many of the unanswerable questions the material does answer as silent ([the rates](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#unanswerable-questions-the-passages-answer)). Raise it once a re-measured rate is at or below 0.15 in every release language. v0.5.0 raises it back to 0.10 without that rate being met: see [Questions](#questions) |
 | `QUESTIONS_ELSEWHERE_PASSAGES` | 10 → **20** | The probe now fuses the passages nearest the question's vector with those sharing most of its content words, by reciprocal rank, and shows the verifier this many, plus the passages two ordinals either side of each cited one |
 | `QUESTIONS_FOLLOWUP_TYPES` | `condition,reason,comparison` → **`condition,reason`** | A follow-up comparison was refused nearly every time: a thread's second turn rarely names two things to compare |
 | `QUESTIONS_RELEASE_TYPES` | `aggregation:4` → **`aggregation:1`**, the other kinds unchanged | The scarcest kind against its weight caps the whole release. A count whose key holds no single figure is now stored as the enumeration or factoid it is, which leaves few true totals, and at the others' weight they set the size of everything else. Since v0.4.3 a kind the pool holds too few of is capped at what a release can take of it and its places go to the other kinds, none above its weight of the size plus the tolerance, so a scarce kind no longer caps the release, though a very scarce one still keeps it below the pool |

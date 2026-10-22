@@ -8,6 +8,12 @@ Documents are uploaded, parsed into passages, broken down into atomic facts
 that each cite one sentence of their source, and turned into questions with
 known answers. Questions that deliberately have no answer in the corpus are
 included, to test whether a chatbot recognises the limits of its knowledge.
+As shipped, the release holds up to a tenth of them
+(`QUESTIONS_RELEASE_UNANSWERABLE=0.10`). The judgement that keeps them
+still keeps about a third that the corpus answers, a known defect, so some
+released ones test a chatbot for saying no to a question it should answer;
+at 0 the release holds none
+([Limitations And Roadmap](Limitations-And-Roadmap#about-a-third-of-the-kept-unanswerable-questions-are-answered-by-the-corpus)).
 
 Everything but a hosted model runs on infrastructure you control. **No
 document content leaves the deployment**, except to whichever model provider

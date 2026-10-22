@@ -670,6 +670,13 @@ cause is a labelling rule shared for consistency: a standard such as
 "reasonable time" was counted as settling a how-long question. The
 comparisons, labelled alike, stand.
 
+**The release ceiling.** v0.5.0 ships `QUESTIONS_RELEASE_UNANSWERABLE` at
+0.10 (it was 0), so a release holds up to a tenth unanswerable questions.
+With 19 of 60 kept out-of-corpus rows and 20 of 60 base rows answered after
+all, up to about a third of the released unanswerable rows test a chatbot for
+saying no to a question it should answer. This is a known defect; `0`
+releases none. The v0.3.0 and v0.3.12 rebuilds below ran at 0.
+
 False presupposition's low acceptance is mostly the wrong-kind refusal (158
 times), where the cited passage only fails to mention what the question
 assumes. The answerable-elsewhere probe is unchanged: of the 39 labelled

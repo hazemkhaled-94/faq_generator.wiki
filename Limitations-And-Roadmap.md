@@ -670,7 +670,7 @@ released whole. Since v0.4.3 a thread ends at the first turn with no place
 left, so its turns no longer carry a kind past its quota. The stored
 confidence is too weak to order by. The levers are upstream.
 
-### Unanswerable questions are not released
+### About a third of the kept unanswerable questions are answered by the corpus
 
 **Open after v0.3.0, and the redesign tried in this cycle failed.** The
 `settles` judgement that keeps a question written to have no answer still
@@ -687,12 +687,18 @@ asked case flagged 4 of 20 such drafts; in 16 the reader listed only silent
 statements while its own replies said the passages give no answer. It was not
 shipped.
 
-A release holding such questions would test a chatbot for saying no to
-questions it should answer, so `QUESTIONS_RELEASE_UNANSWERABLE` ships at 0 until
-the rate is at or below 0.15 in every release language. **Two decisions are
-open and are the user's**: release only the unanswerable questions a person
-confirmed or write unanswerable slots as reason questions only, a type on which the
-writer fails less often.
+A release holding such questions tests a chatbot for saying no to
+questions it should answer, so from v0.3.0 to v0.4.5
+`QUESTIONS_RELEASE_UNANSWERABLE` shipped at 0, waiting for the rate to reach
+0.15 or less in every release language. **Still open in v0.5.0, and released
+anyway.** v0.5.0 ships the ceiling at 0.10 again, so a release holds up to a
+tenth unanswerable questions, though the rate is not met: on link U, 19 of 60
+kept out-of-corpus rows and 20 of 60 base rows were answered by the corpus
+after all ([Measurements](Measurements#unanswerable-kinds-v050)). Up to about
+a third of the released unanswerable rows are therefore this known defect.
+`0` releases none. **Two decisions stay open and are the user's**: release
+only the unanswerable questions a person confirmed, or write unanswerable
+slots as reason questions only, a type on which the writer fails less often.
 
 ### Heading levels read off numbering out of sequence
 
@@ -785,8 +791,9 @@ In the order the evidence points to:
 4. **Questions that need three passages**, starting with a comparison or total
    across three sections under one parent, tested by the needs_both reading over
    three passages.
-5. **Unanswerable questions**: the two decisions above, then a release at a
-   rate the user accepts.
+5. **Unanswerable questions**: v0.5.0 releases them at a ceiling of 0.10
+   with a third of the kept ones answered by the corpus; the two decisions
+   above, to bring that share down.
 6. **A reading of the passage's own count** for German spelled counts
    (llm-nlp-12), and a picture-text filter.
 7. **The review's 38 open low findings** (NUL bytes in request bodies, text

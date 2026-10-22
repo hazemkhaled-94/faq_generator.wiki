@@ -780,7 +780,7 @@ shares are held at once:
 
 | | |
 |---|---|
-| `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. **A ceiling, not a target** |
+| `QUESTIONS_RELEASE_UNANSWERABLE` | The most of a release that may have no answer. **A ceiling, not a target**: 0.10 as shipped since v0.5.0, with the known defect that about a third of the kept unanswerable questions are answered by the corpus after all ([Measurements](Measurements#unanswerable-kinds-v050)). `0` releases none |
 | `QUESTIONS_RELEASE_DIFFICULTY` | How it spreads over the bands, over the whole set |
 | `QUESTIONS_RELEASE_TYPES` | How it spreads over the kinds. Unset reuses `QUESTIONS_TYPE_MIX`, so a type a deployment turned off gets no quota it cannot fill |
 | `QUESTIONS_RELEASE_LANGUAGES` | How it spreads over the languages. New in v0.2.2. Unset follows the pool's own language split, so a corpus mostly in one language releases in proportion |
