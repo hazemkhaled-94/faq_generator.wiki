@@ -403,7 +403,7 @@ Documents are ingestion's, not a stage's.
 | Target | Does |
 |---|---|
 | `make documents` | List every document with its parse state |
-| `make delete SHA=<sha256>` | Delete a document and everything derived from it. Since v0.5.2 every question resting on it goes, one that also rests on another document included, and it refuses unless `CONFIRM` names the database. Then, since v0.2.2, `extract-dedup` over the whole corpus, which gives back a fact another document repeats and had refused as a duplicate of this one's. If that fails, the document is already gone: run `make extract-dedup`. Since v0.3.1 it refuses before it deletes while `extract-worker` runs |
+| `make delete SHA=<sha256>` | Delete a document and everything derived from it. Since v0.5.2 a question on a fact it removes goes, one written from two documents with either, a fact another document also cites stays with its question, it ends saying how many duplicate refusals lost their twin, and it refuses unless `CONFIRM` on the command line names the database. Then, since v0.2.2, `extract-dedup` over the whole corpus, which gives back a fact another document repeats and had refused as a duplicate of this one's. If that fails, the document is already gone: run `make extract-dedup`. Since v0.3.1 it refuses before it deletes while `extract-worker` runs |
 | `make delete-derived SHA=<sha256>` | Delete its passages, and with them their memberships, the facts and questions resting on them alone, follow-ups and assessments. Then the same replay as `make delete` |
 | `make wipe` | Every document, the topics, and this database's share of the four services that describe them. Refuses unless `CONFIRM` names the database (v0.5.2), and asks each running service first (`make wipe-preflight`) |
 | `make wipe-all` | The same, then the archive. The one command for "leave nothing" |
@@ -608,6 +608,8 @@ check per stage, which survives the terminal closing.
 | Target | What it does |
 |---|---|
 | `make corpus-hosted` | `make corpus` on the host, detached and supervised: a process group of its own, recorded with its database in `logs/corpus-hosted.pid`, its log in `logs/corpus-hosted.log`. A second start is refused, and a start after a stop resumes the run and its spend. The go-live way to run the model stages |
+| `make corpus-preflight` | What a hosted run proves before it starts: `HOST_RUNNER=1`, no model worker or Dagster container up, and the split, the database password and the Hugging Face cache with the Hub off |
+| `make corpus-database` | Print the database a corpus run acts on: `APP_DB_NAME` given or exported, else the files' |
 | `make corpus-hosted-stop` | Stop the hosted run: the drain in hand finishes its row or gives it back, and what is left is killed after 300 seconds. The run stays resumable |
 | `make upgrade` | Check the engine has `UPGRADE_FREE_GB` free, build, prune what the build orphaned, stop the workers, `make schema`, `make up`, stopping at the first step that fails |
 | `make backup DIR=<dir>` | Dump the application, SeaweedFS, Phoenix and Dagster databases and copy every object with a manifest; Argilla's database only with `ARGILLA=1` |
@@ -620,11 +622,18 @@ check per stage, which survives the terminal closing.
 | `make estimate` | Time, model calls and spend of the rows still to do, stage by stage; `DRAINS=questions=2,extract=2` divides the time |
 | `make ingest DIR=<dir>` | Load every PDF of a folder from the host, one line a file; the Upload page refuses more than 20 files or 200 MB |
 | `make test-golden` | Convert and chunk real pages through Docling and the chunker against stored snapshots; `make golden-refresh` writes them again after a pin moves |
+| `make docling-weights HOST=1` | Fetch Docling's weights into the host's own Hugging Face cache, which `make doctor`, the hosted run's preflight and a host drain read; without `HOST=1`, into the containers' `models` volume as before |
 | `make phoenix-retention` | Set Phoenix's default trace retention to `PHOENIX_TRACE_RETENTION_DAYS` again; `make up` sets it |
 
 Every target that destroys data in a database refuses unless
-`CONFIRM=<database>` names the database it resolves to, and an
+`CONFIRM=<database>` on the command line names the database it resolves to,
+one exported in the shell counting for nothing; `make down-volumes` wants
+`CONFIRM=all-volumes` and `make restore-backup-stack` `CONFIRM=stack`. An
 `APP_DB_NAME` exported in the shell is honoured over `deployment.env`.
+`make corpus` waits only for the parse and chunk workers, refuses beside a
+model worker or a hosted run of its database, and keeps a spend ledger per
+database; `make corpus-hosted RESET=1` starts a stopped run afresh, and
+`RESET=0` or none resumes it.
 
 ## Known edges
 

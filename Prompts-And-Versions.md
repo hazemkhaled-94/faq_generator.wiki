@@ -50,9 +50,9 @@ unrelated, which is why the service is part of the key.
 | `extraction` | repair | `repair` | **repair-1** (v0.3.10) | New: the statements the checker refused as carrying more than one claim go back once per passage, to be written one claim each, repeating the shared subject and condition |
 | `extraction` | bridge | `bridge` | **6** (v0.3.16; was 5) | The right example is a claim one excerpt changes by defining what the other's rule applies to; two facts side by side ("both A and B", "stated separately") is the wrong one |
 | `topics` | label | `label` | **3** (v0.4.4; was 2) | All of a language's topics are named in one call, with distinct names that leave out the domain they share and spell every word as the excerpts do. Under 3 the model flags a topic with no subject in a `no_subject` field instead of answering `Mixed`, so a refusal in any language is stored as no name |
-| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, since v0.5.0 `perturb (out-of-corpus)`, `perturb (false-presupposition)`, `perturb (underspecified)` and `perturb (nonsensical)`, `follow` | **29** (v0.5.0; was 28) | 17 tells an answerable slot the categories it was dealt, 18 adds the asker block and 19 the search-query line, below; a slot told no category is sent what 16 sent. 20 to 28 are v0.4.3's, below: the count rule, people and stories, the premise and the search queries. 29 tells the unanswerable writer its kind, below; only `perturb`'s digest moved, and the four kinds' variants are new |
-| `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | **4** | `source` is shown that a clause or a procedure a question asks about is its subject |
-| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **12** (v0.4.3; was 6; unchanged in v0.5.0) | `settles`' role no longer says the question was written to have no answer; it writes the reply a chatbot could give before its verdict, and is shown an answer in another form than asked and a categorical rule ruling out the question's premise (6). Under 12 `recover` also says whether the passages give a reason beyond the rule a why asks about, and answers only where they answer the question as it is asked; only `recover`'s digest moved |
+| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, since v0.5.0 `perturb (out-of-corpus)`, `perturb (false-presupposition)`, `perturb (underspecified)` and `perturb (nonsensical)`, `follow` | **32** (v0.5.2; was 29) | 17 tells an answerable slot the categories it was dealt, 18 adds the asker block and 19 the search-query line, below; a slot told no category is sent what 16 sent. 20 to 28 are v0.4.3's, below: the count rule, people and stories, the premise and the search queries. 29 tells the unanswerable writer its kind, below; only `perturb`'s digest moved, and the four kinds' variants are new. 32 tells every writer the reader never sees the passage, and an answerable writer to put the case that makes its key the only answer into the question, below |
+| `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | **5** (v0.5.2; was 4) | `source` is shown that a clause or a procedure a question asks about is its subject. Under 5 `self-contained` is shown that a set the domain fixes (*the two*) and a repeated noun point at nothing outside the question |
+| `questions` | verifier | `verifier: recover`, `verifier: supported`, `verifier: computes`, `verifier: follows`, `verifier: settles`, `verifier: same answer` | **15** (v0.5.2; was 12) | `settles`' role no longer says the question was written to have no answer; it writes the reply a chatbot could give before its verdict, and is shown an answer in another form than asked and a categorical rule ruling out the question's premise (6). Under 12 `recover` also says whether the passages give a reason beyond the rule a why asks about, and answers only where they answer the question as it is asked; only `recover`'s digest moved. Under 15 `settles` reads a why-question over a passage that states only the rule as silent, below |
 | `questions` | verifier | `verifier: stated` | **1** (v0.3.35) | new: lists the parts of the answer and quotes every cited passage that states each; the code locates the quotes and decides which passages a `needs_both` question needs |
 | `assessment` | templates | one per kind and metric, and `question: rubric` | **4** (v0.4.2; was 2) | `question: rubric`, new in 3 and below, is added; 4 deletes `question: relevance`, which it replaced. The other templates' digests are unchanged |
 
@@ -189,6 +189,28 @@ the text link U measured.
 The verifier stays at 12. A draft written to a kind is read by the same
 `settles` prompt every unanswerable draft already gets, so
 `make questions-rejudge` asks nothing new of a row already read under 12.
+
+v0.5.2 moved three modules. The writer went from 29 to 32: every writer is
+told the reader never sees the passage, so the question names the rule,
+product or procedure in its own words and never "the article" or "the
+regulation", and an answerable writer is told to put the case, party or
+condition that makes its key the only right answer into the question. The
+verifier went from 12 to 15 for `settles`: a why-question over a passage that
+states only the rule reads as silent, with a shop return and a bank standing
+order as its examples. Phrasing went from 4 to 5 for `self-contained`, shown
+that a definite set the domain fixes and a repeated noun point at nothing
+outside. Writer 30 and 31 and verifier 13 and 14 carried a fence around the
+document's text, withdrawn before release because fenced extraction narrowed
+10 of 60 facts against 7: they were never released. Every other module, the
+extraction's, the bridge's, `verifier: stated`'s, the assessment's and topic
+naming's, keeps its released version, since its text is the released text
+again. The shipping versions were measured blind beside a baseline: keys
+correct 0.883 to 0.917 on the football rulebooks and 0.817 to 0.800 on the
+shop corpus, keys complete 0.800 to 0.817 and 0.746 to 0.712, invalid rows 1
+to 0 and 1 to 1 per 60, all within the bar; usable fell by 0.050 on each,
+which the bar reports and does not decide on. Because the verifier's version
+moved, the first `make questions-rejudge` after the upgrade asks again about
+every stored accepted unanswerable question.
 
 The pins show which prompts moved: the digests of the unchanged ones are the
 same under the new version.

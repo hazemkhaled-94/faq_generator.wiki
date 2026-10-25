@@ -90,8 +90,9 @@ make archive-purge DAYS=30 CONFIRM=<database>  # the second deletion. This one i
 Since v0.5.2 every target that destroys data (`wipe`, `delete`,
 `delete-derived`, `topics-delete`, an unnarrowed `*-rerun`, `schema-down`,
 `schema-reset`, and `archive-purge` with `TABLE`, `ALL` or `DAYS`) refuses
-unless `CONFIRM` names the database it resolves to, and says which database
-and port it would act on. `archive-purge` deletes in committed batches of
+unless `CONFIRM` on the command line names the database it resolves to, and
+says which database and port it would act on; `make down-volumes` wants
+`CONFIRM=all-volumes`. `archive-purge` deletes in committed batches of
 10,000 rows and takes only this database's rows and objects. Run
 `restore-documents` before a purge, never after.
 
@@ -115,8 +116,11 @@ make schema-reset                 # every table, rebuilt from the revisions
 ```
 
 Deleting a document takes **everything derived from it**: its passages, their
-topic memberships, the facts on them, and — through the trigger on
-`question_facts` — the questions resting on those facts.
+topic memberships, the facts on them, and the questions on a fact it removes,
+one written from two documents with either. Since v0.5.2 a fact another
+document also cites stays, with its question, and a question a rerun left
+with no fact is found by the documents stamped on it
+(`questions.source_digests`).
 
 **What it does not take is `topics`.** A fit is over the corpus rather than
 over a file, so deleting every document leaves the topics standing, describing
@@ -129,10 +133,10 @@ own passage, so deleting the first document takes the claim with it and
 leaves the copy refused. Since v0.2.2 `make delete` and `make delete-derived`
 then run `make extract-dedup` over the whole corpus. It calls no model, gives
 the copy back, and re-judges and re-caps the passages of what it gave back,
-and no others. **A deletion through the API or the UI does not run it.** The
-extraction worker replays it when its queue is empty and a refusal has lost
-its twin (v0.5.2); on the go-live profile no extraction worker runs, so run
-`make extract-dedup` yourself afterwards.
+and no others. **A deletion through the API or the UI does not run it.**
+Since v0.5.2 every deletion says how many duplicate refusals lost their twin,
+and an idle extraction worker gives them back; on the go-live profile no
+extraction worker runs, so run `make extract-dedup` yourself afterwards.
 
 The deletion and the replay are two steps. If the replay fails — it refuses
 to run while the `extract-worker` container drains the queue, say — the
@@ -300,7 +304,8 @@ passages, German and English. The review measured 30 PDFs and 1,973 passages.
 ### Settings
 
 - **The model stages run on the host** (C-006): `HOST_RUNNER=1`, `make
-  corpus-hosted`, and the model workers stopped. The orchestrated path is not
+  corpus-hosted`, and the model workers stopped; a run refuses to start while
+  a model worker or a Dagster container is up (`make corpus-preflight`). The orchestrated path is not
   part of this profile (C-073): `make all`, `make pipeline`, `make auto` and the
   pipeline's routes refuse, naming the host runner.
 - **The judge and the provider are the host's** (C-006).
@@ -329,13 +334,17 @@ passages, German and English. The review measured 30 PDFs and 1,973 passages.
 
 ### Resources
 
-- **Postgres sized for the corpus** (C-011). `configs/env/deployment.env`
-  ships the go-live row of [Sizing Postgres](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#sizing-postgres). Its measure is
-  the 10x load test `make test-perf` runs: a dedup probe and a fact write
-  within twice their time at the reviewed build's size. It has not yet been
-  read on an idle machine; until it has, raise `POSTGRES_MEMORY` and
-  `POSTGRES_SHARED_BUFFERS` by the table's next row if the probes slow down
-  as the corpus grows.
+- **Postgres sized as shipped, its probe time watched** (C-011).
+  `configs/env/deployment.env` ships the go-live row of
+  [Sizing Postgres](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#sizing-postgres). Its measure is the 10x load test
+  `make test-perf` runs: a dedup probe and a fact write within twice their
+  time at the reviewed build's size. On CI's runner, in two runs, the
+  single-pass probe p95 went from 4.5 ms to 9.7 ms, 2.15x against the 2x the
+  bar allows; the warm probe held at 1.00x and the write at 1.66x. The sizing
+  ships with that limit by the user's decision: the database is about 2% of a
+  drain's time at ten times the build. Watch the probe time as the corpus
+  grows, and raise `POSTGRES_MEMORY` and `POSTGRES_SHARED_BUFFERS` by the
+  table's next row if it climbs.
 - **The podman VM's memory** at least what the limits of the services it runs
   add up to ([Memory](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#memory)): the eleven the go-live profile starts come to
   about 15 GiB at the shipped sizes, PostgreSQL and the parse worker 4 each and
@@ -399,7 +408,8 @@ passages, German and English. The review measured 30 PDFs and 1,973 passages.
 | C-085 | Every published port stays on 127.0.0.1, and one operator uses the host. `API_TOKEN` guards the API's writes but is shared, and the pages have no login: serving the stack to a team, or binding another interface, makes this a blocker | A login on the pages and the API |
 | C-366 | Every role model on one endpoint, `LLM_BASE_URL`; a split across Azure resources needs a gateway in front of them that routes by model id | An address per role (deferred: the measured split fits one resource) |
 | C-106 | Ingest only documents the customer authored or controls, no user reviews or third-party submissions: a document's text reaches every prompt as it is, so an instruction planted in it is read as one | Fencing the material in every prompt. It was tried in v0.5.2 and withdrawn: fenced extraction narrowed 10 of 60 facts against 7 unfenced, over the bar of 9 |
-| C-054 | After a deletion through the pages or the API, run `make extract-dedup`: it gives back the repeats refused against what was deleted, and on this profile no extraction worker runs to replay it. `make delete` and `make delete-derived` run it themselves | A replay the host runner makes after a deletion |
+| C-054 | After a deletion through the pages or the API, run `make extract-dedup`: every deletion says how many duplicate refusals lost their twin, and on this profile no extraction worker runs to give them back. `make delete` and `make delete-derived` run it themselves | A replay the host runner makes after a deletion |
+| C-066 | Export a large corpus with `make questions-export` on the host, never through the pages: the API builds the whole workbook in its 512 MB and fails past about 13,000 questions | The streaming export, deferred to v0.5.3 |
 | C-029 | Report the difficulty band as retrieval spread, never as hardness, and leave `QUESTIONS_RELEASE_DIFFICULTY` unset: equal thirds drew nearly every multi-passage question, where the welds sit. The workbook titles the column Retrieval spread since v0.5.2 | A grading of how hard a question is to answer, not built |
 | C-031 | Leave distant-from-document out of per-category reports: most of its released rows use the document's words | A per-question reading of how far a row's words are from its evidence, calibrated on two corpora (deferred) |
 | C-052 | Before a release from price lists or fee schedules, read by hand its questions whose explanation states a space-grouped amount (`12 500 €`): a wrong total there can still pass the explanation check. Since v0.5.2 the figure reader takes such an amount as one figure with a marked currency, a price dash, a no-break space or any currency sign after it | The explanation half of the fix, which needs the arithmetic check's model call to tell a right total from a wrong one |
@@ -451,7 +461,7 @@ poetry install --with llm,nlp,data,storage,api,pipeline,viz,observability,dev
 make upgrade
 ```
 
-`.env` gains lines, and compose refuses to start without them: add those `.env.example` now carries that yours lacks, `HOST_RUNNER`, the seven role models with `LLM_REASONING_EFFORT`, and `API_TOKEN=change_me_api_token`, and `make setup` fills the placeholders and nothing else. `make backup` is new in this release ([Backups](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#backups)); copy its `DIR` off the machine. `make upgrade` checks the engine has `UPGRADE_FREE_GB` (20) free, builds, prunes the images the build orphaned, stops the workers, runs `make schema` and `make up`, stopping at the first step that fails ([Upgrading a deployment](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#upgrading-a-deployment)).
+`.env` gains lines, and compose refuses to start without them: add those `.env.example` now carries that yours lacks, `HOST_RUNNER`, the seven role models with `LLM_REASONING_EFFORT`, and `API_TOKEN=change_me_api_token`, and `make setup` fills the placeholders and nothing else. `make backup` is new in this release ([Backups](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#backups)); copy its `DIR` off the machine. On the go-live profile, fill the host's model cache once where the Hub is reachable: `make docling-weights HOST=1` for Docling's weights, and each encoder at its pinned commit, which `make doctor` names with the command that fetches it. `make upgrade` checks the engine has `UPGRADE_FREE_GB` (20) free, builds, prunes the images the build orphaned, stops the workers, runs `make schema` and `make up`, stopping at the first step that fails ([Upgrading a deployment](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#upgrading-a-deployment)).
 
 - **Docling** goes from 2.141.0 to 2.142.1, docling-core to 2.104.0, docling-parse to 7.23.0 and doclang to 0.8.0, on the host and in the API image. It needs no re-parse: on the 30 football and 50 shop PDFs it changed nothing but the parentheses of 9 shop passages' link URLs, which it now percent-encodes.
 - **Pillow** goes from 12.3.0 to 13.0.0, which fixes the advisories accepted against 12.3.0. What `make audit` still accepts is in `configs/audit-accepted.txt`: filelock 3.32.7's three advisories, until **2026-11-30**, as litellm 1.106.2 requires filelock below 4.0 and the fix is 4.2.1. On that date the audit fails until the entry is read again.
@@ -476,10 +486,10 @@ Each comes off again with `make schema-down CONFIRM=<database>`, which drops wha
 - **`TOPIC_MIN_WEIGHT` is retired for `TOPIC_RELATIVE_WEIGHT`** (0.5): a membership is kept when it is at least that share of the passage's strongest, where the absolute floor it replaces kept weak memberships that bound unrelated passages, 3.7 topics a passage on the reviewed build. A value left in an environment file is no longer read. A row stored under the old name stops the topic stage's build and `make doctor`, naming the new one and the `DELETE` that removes the row: an absolute weight read as a share would be a floor of nearly nothing. Refit afterwards (step 5).
 - **`TOPIC_NUM_TOPICS`** ships at 300 a language, where it was 40, and topics are named 25 to a call. A corpus past 40 topics a language fits more of them, and the questions, written per topic, grow with them: `make estimate` says by how much.
 - **`PARSING_MAX_PAGES`** is new (180; 0 is no limit): a longer document is refused before conversion, naming its pages, where the parse worker ran out of its 4 GB and was killed holding its claim. `make parse-retry` returns it after a split.
-- **`SPEND_CAP`** is new and the deployment's: a cap in USD, given on a drain's command line, `make corpus-hosted SPEND_CAP=` among them, that stops a drain, the bridge pass, the release draw and the rejudge with exit 75 before the next row past it. Under `make corpus-hosted` it counts the whole run, through `SPEND_LEDGER`. With it set, a drain refuses a model litellm cannot price.
+- **`SPEND_CAP`** is new and the deployment's: a cap in USD, given on a drain's command line, `make corpus-hosted SPEND_CAP=` among them, that stops a drain, the bridge pass, the release draw and the rejudge with exit 75 before the next row past it. Under `make corpus-hosted` it counts the whole run, through a spend ledger kept for each database (`SPEND_LEDGER`). With it set, a drain refuses a model litellm cannot price.
 - **`EMBEDDING_MODEL`, `NLI_MODEL` and `QA_MODEL` are fixed**, with their commits beside them in `backend.env` (`EMBEDDING_MODEL_REVISION`, `NLI_MODEL_REVISION`, `QA_MODEL_REVISION`, the build cache's commits): a model id and its commit change together, in the file. A row stored for one of the three ids stops every stage's build, naming its pin and the `DELETE` that removes it. `DOCLING_ARTIFACTS_PATH` is fixed as well, so a stored override of any of the four stops applying.
-- **`API_TOKEN`** is new, in `.env`: every write to the API, and every read of its settings, carries it as `X-API-Token`. The pages, the orchestrator and the make targets send it; a client of your own must too, and is refused with 401 without it.
-- **`HOST_RUNNER`** is new, in `.env`: `1` is the go-live profile, the model stages run on the host through `make corpus-hosted` and the model workers and Dagster stay stopped ([Go-live host](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#go-live-host)). Unset, development runs as before.
+- **`API_TOKEN`** is new, in `.env`: every write to the API, and every read of its settings, carries it as `X-API-Token`. The pages, a Redo's confirmation and force included, the orchestrator and the make targets send it; a client of your own must too, and is refused with 401 without it.
+- **`HOST_RUNNER`** is new, in `.env`: `1` is the go-live profile, the model stages run on the host through `make corpus-hosted` and the model workers and Dagster stay stopped, and a run refuses to start while one of them is up ([Go-live host](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#go-live-host)). Unset, development runs as before.
 - **`ENV_FILE`** is new: the secrets file every host command reads and compose is handed, `.env` unless it names another.
 - **The role models** are `.env`'s alone: `backend.env` names none, and `.env.example` ships the go-live split. A role you leave unset follows `LLM_MODEL`.
 - **`LITELLM_LOCAL_MODEL_COST_MAP=true`** is committed in `backend.env`, so prices and which models are sent no reasoning effort follow the installed litellm and move only with its lock.
@@ -504,10 +514,10 @@ None of these is needed to start v0.5.2. Each brings stored data up to what v0.5
 | Judge facts again | `make extract-revalidate` | The fact checks (C-019, C-020, C-021, C-033, C-129, C-137, C-416). No model call. On a copy of the build the first run moved validated atomic facts from 10,468 to 10,761, bridges 189 to 203, outlines 559 to 593 and summaries 616 to 619, and writes only the facts whose verdict changed; a second run writes nothing |
 | Digest | `make extract-digests` | v0.5.1's digest floor of 500 characters and the floor's count of list items (C-057, C-098): passages above it that hold no digest get one. On a copy of the build at 500 characters, before the list items were counted, it digested 255 passages for USD 1.04 and left every atomic fact and question as it was |
 | Refit topics | `make topics-discover` | `TOPIC_RELATIVE_WEIGHT` (C-095): questions are dealt from memberships, which the old floor kept. A new topic that is an old generated one and gained no passage stays generated; the others are asked about by the next `make questions` |
-| Questions already stored | `make questions-reverify` | Holds every stored question to its facts after the steps above, and rejects one whose facts went or no longer hold. It never gives a rejected one back, so the gates this release loosens (C-144, C-149, C-188) keep only what is written from now on; `make questions-rerun` writes every topic again, at the writer's cost |
+| Questions already stored | `make questions-reverify` | Holds every stored question to its facts after the steps above, and rejects one whose facts went or no longer hold. It never gives a rejected one back, so the gates this release loosens (C-144, C-188) keep only what is written from now on; `make questions-rerun` writes every topic again, at the writer's cost |
 | Ask unanswerables again | `make questions-rejudge` | Verifier 15 (C-022), as step 4 says |
 | Redraw the release | `make questions-balance` | The rows rejected above leave it. The draw is the same on the reviewed build, now in seconds at ten times its size (C-089) |
-| Export again | `make questions-export` | The workbook titles the band Retrieval spread, gives each row its earlier turns and its source, and its Summary names the judge and counts what no question reaches (C-023, C-029, C-102, C-135) |
+| Export again | `make questions-export` | The workbook titles the band Retrieval spread, gives each row its earlier turns and its source, and its Summary names the judge and counts the documents and passages no accepted question of the export reaches (C-023, C-029, C-102, C-135). A large corpus still exports through this command and never through the pages: the streaming export is deferred to v0.5.3 (C-066) |
 | Copy objects under the database's name | `make s3-prefix` | Object keys now carry the database (C-004). A bare key from before is still read, but only a copy under this database's prefix is out of reach of another database's delete or purge. Once per database that used the store |
 
 #### 6. What else changes for you
@@ -515,9 +525,9 @@ None of these is needed to start v0.5.2. Each brings stored data up to what v0.5
 - **Phoenix, Argilla, logs and Dagster carry the database.** Projects are named `<name>__<database>`, every log line carries `db`, the corpus job tags its Dagster runs, and a wipe takes only its own database's. What was filed before belongs to none and is taken only with `ALL_DATABASES=1`.
 - **The golden sets** are named `<name>__<database>` too. Upload them again under their database's name with `make eval-upload` and `make eval-phrasing`; the old ones are deleted only with `ALL_DATABASES=1` (`make phoenix-purge ALL_DATABASES=1`, which takes every database's projects with them).
 - **The review datasets** carry the database in Argilla, and a dataset pushed under the bare name is left where it is: with its verdicts pulled before the upgrade (step 1), push again (`make review-push-*`).
-- **Destructive targets ask for the database.** `schema-down`, `schema-reset`, `wipe`, `delete`, `delete-derived`, `topics-delete`, an unnarrowed `*-rerun` and `archive-purge` with `TABLE`, `ALL` or `DAYS` refuse unless `CONFIRM=<database>`, and a restore is `make restore-documents AT=`, which puts back only the deletions it names.
-- **A deletion keeps no orphan.** `make delete` and `make delete-derived` take every question resting on the document, a two-document question included.
-- **Drains exit with a reason**: 0 done, 3 a row failed, 75 stopped (an outage, `SPEND_CAP`, a model that finds nothing, a signal). `make corpus` stops at the first non-zero exit, and on the go-live profile it runs as `make corpus-hosted`, which a systemd unit or a launchd daemon can supervise ([After a stop](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#after-a-stop)).
+- **Destructive targets ask for the database.** `schema-down`, `schema-reset`, `wipe`, `delete`, `delete-derived`, `topics-delete`, an unnarrowed `*-rerun` and `archive-purge` with `TABLE`, `ALL` or `DAYS` refuse unless `CONFIRM=<database>` is given on the command line: one exported in the shell does not count. `make down-volumes`, which deletes every database's volumes, wants `CONFIRM=all-volumes`, and `make restore-backup-stack` `CONFIRM=stack`, both on the command line. A restore is `make restore-documents AT=`, which puts back only the deletions it names.
+- **A deletion takes the questions on what it removes.** A question on a fact the deletion removes goes, one written from two documents with either; a fact another document also cites stays, with its question. A question a rerun left with no fact is found by the documents stamped on it (`questions.source_digests`). Every deletion ends saying how many duplicate refusals lost their twin, which the extraction worker gives back when its queue is empty, or `make extract-dedup` where none runs.
+- **Drains exit with a reason**: 0 done, 3 a row failed, 75 stopped (an outage, `SPEND_CAP`, a model that finds nothing, a signal). `make corpus` stops at the first non-zero exit, waits only for the parse and chunk workers, and refuses beside a model worker or a hosted run of its database. On the go-live profile it runs as `make corpus-hosted`, which a systemd unit or a launchd daemon can supervise; `RESET=1` starts a stopped run afresh, and `RESET=0` or none resumes it ([After a stop](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#after-a-stop)).
 - **Two extraction drains** may run side by side, and no more ([Scaling](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#scaling)).
 - **The go-live conditions** that still hold are in [Go-live deployment](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#go-live-deployment), and those this release lifts are below.
 
@@ -532,7 +542,6 @@ one's fix ships in v0.5.2, so it has left [Go-live deployment](https://github.co
 | C-024 | `TOPIC_NUM_TOPICS=40` caps the topics, and with them the questions a run can write | The ceiling ships at 300 a language and topics are named 25 to a call; a synthetic language of 10,000 passages fits 250 topics, every one named |
 | C-058 | No refit or topic delete while a question drain runs | A fit request, `DELETE /topics` and `make topics-delete` refuse while a topic holds a live question claim (409 `questions_running`, or exit 1) |
 | C-059 | The workbook says that the judge's figures are not a quality estimate | The judged sample is drawn from each stratum in proportion to its size, from the released questions once a release exists, and the Summary says its counts are not a quality estimate |
-| C-066 | Export a large corpus with `make questions-export`, never through the pages | The workbook is written as it is read, from server-side cursors, in openpyxl's write-only mode: an export of 70,000 questions with their citations passes in a test, and a sheet past Excel's row limit goes on in another |
 | C-072 | `HF_HUB_OFFLINE=1` with a filled model cache | `make corpus-hosted` runs with `HF_HUB_OFFLINE=1` and refuses, before it detaches, a cache missing an encoder at its pinned commit or Docling's weights |
 | C-075 | Stop the workers and drains before `make schema` | Each migration runs in its own transaction under a 5-second lock timeout and a 10-minute statement timeout, so a busy table fails the migration rather than queueing every worker behind it, and `make upgrade` stops the workers first |
 | C-076 | Before ingest, list the page counts and split or try first any document far above 139 pages | `PARSING_MAX_PAGES` (180) refuses a longer document before conversion, naming its pages; `make parse-retry` returns it |
