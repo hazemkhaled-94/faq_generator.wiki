@@ -843,6 +843,10 @@ the release gives no weight), and the places it frees go to the other kinds
 by largest remainder, none asked for more than its share of the size plus
 the tolerance. The downward scan then finds the largest size that fills
 under those caps, so the release grows only as far as that balance allows.
+Since v0.5.2 it starts at the size the pool can place and, from 2,000 rows,
+steps down a hundredth of the size at a time and then by ones over the last
+stride, so a pool of 21,750 accepted questions draws in about ten seconds
+where the scan took 39 minutes; below 2,000 rows it steps by ones as before.
 Over 100 paired hash salts of the labelled v0.3.0 snapshot the mean release
 grew from 371.1 to 453.3 rows at an unchanged welded share (22.72% to
 22.77%); see [Measurements](Measurements#the-release-draw-over-100-salts).

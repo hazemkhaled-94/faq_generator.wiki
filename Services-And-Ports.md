@@ -163,11 +163,12 @@ with an extra flag is one somebody will forget.
 
 ```bash
 export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
-podman compose up -d --scale extract-worker=4
+podman compose up -d --scale extract-worker=2
 ```
 
 A bare `podman compose` reads only `.env` and fails on the first missing
-port, which is why the export comes first. See [Scaling](Scaling).
+port, which is why the export comes first. Extraction runs at most two
+replicas. See [Scaling](Scaling).
 
 ## Certificates
 

@@ -108,10 +108,11 @@ line has `--reclaim` except topic modelling, whose fit is one request row.
 ## Claiming
 
 `SELECT … FOR UPDATE SKIP LOCKED`, one row at a time. Two workers never take
-the same row, which is the whole of the horizontal-scaling story:
+the same row, which is the whole of the horizontal-scaling story; extraction
+runs at most two, the number its duplicate lock was measured with:
 
 ```bash
-podman compose up -d --scale extract-worker=4
+podman compose up -d --scale extract-worker=2
 ```
 
 The claim is **timestamped rather than held as a row lock**, because the work

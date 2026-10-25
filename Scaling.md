@@ -4,7 +4,7 @@
 
 ```bash
 export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
-podman compose up -d --scale extract-worker=4
+podman compose up -d --scale extract-worker=2
 ```
 
 A bare `podman compose` reads only `.env` and fails on the first missing
@@ -14,7 +14,7 @@ port, so export `COMPOSE_ENV_FILES` first. `make` passes both files itself.
 |---|---|---|
 | `parse-worker` | **yes** | One document per claim, `SKIP LOCKED` |
 | `chunk-worker` | **yes** | One document per claim |
-| `extract-worker` | **yes, and this is the one worth scaling** | One **passage** per claim, so the work divides evenly |
+| `extract-worker` | **yes, to two replicas, and this is the one worth scaling** | One **passage** per claim, so the work divides evenly. The store judges a passage's facts again under a lock per language and kind, so two drains side by side keep no claim twice: measured with two (0.57 and 0.54 of one drain's time, v0.5.2), and more are not measured, so a deployment runs no more |
 | `topic-worker` | technically, pointlessly | A fit is **one row**; only one worker can claim it |
 | `assess-worker` | yes, and it is the cheapest | It loads **no encoder at all** — no spaCy, no embedder, no NLI model — so a second container costs a model client and nothing else |
 | `question-worker` | yes, with little to divide | One row **per topic**, and how many topics there are follows the corpus through `TOPIC_PASSAGES_PER_TOPIC`, so a small language has few rows to share. The figures for the last run are in [Measurements](Measurements) |
@@ -36,9 +36,13 @@ Parsing is expensive per document but there are far fewer documents.
 
 ### The served model, not the pipeline
 
-Four extract workers against one Ollama instance means four requests queued at
-the model, not four times the throughput. **Scale the model serving too, or
-scaling the workers achieves nothing.**
+Two extract workers against one Ollama instance means two requests queued at
+the model, not twice the throughput. **Scale the model serving too, or
+scaling the workers achieves nothing.** On a hosted provider the quota is the
+limit: on the Azure quota the reviewed build ran on, two model drains a
+database ran without a failed row and six lost 3 of 10 topics to rate limits,
+so run at most two and measure before raising it. Since v0.5.2 a drain waits
+out a rate limit without spending an attempt.
 
 Watch the **model latency p99** on the **2 · What each stage is doing**
 dashboard. A call that runs past `LLM_TIMEOUT_SECONDS` is tried again, up to
@@ -136,7 +140,7 @@ For a corpus of a few hundred documents on local hardware:
 |---|---|
 | `parse-worker` | 1–2, bounded by CPU |
 | `chunk-worker` | 1 — it is fast |
-| `extract-worker` | **as many as the model can serve** |
+| `extract-worker` | **1–2**: two is what the duplicate lock was measured with |
 | `topic-worker` | 1 |
 | `question-worker` | 1–2, bounded by memory |
 

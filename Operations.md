@@ -35,6 +35,11 @@ draining. It never fits the topics: a fit replaces the topics of every
 language it fits, so it is asked for on its own. Or switch on the [orchestrator](Orchestration) and let
 it decide.
 
+On the go-live profile (`HOST_RUNNER=1`, since v0.5.2) there is no Dagster:
+the model stages run on the host through `make corpus-hosted`, detached and
+resumable, and the containers keep parsing and chunking. See
+[Go-live deployment](#go-live-deployment).
+
 The bare stage targets (`make parse`, `make extract`, …) and `make corpus`
 drain on the host instead, for developing a stage. Each refuses while that
 stage's container worker is running, and prints the command that stops it.
@@ -77,18 +82,25 @@ the objects into the `archive` bucket instead of dropping them:
 
 ```bash
 make archive                      # what is held, by table, with its age
-make restore-documents SINCE=<time>  # put back what was archived from then on
-make archive-purge DAYS=30        # the second deletion. This one is final
+make restore-documents SINCE=<time>  # list the deletions from then on
+make restore-documents AT=<archived_at>  # put back only those deletions
+make archive-purge DAYS=30 CONFIRM=<database>  # the second deletion. This one is final
 ```
 
-`archive-purge` refuses a call that names nothing to purge, `ALL=1` beside
-`TABLE=` or `DAYS=`, and an age below zero. `DAYS=` and `ALL=1` warn and
-wait 5 seconds first. Run `restore-documents` before a purge, never after.
+Since v0.5.2 every target that destroys data (`wipe`, `delete`,
+`delete-derived`, `topics-delete`, an unnarrowed `*-rerun`, `schema-down`,
+`schema-reset`, and `archive-purge` with `TABLE`, `ALL` or `DAYS`) refuses
+unless `CONFIRM` names the database it resolves to, and says which database
+and port it would act on. `archive-purge` deletes in committed batches of
+10,000 rows and takes only this database's rows and objects. Run
+`restore-documents` before a purge, never after.
 
-`make wipe` also takes the Phoenix projects and datasets, the Argilla
-datasets, the logs and the Dagster run history. Those four deletions are
-final: nothing archives them. `KEEP=golden,runs` spares the Phoenix datasets
-and the run history.
+`make wipe` also takes this database's Phoenix projects and datasets, its
+Argilla datasets, its log lines and its Dagster runs, each named or tagged
+with the database since v0.5.2 (`ALL_DATABASES=1` takes every database's).
+Those deletions are final: nothing archives them. `KEEP=golden,runs` spares
+the Phoenix datasets and the run history, and `make wipe-preflight` asks each
+store before the first delete.
 
 Nothing purges itself, so the archive grows — on ordinary runs too, because
 a re-extraction and a re-chunk delete what they replace. `make archive` is
@@ -117,8 +129,10 @@ own passage, so deleting the first document takes the claim with it and
 leaves the copy refused. Since v0.2.2 `make delete` and `make delete-derived`
 then run `make extract-dedup` over the whole corpus. It calls no model, gives
 the copy back, and re-judges and re-caps the passages of what it gave back,
-and no others. **A deletion through the API or the UI does not run it**, so
-run `make extract-dedup` yourself afterwards.
+and no others. **A deletion through the API or the UI does not run it.** The
+extraction worker replays it when its queue is empty and a refusal has lost
+its twin (v0.5.2); on the go-live profile no extraction worker runs, so run
+`make extract-dedup` yourself afterwards.
 
 The deletion and the replay are two steps. If the replay fails — it refuses
 to run while the `extract-worker` container drains the queue, say — the
@@ -146,7 +160,7 @@ value, the surface you used says so and **names the stage**. Then:
 
 The `-rerun` targets drain on the host and refuse while that stage's
 container worker is running. To rebuild the dataset, rerun from the stage's
-page or `POST /{stage}/rerun` and let the container worker drain it.
+page or `POST /{stage}/rerun?confirm=true` (since v0.5.2 a whole-stage rerun needs the confirmation) and let the container worker drain it.
 
 See [Configuration Reference](Configuration-Reference).
 
@@ -162,7 +176,15 @@ claims nothing while the database is behind, and `GET /status` says so.
 
 ## Backups
 
-Nothing here backs itself up. What holds state:
+`make backup DIR=<dir>` (since v0.5.2) dumps the application, SeaweedFS,
+Phoenix and Dagster databases, copies every object of the five buckets and
+writes a manifest of row counts and hashes; it copies no secret, and Argilla's
+database only with `ARGILLA=1`. `make restore-backup DIR=<dir> CONFIRM=<database>`
+puts one database and its own objects back, and `make restore-backup-stack`
+the whole stack. Stop the workers first, copy `DIR` off the machine, and run
+the restore drill on a scratch stack before you need it:
+[`docs/operations.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#backups)
+has the steps. What holds state:
 
 | | Holds | Regenerable |
 |---|---|---|
@@ -173,9 +195,9 @@ Nothing here backs itself up. What holds state:
 | SeaweedFS `export` | topic figures | yes, by refitting |
 | SeaweedFS `archive` | the objects a deletion moved there | **no** — it is what a restore reads |
 
-**`documents` and PostgreSQL are what to back up.** A corpus can be rebuilt
+**`documents` and PostgreSQL are what matter most.** A corpus can be rebuilt
 from the uploaded bytes, but only by paying for every conversion and every
-model call again.
+model call again. Run `make backup` before every upgrade and every wipe.
 
 ## Log retention
 
@@ -184,15 +206,18 @@ make logs-retention                        # 30 days in Elasticsearch
 make logs-retention LOGS_RETENTION_DAYS=90
 make logs-prune                            # 30 days of files on the volume
 make logs-prune LOGS_KEEP_DAYS=7
-make logs-wipe                             # every qa-logs stream and every file
+make logs-wipe                             # this database's lines; ALL_DATABASES=1 every stream and file
 ```
 
 **Retention has two halves and these are both of them.** `logs-retention`
 ages what **Elasticsearch** holds and deletes no file; `logs-prune` ages the
 **files** the shipper read them out of, in both directories. Each process
 writes `{service}-{host}-{pid}.log`, so a recreated container and a host
-command each leave a file behind for ever — until `make logs-wipe`, which
-`make wipe` runs, deletes every `qa-logs` data stream and every file.
+command each leave a file behind for ever — until `make logs-wipe
+ALL_DATABASES=1` deletes every `qa-logs` data stream and every file. Since
+v0.5.2 every line carries a `db` field, and `make logs-wipe`, which
+`make wipe` runs, deletes only this database's lines and leaves the shared
+files.
 
 `logs-retention` is **run once**, against a running stack, after the shipper
 has written something. Elasticsearch remembers it, and every backing index
@@ -200,6 +225,10 @@ the stream rolls over to afterwards inherits it.
 
 **Until it has run, nothing is deleted.** That is the state the stack ships
 in.
+
+Phoenix keeps every prompt a run sent, which is every passage of a customer's
+document: since v0.5.2 `make up` sets its default trace retention to
+`PHOENIX_TRACE_RETENTION_DAYS` (30, in `configs/env/deployment.env`).
 
 ## Grafana's database role
 
@@ -242,24 +271,292 @@ make parse-retry              # every failed document
 make extract-retry PASSAGE=42 # one passage
 ```
 
+## Go-live deployment
+
+The final review of v0.5.1 (2026-10-22) set what a deployment running a
+customer corpus has to hold, and the conditions under which its open items
+stay out of the way. This is that list as it stands in v0.5.2. Each line names
+its item by the review's number (`C-` and three digits, as `docs/bugs.md` gives
+them) and what lifts it. A condition this release's fixes lift has left the
+list and is named, with its fix, under
+[Upgrading to v0.5.2](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#upgrading-to-v052). The settings named here are in
+[configuration](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/configuration.md#go-live-settings), and
+[the runbook](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#the-runbook) is how a fresh clone reaches the deployment.
+
+The list covers about ten times the reviewed build: 300 PDFs and 20,000
+passages, German and English. The review measured 30 PDFs and 1,973 passages.
+
+### The model split
+
+- **The measured split** (C-051). `.env.example` ships it and
+  [configuration](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/configuration.md#the-go-live-split) gives the table: the
+  writer `azure/gpt-5.6-sol` at `LLM_REASONING_EFFORT=none`, extraction and
+  phrasing `azure/gpt-5.4`, digests and the judge `azure/gpt-4o`, the verifier
+  and topic naming `azure/gpt-4.1`. Every drain logs the split it resolved
+  before its first row, and with `HOST_RUNNER=1` a drain and `make doctor`
+  refuse a role that resolves to an Ollama model (C-006, C-013).
+- **One endpoint** for every role, below (C-366).
+
+### Settings
+
+- **The model stages run on the host** (C-006): `HOST_RUNNER=1`, `make
+  corpus-hosted`, and the model workers stopped. The orchestrated path is not
+  part of this profile (C-073): `make all`, `make pipeline`, `make auto` and the
+  pipeline's routes refuse, naming the host runner.
+- **The judge and the provider are the host's** (C-006).
+  `ASSESSMENT_JUDGE_MODEL` in `.env` and the provider's credentials in
+  `configs/env/provider.env` are what the host runner reads, and `make doctor`
+  refuses a judge left unset while `ASSESSMENT_ENABLED` is true. The Assessment
+  page shows the containers' judge, `ASSESSMENT_JUDGE_CONTAINER_MODEL`, so on
+  this profile it says the next run judges nothing: that line is about the
+  stopped workers, not the host run.
+- **A model cache filled once, and read offline** (C-072, C-117). Fill it where
+  the Hub is reachable, as [Pinning the encoders](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/configuration.md#pinning-the-encoders)
+  says; `make corpus-hosted` then runs every drain with `HF_HUB_OFFLINE=1` and
+  refuses, before it detaches, a cache missing an encoder at its pinned commit
+  or Docling's weights. Point `DOCLING_ARTIFACTS_PATH` at the prefetched parser
+  weights where they are not in the cache.
+- **A spend cap** (C-091): `make corpus-hosted SPEND_CAP=<USD>`, counted across
+  the drains of the run. With it set, a drain refuses a model litellm cannot
+  price (C-219).
+- **Every published port on 127.0.0.1, and one operator** (C-085, below).
+- **Entity and temporal questions stay off** (C-176, C-217). Both carry weight
+  0 in `QUESTIONS_TYPE_MIX` and `QUESTIONS_RELEASE_TYPES`: entity with no
+  defect measured, temporal because a corpus with no periods answers it with
+  comparisons wearing the name. Calibrate each on the go-live corpus before
+  giving it a weight; a corpus of releases, versions or reporting periods is
+  the one where temporal may earn one.
+
+### Resources
+
+- **Postgres sized for the corpus** (C-011). `configs/env/deployment.env`
+  ships the go-live row of [Sizing Postgres](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#sizing-postgres). Its measure is
+  the 10x load test `make test-perf` runs: a dedup probe and a fact write
+  within twice their time at the reviewed build's size. It has not yet been
+  read on an idle machine; until it has, raise `POSTGRES_MEMORY` and
+  `POSTGRES_SHARED_BUFFERS` by the table's next row if the probes slow down
+  as the corpus grows.
+- **The podman VM's memory** at least what the limits of the services it runs
+  add up to ([Memory](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#memory)): the eleven the go-live profile starts come to
+  about 15 GiB at the shipped sizes, PostgreSQL and the parse worker 4 each and
+  the chunk worker 3. Every profile added on top adds its own.
+- **Free disk before every build**: `make upgrade` refuses below
+  `UPGRADE_FREE_GB` (20) in the engine and prunes what a build orphans. The
+  margin is the review's, not a measured bound.
+- **At most two drains of a model stage a database**, and at most two of
+  extraction (C-082, C-026, below).
+- **Time and spend**: `make estimate` says both for the rows still to do
+  (C-084). [Sizing a corpus](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#sizing-a-corpus) works the go-live corpus: 43
+  hours and USD 725 at two drains of extraction and questions, the questions
+  growing with `TOPIC_NUM_TOPICS`.
+
+### Backups
+
+- **`make backup` before every upgrade and every wipe** (C-003), copied off
+  the machine, and [the restore drill](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#the-restore-drill) on a scratch stack
+  before it is needed. A backup leaves Argilla's database out unless
+  `ARGILLA=1`, whose dump holds a key in clear.
+- **The archive bucket is the only copy of a deleted row's objects.** Purge it
+  per database on a cadence, after a backup ([Deleting things](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#deleting-things)).
+
+### Monitoring
+
+- **Alert on a non-zero exit** (C-009, C-091). A drain exits 3 when a row
+  failed and 75 when it stopped itself (an outage, `SPEND_CAP`, a model that
+  finds nothing, a signal), and `scripts/corpus-hosted.sh` exits with the code
+  of the stage that ended the run ([After a stop](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#after-a-stop)).
+- **The database on every log line** (C-005): each line carries `db`, and
+  Phoenix projects, review datasets and Dagster runs carry the database's
+  name.
+- **A retention for Phoenix's traces** (C-103), which hold every passage a
+  prompt sent: `PHOENIX_TRACE_RETENTION_DAYS` in
+  `configs/env/deployment.env`, set at `make up`. Read `make up`'s output: a
+  failure to set it is printed, and the stack starts anyway.
+- **The release draw's time at scale** (C-089): a pool of the reviewed
+  build's accepted questions ten times over, 21,750 rows, draws its release in
+  10.6 s, where v0.5.1's scan took about 39 minutes.
+
+### Before the first go-live release is used
+
+- **Label a sample of it.** The quality figures so far are measured on
+  football regulations and on the shop calibration corpus, and tables, the
+  core of bank and shop material, read worst. Label 60 released rows per
+  language blind under the rubric, with the table slice and the two-passage
+  slice read apart, and use the release only if it meets the review's release
+  bar: usable at least 0.723, invalid at most 3.4 per 60. About two hours of
+  labelling and no model call.
+- **Read the table slice apart** until C-097 and C-282 ship. A table continued
+  on the next page joins its table since v0.5.2 (C-121), but a table's wrong
+  section path (C-097) and a second tier joined to the row above (C-282) are
+  open.
+
+### The conditions that still hold
+
+| Item | Condition | What lifts it |
+|---|---|---|
+| C-026 | At most two `extract-worker` replicas, or two extraction drains, a database: `--scale extract-worker=2`. The store's duplicate lock was measured with two drains side by side (0.57 and 0.54 of one drain's time, no claim kept twice), and more are not measured | A measurement of three or more drains on a copy |
+| C-082 | At most two model drains a database on the current Azure quota: six drains lost 3 of 10 topics to the token rate limit and two lost none. A drain now waits out a rate limit without spending an attempt | A larger quota, measured before the drains are raised |
+| C-085 | Every published port stays on 127.0.0.1, and one operator uses the host. `API_TOKEN` guards the API's writes but is shared, and the pages have no login: serving the stack to a team, or binding another interface, makes this a blocker | A login on the pages and the API |
+| C-366 | Every role model on one endpoint, `LLM_BASE_URL`; a split across Azure resources needs a gateway in front of them that routes by model id | An address per role (deferred: the measured split fits one resource) |
+| C-106 | Ingest only documents the customer authored or controls, no user reviews or third-party submissions: a document's text reaches every prompt as it is, so an instruction planted in it is read as one | Fencing the material in every prompt. It was tried in v0.5.2 and withdrawn: fenced extraction narrowed 10 of 60 facts against 7 unfenced, over the bar of 9 |
+| C-054 | After a deletion through the pages or the API, run `make extract-dedup`: it gives back the repeats refused against what was deleted, and on this profile no extraction worker runs to replay it. `make delete` and `make delete-derived` run it themselves | A replay the host runner makes after a deletion |
+| C-029 | Report the difficulty band as retrieval spread, never as hardness, and leave `QUESTIONS_RELEASE_DIFFICULTY` unset: equal thirds drew nearly every multi-passage question, where the welds sit. The workbook titles the column Retrieval spread since v0.5.2 | A grading of how hard a question is to answer, not built |
+| C-031 | Leave distant-from-document out of per-category reports: most of its released rows use the document's words | A per-question reading of how far a row's words are from its evidence, calibrated on two corpora (deferred) |
+| C-052 | Before a release from price lists or fee schedules, read by hand its questions whose explanation states a space-grouped amount (`12 500 €`): a wrong total there can still pass the explanation check. Since v0.5.2 the figure reader takes such an amount as one figure with a marked currency, a price dash, a no-break space or any currency sign after it | The explanation half of the fix, which needs the arithmetic check's model call to tell a right total from a wrong one |
+| C-056 | Before ingest, count the image-only PDFs: a scanned document is refused, and an image-only page is only warned about | OCR (C-083); the reworded page count of C-127 was withdrawn in v0.5.2 |
+| C-083 | OCR stays off. Pillow 13.0.0, which v0.5.2 ships, fixes the advisories that were the other reason | A measured OCR pass on the go-live corpus |
+| C-140 | Before go-live, measure the text nested in pictures on the shop calibration database (`qa_cal_shop`): banners and infographics in bank or shop material may carry statements, which reach no passage | A filter that tells a statement from a diagram label. The clause filter tried in v0.5.2 was withdrawn: 5 of 26 changed passages read worse |
+| C-266 | Before go-live, measure on the shop calibration database the questions drawn from imprint, hotline and contact passages | A passage gate on contact shapes, with a threshold calibrated on the shop corpus (deferred) |
+| C-186 | Before ingest, check the refusal count of a first batch: a PDF whose header follows a few leading bytes, as some document-management exports write them, is refused as unknown type | Reading the signature within the first kilobyte (deferred) |
+| C-278 | Before ingest, compare the corpus's widest table rows with the chunk's token budget (`EMBEDDING_MAX_TOKENS` less the embedder's own tokens): a longer row is cut mid-cell and lands in no grid. Ship the fix first if any exceeds it | Keeping a row whole in one passage (deferred) |
+| C-419 | Check any tracked-change export in the corpus before ingest: only a drawn horizontal strike is read as struck-through | A strike reading for tracked changes, with a fixture first (deferred) |
+| C-245 | Leave `EXTRACTION_DUPLICATE_COSINE` at its shipped value: 0 also stops writing passage embeddings | Building the embedder whatever the threshold (deferred) |
+| C-424 | Leave `QA_MODEL` empty, as it ships, until an encoder is calibrated: the first candidate the settings file names cannot load under transformers 5 | A calibration of one encoder |
+| C-297 | Build the go-live images once, record their digests, and rebuild only on purpose: the Dagster image installs ranges, installs are not hash-checked and base images are named by tag. A container already refuses to start on a lock its image was not built from (C-010) | Locked and hash-checked installs, images by digest (deferred) |
+| C-162 | No schema downgrade past v0.4.2: rolling back `733a3eadef7c` archives every rubric score, and a restore of that deletion fails | Skipping the archive in that downgrade (deferred) |
+| C-200 | Leave the nightly schedule off: it ignores Stop and `INGESTION_OPEN`. The go-live profile runs no Dagster at all | A schedule that skips after a cancelled run (deferred) |
+
 ## Upgrading
 
-1. `make down`
-2. pull the change
-3. `make install` — if dependencies moved
-4. `make up`
-5. `make schema` — if migrations were added
-
-An image change needs a rebuild:
+Since v0.5.2, after `make backup` and `git pull`:
 
 ```bash
-export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
-podman compose build api
+make upgrade
 ```
+
+It checks the engine has `UPGRADE_FREE_GB` (20) free, builds the images,
+prunes what the build orphaned, stops the workers, runs `make schema` and
+starts the stack with `make up`, stopping at the first step that fails. A
+container whose image was built from another lock than the checkout's refuses
+to start until the images are rebuilt.
 
 `make lock` rewrites `backend/api/requirements.lock` and
 `frontend/requirements.lock`, under `poetry.lock`'s pins, when an image's
 dependencies change.
+
+### Upgrading to v0.5.2
+
+v0.5.2 is the fix release after the final review of v0.5.1: data safety, the hosted model path, drains that stop and say why, scale, and the parse, fact and question fixes that passed their bars. `docs/bugs.md` lists each fix with its measure, what was withdrawn and the known limits. A build made from scratch on a new database needs only steps 1 and 2 and none of the reruns.
+
+#### 1. Before the pull, then the code, the host environment and images
+
+Before `git pull`, pull the verdicts of the review datasets (`make review-pull-facts`, `make review-pull-topics`, `make review-pull-questions`): their names gain the database in this release (step 6). If `configs/env/backend.env` holds edits of your own, set them aside first, since this release removes its role models and renames `TOPIC_MIN_WEIGHT` and the pull stops there: the role models go into `.env`, `TOPIC_MIN_WEIGHT` goes (step 3), and `SPEND_CAP` is given on the command line rather than in the file.
+
+```bash
+git pull
+make setup        # once .env holds the new lines below
+podman compose --env-file configs/env/deployment.env --env-file .env stop parse-worker chunk-worker extract-worker topic-worker question-worker assess-worker
+make backup DIR=/backups/$(date +%F)
+poetry install --with llm,nlp,data,storage,api,pipeline,viz,observability,dev
+make upgrade
+```
+
+`.env` gains lines, and compose refuses to start without them: add those `.env.example` now carries that yours lacks, `HOST_RUNNER`, the seven role models with `LLM_REASONING_EFFORT`, and `API_TOKEN=change_me_api_token`, and `make setup` fills the placeholders and nothing else. `make backup` is new in this release ([Backups](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#backups)); copy its `DIR` off the machine. `make upgrade` checks the engine has `UPGRADE_FREE_GB` (20) free, builds, prunes the images the build orphaned, stops the workers, runs `make schema` and `make up`, stopping at the first step that fails ([Upgrading a deployment](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#upgrading-a-deployment)).
+
+- **Docling** goes from 2.141.0 to 2.142.1, docling-core to 2.104.0, docling-parse to 7.23.0 and doclang to 0.8.0, on the host and in the API image. It needs no re-parse: on the 30 football and 50 shop PDFs it changed nothing but the parentheses of 9 shop passages' link URLs, which it now percent-encodes.
+- **Pillow** goes from 12.3.0 to 13.0.0, which fixes the advisories accepted against 12.3.0. What `make audit` still accepts is in `configs/audit-accepted.txt`: filelock 3.32.7's three advisories, until **2026-11-30**, as litellm 1.106.2 requires filelock below 4.0 and the fix is 4.2.1. On that date the audit fails until the entry is read again.
+- **A container refuses a stale image.** Each image bakes the hash of the lock it installed, and a container whose checkout's lock differs waits ten minutes and exits ([A stale image](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#a-stale-image)): after a pull that moved a lock, build before `make up`, as `make upgrade` does.
+
+Keep the secrets out of a synced folder from now on: `make doctor` warns when the checkout or `ENV_FILE` sits in one, and [Keeping the secrets out of the checkout](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#keeping-the-secrets-out-of-the-checkout) says how to move them and why to rotate every key after.
+
+#### 2. Three migrations, in order
+
+`make upgrade` runs `make schema`; `make schema-status` shows what it will do. Each revision now runs in a transaction of its own under a 5-second lock timeout, so one that waits on a table a drain holds fails instead of queueing every worker behind it: stop what holds the table and run `make schema` again. On top of v0.5.1's head `20e31b1656f7`, in this order:
+
+| Revision | What it does |
+|---|---|
+| `860d56b11032` | Adds `facts.language`, filled from each fact's first citation, then analyses `facts` so the first dedup probe plans with the new column and uses the vector index (C-090) |
+| `7a41c9d2e8b0` | Adds `facts.twin_id`, a foreign key set NULL when the twin goes, and its index. NULL on every stored refusal, so the first dedup replay after the upgrade reads each duplicate refusal once (C-068) |
+| `4a7c2e91d3b8` | Adds `questions.source_digests` and two BEFORE DELETE triggers on `passages` and `facts` that stamp it, and turns the trigger that deleted a question whose last fact went into one that rejects it as `source_changed` and keeps it (C-001) |
+
+Each comes off again with `make schema-down CONFIRM=<database>`, which drops what it added.
+
+#### 3. Settings whose meaning or home moved
+
+- **`TOPIC_MIN_WEIGHT` is retired for `TOPIC_RELATIVE_WEIGHT`** (0.5): a membership is kept when it is at least that share of the passage's strongest, where the absolute floor it replaces kept weak memberships that bound unrelated passages, 3.7 topics a passage on the reviewed build. A value left in an environment file is no longer read. A row stored under the old name stops the topic stage's build and `make doctor`, naming the new one and the `DELETE` that removes the row: an absolute weight read as a share would be a floor of nearly nothing. Refit afterwards (step 5).
+- **`TOPIC_NUM_TOPICS`** ships at 300 a language, where it was 40, and topics are named 25 to a call. A corpus past 40 topics a language fits more of them, and the questions, written per topic, grow with them: `make estimate` says by how much.
+- **`PARSING_MAX_PAGES`** is new (180; 0 is no limit): a longer document is refused before conversion, naming its pages, where the parse worker ran out of its 4 GB and was killed holding its claim. `make parse-retry` returns it after a split.
+- **`SPEND_CAP`** is new and the deployment's: a cap in USD, given on a drain's command line, `make corpus-hosted SPEND_CAP=` among them, that stops a drain, the bridge pass, the release draw and the rejudge with exit 75 before the next row past it. Under `make corpus-hosted` it counts the whole run, through `SPEND_LEDGER`. With it set, a drain refuses a model litellm cannot price.
+- **`EMBEDDING_MODEL`, `NLI_MODEL` and `QA_MODEL` are fixed**, with their commits beside them in `backend.env` (`EMBEDDING_MODEL_REVISION`, `NLI_MODEL_REVISION`, `QA_MODEL_REVISION`, the build cache's commits): a model id and its commit change together, in the file. A row stored for one of the three ids stops every stage's build, naming its pin and the `DELETE` that removes it. `DOCLING_ARTIFACTS_PATH` is fixed as well, so a stored override of any of the four stops applying.
+- **`API_TOKEN`** is new, in `.env`: every write to the API, and every read of its settings, carries it as `X-API-Token`. The pages, the orchestrator and the make targets send it; a client of your own must too, and is refused with 401 without it.
+- **`HOST_RUNNER`** is new, in `.env`: `1` is the go-live profile, the model stages run on the host through `make corpus-hosted` and the model workers and Dagster stay stopped ([Go-live host](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#go-live-host)). Unset, development runs as before.
+- **`ENV_FILE`** is new: the secrets file every host command reads and compose is handed, `.env` unless it names another.
+- **The role models** are `.env`'s alone: `backend.env` names none, and `.env.example` ships the go-live split. A role you leave unset follows `LLM_MODEL`.
+- **`LITELLM_LOCAL_MODEL_COST_MAP=true`** is committed in `backend.env`, so prices and which models are sent no reasoning effort follow the installed litellm and move only with its lock.
+- **`POSTGRES_*`** are new in `deployment.env` and size the server for the go-live corpus: 4 CPUs and 4 GB where it had 1 and 512 MB ([Sizing Postgres](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#sizing-postgres)). The VM needs the room: the memory limits add up to about 33 GiB with every profile on.
+- **`PHOENIX_TRACE_RETENTION_DAYS`** is new in `deployment.env` (30): `make up` sets Phoenix's default trace retention to it.
+
+#### 4. Prompts and model calls
+
+- **Prompt versions.** The writer moves from 29 to 32: 32 tells every writer the reader never sees the passage, and an answerable writer to put the case that makes its key the only answer into the question (30 and 31 were never released). The verifier moves from 12 to 15, for the settles reading of a why-question over a bare rule. Phrasing moves from 4 to 5, for the self-contained judge's definite sets. Every other prompt keeps its released version: atomic extraction 12, repair-1, the digest 5, the bridge prompt 6, `verifier: stated` 1, the assessment template 4 and topic naming 3.
+- **What that marks stale.** Stored rows keep the version they were written under, and only `make questions-rejudge` reads one: its first run after the upgrade asks again about every stored accepted unanswerable question, one `settles` reading each and a second where the cited passages are silent and the probe is on. No fact, bridge, digest, topic or judgement is stale by its prompt.
+- **Calls added.** A derived question citing two passages gets the parts reading, one verifier call. Topics are named 25 to a call, so a language of more than 25 topics makes more naming calls, each smaller. The digest pass of step 5 is one digest call a passage, and only when run.
+
+#### 5. Reruns, in order
+
+None of these is needed to start v0.5.2. Each brings stored data up to what v0.5.2 reads differently; run only the steps your corpus needs. A rerun without `SHA` refuses unless `CONFIRM` names the database, and a re-chunk or re-extraction over questions refuses, naming how many released, accepted and reviewed questions rest on what it would replace, unless `FORCE=1`: those are rejected as `source_changed` and kept, never deleted.
+
+| Step | Command | Needed because of |
+|---|---|---|
+| Parse | `make parse-rerun CONFIRM=<database>` | The parse fixes: a document in a language no configured model names is refused, naming it (C-008); titles (C-096); hidden text dropped (C-107); low-confidence pages and interleaved columns named (C-109, C-426). Docling 2.142.1 alone needs none |
+| Chunk | `make chunk-rerun CONFIRM=<database> FORCE=1` | The passage fixes: clauses a bookmark pass made headings (C-007), tables continued on the next page (C-121), running items, change boxes and letterheads (C-187, C-230, C-368). On the reviewed build it changes 108 passages of 9 documents and keeps every other with its facts and questions; on the shop corpus it changes none |
+| Extract the new passages | `make extract-start`, then `make extract` | The passages the re-chunk made have no facts yet; only those reach the model |
+| Judge facts again | `make extract-revalidate` | The fact checks (C-019, C-020, C-021, C-033, C-129, C-137, C-416). No model call. On a copy of the build the first run moved validated atomic facts from 10,468 to 10,761, bridges 189 to 203, outlines 559 to 593 and summaries 616 to 619, and writes only the facts whose verdict changed; a second run writes nothing |
+| Digest | `make extract-digests` | v0.5.1's digest floor of 500 characters and the floor's count of list items (C-057, C-098): passages above it that hold no digest get one. On a copy of the build at 500 characters, before the list items were counted, it digested 255 passages for USD 1.04 and left every atomic fact and question as it was |
+| Refit topics | `make topics-discover` | `TOPIC_RELATIVE_WEIGHT` (C-095): questions are dealt from memberships, which the old floor kept. A new topic that is an old generated one and gained no passage stays generated; the others are asked about by the next `make questions` |
+| Questions already stored | `make questions-reverify` | Holds every stored question to its facts after the steps above, and rejects one whose facts went or no longer hold. It never gives a rejected one back, so the gates this release loosens (C-144, C-149, C-188) keep only what is written from now on; `make questions-rerun` writes every topic again, at the writer's cost |
+| Ask unanswerables again | `make questions-rejudge` | Verifier 15 (C-022), as step 4 says |
+| Redraw the release | `make questions-balance` | The rows rejected above leave it. The draw is the same on the reviewed build, now in seconds at ten times its size (C-089) |
+| Export again | `make questions-export` | The workbook titles the band Retrieval spread, gives each row its earlier turns and its source, and its Summary names the judge and counts what no question reaches (C-023, C-029, C-102, C-135) |
+| Copy objects under the database's name | `make s3-prefix` | Object keys now carry the database (C-004). A bare key from before is still read, but only a copy under this database's prefix is out of reach of another database's delete or purge. Once per database that used the store |
+
+#### 6. What else changes for you
+
+- **Phoenix, Argilla, logs and Dagster carry the database.** Projects are named `<name>__<database>`, every log line carries `db`, the corpus job tags its Dagster runs, and a wipe takes only its own database's. What was filed before belongs to none and is taken only with `ALL_DATABASES=1`.
+- **The golden sets** are named `<name>__<database>` too. Upload them again under their database's name with `make eval-upload` and `make eval-phrasing`; the old ones are deleted only with `ALL_DATABASES=1` (`make phoenix-purge ALL_DATABASES=1`, which takes every database's projects with them).
+- **The review datasets** carry the database in Argilla, and a dataset pushed under the bare name is left where it is: with its verdicts pulled before the upgrade (step 1), push again (`make review-push-*`).
+- **Destructive targets ask for the database.** `schema-down`, `schema-reset`, `wipe`, `delete`, `delete-derived`, `topics-delete`, an unnarrowed `*-rerun` and `archive-purge` with `TABLE`, `ALL` or `DAYS` refuse unless `CONFIRM=<database>`, and a restore is `make restore-documents AT=`, which puts back only the deletions it names.
+- **A deletion keeps no orphan.** `make delete` and `make delete-derived` take every question resting on the document, a two-document question included.
+- **Drains exit with a reason**: 0 done, 3 a row failed, 75 stopped (an outage, `SPEND_CAP`, a model that finds nothing, a signal). `make corpus` stops at the first non-zero exit, and on the go-live profile it runs as `make corpus-hosted`, which a systemd unit or a launchd daemon can supervise ([After a stop](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#after-a-stop)).
+- **Two extraction drains** may run side by side, and no more ([Scaling](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#scaling)).
+- **The go-live conditions** that still hold are in [Go-live deployment](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#go-live-deployment), and those this release lifts are below.
+
+#### 7. Deployment conditions this release lifts
+
+The final review's go-live gate made these conditions of a deployment. Each
+one's fix ships in v0.5.2, so it has left [Go-live deployment](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#go-live-deployment).
+
+| Item | The condition was | What lifts it |
+|---|---|---|
+| C-001 | Do not apply v0.5.1's lower digest floor to stored data | A re-chunk or re-extraction keeps the facts and passages that come back identical and rejects the questions on a changed one as `source_changed` instead of deleting them. On a copy of the reviewed build, `make extract-digests` at 500 characters digested 255 passages and left every atomic fact and every question's id and status as they were |
+| C-024 | `TOPIC_NUM_TOPICS=40` caps the topics, and with them the questions a run can write | The ceiling ships at 300 a language and topics are named 25 to a call; a synthetic language of 10,000 passages fits 250 topics, every one named |
+| C-058 | No refit or topic delete while a question drain runs | A fit request, `DELETE /topics` and `make topics-delete` refuse while a topic holds a live question claim (409 `questions_running`, or exit 1) |
+| C-059 | The workbook says that the judge's figures are not a quality estimate | The judged sample is drawn from each stratum in proportion to its size, from the released questions once a release exists, and the Summary says its counts are not a quality estimate |
+| C-066 | Export a large corpus with `make questions-export`, never through the pages | The workbook is written as it is read, from server-side cursors, in openpyxl's write-only mode: an export of 70,000 questions with their citations passes in a test, and a sheet past Excel's row limit goes on in another |
+| C-072 | `HF_HUB_OFFLINE=1` with a filled model cache | `make corpus-hosted` runs with `HF_HUB_OFFLINE=1` and refuses, before it detaches, a cache missing an encoder at its pinned commit or Docling's weights |
+| C-075 | Stop the workers and drains before `make schema` | Each migration runs in its own transaction under a 5-second lock timeout and a 10-minute statement timeout, so a busy table fails the migration rather than queueing every worker behind it, and `make upgrade` stops the workers first |
+| C-076 | Before ingest, list the page counts and split or try first any document far above 139 pages | `PARSING_MAX_PAGES` (180) refuses a longer document before conversion, naming its pages; `make parse-retry` returns it |
+| C-078 | Run `make confidence-recalibrate` only with the question drains stopped | It reads without a lock and writes back in batches of 300, each row guarded by the scores it read; a row changed meanwhile is left for the next run |
+| C-079 | No `make up` or reboot during a drain, and the `*-retry` targets after any restart | A worker told to stop finishes its row, or gives it back at a second signal or at its stage's grace, and exits 75; compose waits longer than that grace. `make corpus-hosted` resumes a stopped run and returns its failed rows |
+| C-080 | Give the VM at least the compose limits, or stop the unused services | Argilla, Redis, Elasticsearch, Filebeat, Grafana and Adminer sit under profiles, and the go-live `make up` starts eleven services ([Profiles](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#profiles)) |
+| C-086 | Check free space and prune dangling images before every rebuild | `make upgrade` checks `UPGRADE_FREE_GB` (20) in the engine, builds, and prunes what the build orphaned before it migrates |
+| C-088 | `LITELLM_LOCAL_MODEL_COST_MAP=true` in the deployment's environment | Committed in `backend.env` |
+| C-102 | Before the first customer workbook, say that a follow-up's earlier turns and a row's location must be looked up | The Questions sheet gives each row its earlier turns and its source. Read blind, 35 of 40 released rows stand on their own (bar 34) |
+| C-103 | Set a trace retention at `make up` for a customer corpus | `make up` sets Phoenix's default trace retention to `PHOENIX_TRACE_RETENTION_DAYS`. It was not checked against a running Phoenix: read what `make up` prints |
+| C-107 | Ingest only documents the customer controls, as for C-106, until hidden text is flagged | Text no reader sees (render mode 3, fully transparent, under 2 points, white on bare paper) is dropped from a page whose other text paints ink: 2 of 80 PDFs change, both by diagram labels under 2 points |
+| C-110 | Pin the parse dependencies and replay a sample after any bump | `make test-golden` converts and chunks pages of the shop corpus, German and English, and a price list made in the test, against stored snapshots |
+| C-112 | Pin the embedding libraries for the go-live corpus | Every Hugging Face load names its pinned commit, and a nightly job fetches the weights at those commits and runs the real-model tests offline, failing where they skipped |
+| C-114 | Bulk loads go through the host, not the Upload page | `make ingest DIR=` loads a folder from the host, and the Upload page refuses more than 20 files or 200 MB at once, naming it |
+| C-117 | Fill the model cache once, keep `HF_HUB_OFFLINE=1`, and record the revisions | `EMBEDDING_MODEL_REVISION`, `NLI_MODEL_REVISION` and `QA_MODEL_REVISION` pin each encoder, fixed beside its model id, and every load passes them |
+| C-118 | A purge cadence in the runbook, run per database | `make archive-purge` deletes in committed batches of 10,000 rows, only this database's, and `make doctor` prints the archive's size ([Deleting things](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#deleting-things)) |
+| C-119 | No stored overrides on the go-live database, or check `make settings` after every upgrade | Every stage checks the stored rows against the catalogue when it builds: a row the catalogue refuses, or a retired name, stops that stage naming it, and an override is warned about |
+| C-123 | Read the audit's output by hand before go-live and at each upgrade | `configs/audit-accepted.txt` lists each accepted advisory with its reason and a review-by date, and `make audit` fails on any other and on a passed date |
+| C-201 | A database password without URL-reserved characters | `make doctor` and `make corpus-hosted` refuse an `APP_DB_PASSWORD` holding `@ / : # ? %`, naming it |
+| C-219 | After any model change, a preflight log must show a price for each role | A drain with `SPEND_CAP` set refuses a model litellm cannot price, naming it, and an unpriced call is logged as one |
+| C-253 | Build images locally only and never push them | `.dockerignore` lets in only what the three Dockerfiles copy: no workbook, document, `.env` or key reaches a build |
+| C-295 | Choose the embedding model before go-live and change it only through a migration and a full re-embed | `EMBEDDING_MODEL`, `NLI_MODEL` and `QA_MODEL` are fixed: set in `backend.env` beside their commits, and a stored row for one stops every stage naming the `DELETE` that removes it. A new embedding model still means a migration and a full re-embed |
+| C-299 | Keep `MAX_FILE_SIZE_MB` at or below its shipped 100 | `MAX_FILE_SIZE_MB` is bounded at 150, what the API's 512 MB holds whole, and the API refuses a PDF of more than `PARSING_MAX_PAGES` pages or one read past `PARSING_TIMEOUT_SECONDS`, naming the setting |
+| C-416 | Before ingest, list the currency codes in the corpus's tables, and ship the currency fix first beyond EUR, USD, GBP and CHF | A currency is any ISO 4217 code or currency sign beside a number, or the language's own word for one |
 
 ### Upgrading to v0.5.1
 

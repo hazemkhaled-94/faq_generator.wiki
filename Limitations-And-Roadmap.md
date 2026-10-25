@@ -106,9 +106,10 @@ the bars are in [Measurements](Measurements#the-v044-bars). In short:
   *this* standing for an *if* clause, is still refused: it needs coreference
   that weighs competing antecedents.
 - Text nested inside a picture still reaches no passage.
-- Pillow stays at 12.3.0: GitHub's Dependabot alerts on it are fixed only in
-  Pillow 13, which no released Docling allows, and each is accepted as
-  unreachable from the PDF parse until one does.
+- Pillow was held at 12.3.0 with its advisories accepted, until v0.5.2
+  shipped Pillow 13.0.0 with Docling 2.142.1, which fixes them. What the
+  audit still accepts, filelock 3.32.7's three advisories until 2026-11-30,
+  is in `configs/audit-accepted.txt`.
 - The rest, each with its reason, is in the *Deferred* table of
   `docs/bugs.md`.
 

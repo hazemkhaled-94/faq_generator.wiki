@@ -101,8 +101,10 @@ unit a fact cites.
 | `question_status`, … | Question generation's queue |
 | `corpus_passages`, `corpus_vocabulary`, `passages_without_topics` | What the fit was over |
 
-`passage_topics` holds one row per passage-topic pair above
-`TOPIC_MIN_WEIGHT`, with the weight constrained to `(0, 1]`.
+`passage_topics` holds one row per passage-topic pair whose weight is at
+least `TOPIC_RELATIVE_WEIGHT` times the passage's strongest (since v0.5.2;
+`TOPIC_MIN_WEIGHT`, an absolute floor, before), with the weight constrained
+to `(0, 1]`.
 
 The **dominant** topic — a passage's highest weight — is derived, not stored.
 It is declared once beside the table rather than in either service, because

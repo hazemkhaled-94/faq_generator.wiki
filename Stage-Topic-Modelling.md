@@ -138,8 +138,11 @@ on them across a refit: it is carried by the passages a topic holds (step 8).
 
 One more walk. Everything the rest of the service needs comes out of it:
 
-- **Memberships.** Every topic whose weight is strictly above
-  `TOPIC_MIN_WEIGHT`, **clamped to 1.0**. Since v0.4.4 the projection is
+- **Memberships.** Every topic whose weight is at least
+  `TOPIC_RELATIVE_WEIGHT` times the passage's strongest, which is always
+  kept, **clamped to 1.0**. Until v0.5.2 the floor was an absolute weight,
+  `TOPIC_MIN_WEIGHT`, which kept weak memberships that bound unrelated
+  passages: 3.7 topics a passage on the reviewed build. Since v0.4.4 the projection is
   reseeded for each passage, so its weights depend on its own vector alone,
   not on how many passages were scored before it. The clamp is not cosmetic: gensim
   returns float32, and a distribution's last member can round to 1.0000001,
@@ -303,7 +306,7 @@ force. There is no partial refit to reach for.
 | `TOPIC_PASSES` | Times the factorisation walks the corpus |
 | `TOPIC_RANDOM_STATE` | Seed of the first of the fit's eight draws. Fixed on purpose |
 | `TOPIC_TOP_TERMS` | Terms stored as a topic's signature |
-| `TOPIC_MIN_WEIGHT` | Smallest membership weight stored, exclusive. In `(0, 1)` |
+| `TOPIC_RELATIVE_WEIGHT` | The share of a passage's strongest membership weight another must reach to be stored. In `(0, 1)`. It replaced `TOPIC_MIN_WEIGHT` in v0.5.2; a row stored under the old name stops the topic stage, naming the new one, and a refit (`make topics-discover`) applies it to stored memberships |
 | `TOPIC_NO_BELOW` | Drop a term in fewer than this many passages |
 | `TOPIC_NO_ABOVE` | Drop a term in more than this share. In `(0, 1]` |
 
@@ -335,8 +338,12 @@ overlap.
 topics, or a reference dataset's topic weighting moves under its own feet
 between releases.
 
-**`TOPIC_MIN_WEIGHT`.** With no floor, `passage_topics` fills with rows
-that are almost all noise.
+**`TOPIC_RELATIVE_WEIGHT`.** With no floor, `passage_topics` fills with rows
+that are almost all noise, and an absolute floor keeps the weak memberships
+that bind unrelated passages. A share of the passage's strongest raised the
+agreement of passages with their topic's centroid from 0.258 to 0.486
+(German) and from 0.273 to 0.553 (English) on the reviewed build, and held at
+0.4 and 0.6 and on the shop corpus.
 
 **`TOPIC_NO_ABOVE`.** Lowering it **does not clean up a noisy fit**. Swept
 across its range: below about half the corpus the widespread *real* terms go

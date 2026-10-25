@@ -226,11 +226,12 @@ until somebody asks.
 ## Can I scale the workers?
 
 Yes — each claims one row with `FOR UPDATE SKIP LOCKED`, so two workers never
-take the same row.
+take the same row. Extraction runs at most two, the number its duplicate lock
+was measured with (v0.5.2).
 
 ```bash
 export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
-podman compose up -d --scale extract-worker=4
+podman compose up -d --scale extract-worker=2
 ```
 
 **Scale extraction first**, and remember the limit is usually the **served

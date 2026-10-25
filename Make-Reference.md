@@ -24,7 +24,7 @@ is safe to run twice.
 |---|---|
 | `make setup` | Write `.env` and `configs/env/provider.env`, and generate a password for every placeholder |
 | `make install` | The Python dependencies, the spaCy pipelines and Docling's weights. The weights come through the container engine, so it needs the engine running and the `.env` `make setup` writes; `make install-python` is the host-only half |
-| `make doctor` | Check the tools and the configuration, check that the API serves the settings this checkout defines (an older build lacks some), then **ask every model a stage calls one question**, the judge only while the assessment is on |
+| `make doctor` | Check the tools and the configuration, check that the API serves the settings this checkout defines (an older build lacks some), then **ask every model a stage calls one question**, the judge only while the assessment is on. Since v0.5.2 it also checks the model split, the stored settings against the catalogue, the pinned encoders and Docling's weights in the cache, the database password, a checkout or secrets file in a synced folder, lists every name `.env` sets over a committed file, and prints the archive's size |
 | `make dev` | Certificates, every service, the schema and the Grafana grants |
 
 `setup` is safe to run twice: it replaces `change_me_*` placeholders and
@@ -63,7 +63,7 @@ order somebody runs them, and none can do anything those cannot.
 | Target | Does |
 |---|---|
 | `make all` | Bring the stack up, wait for Dagster to list the corpus job, and launch it. It only queues: the container workers drain every stage but the topic fit |
-| `make corpus` | Every stage but the topic fit, drained on the host in order — with the bridge pass for the topics holding no bridge after extraction — then the release draw and the judge, stopping at the first failure. For developing a stage. Incremental: a stage with nothing queued costs one call. The release draw is not: `questions-balance` re-checks every accepted question with the gates that need no model, then asks the verifier whether each released question and its nearest released neighbour want one answer, in up to three rounds that each draw again over the twins found, and since v0.4.3 a fourth that only drops the twins the last draw still holds, on every run. Says how many passages are in no topic |
+| `make corpus` | Every stage, the topic fit included since v0.5.2 where a language holds passages and no live fit, drained on the host in order — with the bridge pass for the topics holding no bridge after extraction — then the release draw and the judge, stopping at the first failure. For developing a stage. Incremental: a stage with nothing queued costs one call. The release draw is not: `questions-balance` re-checks every accepted question with the gates that need no model, then asks the verifier whether each released question and its nearest released neighbour want one answer, in up to three rounds that each draw again over the twins found, and since v0.4.3 a fourth that only drops the twins the last draw still holds, on every run. Says how many passages are in no topic |
 | `make pipeline-status` | Where the corpus has got to, every stage in one call |
 | `make services` | Every container, whether it is listening, and where to open it |
 | `make open` | The same, and open the application |
@@ -132,7 +132,7 @@ which needs a build and a run compose has no equivalent of.
 | `make logs-shipper` | The log shipper, **when Grafana shows nothing** |
 | `make logs-retention` | Not a follow: sets how long Elasticsearch keeps them. **Run once**, against a running stack |
 | `make logs-prune` | Not a follow: deletes the log files nothing has written to for `LOGS_KEEP_DAYS`, on the `logs` volume and in `./logs` |
-| `make logs-wipe` | Not a follow: deletes every `qa-logs*` data stream and every log file. Stops unless Elasticsearch acknowledges the delete or holds no stream. What `make wipe` runs |
+| `make logs-wipe` | Not a follow: deletes this database's log lines (every line carries `db` since v0.5.2) and leaves the shared files; `ALL_DATABASES=1` deletes every `qa-logs*` data stream and every log file. Stops unless Elasticsearch acknowledges the delete or holds no stream. What `make wipe` runs |
 
 ```bash
 make logs-retention                        # LOGS_RETENTION_DAYS in Elasticsearch
@@ -208,7 +208,7 @@ there is no single topic to start, stop or refit.
 
 | Target | Does |
 |---|---|
-| `make topics-discover` | Ask for a fit over the whole corpus, and run it. Neither `make corpus` nor the corpus job does |
+| `make topics-discover` | Ask for a fit over the whole corpus, and run it. The corpus job does not; `make corpus` runs it as `ENSURE=1`, which fits only where a language holds passages and no live fit |
 | `make topics` | Run any queued fit here, in the foreground |
 | `make topics-status` | The topics held, any queued fit, and how many passages are in no topic |
 | `make topics-stop` | Withdraw a queued fit |
@@ -403,9 +403,9 @@ Documents are ingestion's, not a stage's.
 | Target | Does |
 |---|---|
 | `make documents` | List every document with its parse state |
-| `make delete SHA=<sha256>` | Delete a document and everything derived from it. A question that also rests on another document stays, rejected as `source_changed`. Then, since v0.2.2, `extract-dedup` over the whole corpus, which gives back a fact another document repeats and had refused as a duplicate of this one's. If that fails, the document is already gone: run `make extract-dedup`. Since v0.3.1 it refuses before it deletes while `extract-worker` runs |
+| `make delete SHA=<sha256>` | Delete a document and everything derived from it. Since v0.5.2 every question resting on it goes, one that also rests on another document included, and it refuses unless `CONFIRM` names the database. Then, since v0.2.2, `extract-dedup` over the whole corpus, which gives back a fact another document repeats and had refused as a duplicate of this one's. If that fails, the document is already gone: run `make extract-dedup`. Since v0.3.1 it refuses before it deletes while `extract-worker` runs |
 | `make delete-derived SHA=<sha256>` | Delete its passages, and with them their memberships, the facts and questions resting on them alone, follow-ups and assessments. Then the same replay as `make delete` |
-| `make wipe` | Every document, the topics, and the four services that describe them. Waits 5 seconds first |
+| `make wipe` | Every document, the topics, and this database's share of the four services that describe them. Refuses unless `CONFIRM` names the database (v0.5.2), and asks each running service first (`make wipe-preflight`) |
 | `make wipe-all` | The same, then the archive. The one command for "leave nothing" |
 | `make wipe KEEP=golden,runs` | Spare the Phoenix datasets and the Dagster run history |
 
@@ -431,7 +431,7 @@ dropping them.
 | Target | Does |
 |---|---|
 | `make archive` | What is held, by table, with its age and what it costs |
-| `make restore-documents` | Without `SINCE`, when each deletion happened. With `SINCE=<time>`, put back every row and object archived from then on, topics included. Run it before `archive-purge` |
+| `make restore-documents` | Without `SINCE`, when each deletion happened. With `SINCE=<time>`, list the deleting transactions from then on; with `AT=<archived_at>` (v0.5.2), put back only those, leaving settings and prompts out unless `TABLES` names them. Run it before `archive-purge` |
 | `make archive-purge` | The second deletion. **This one is final** |
 
 ```bash
@@ -482,7 +482,7 @@ order.
 | `make review-push-topics` / `review-pull-topics` | The same, for every topic label |
 | `make review-push-questions` / `review-pull-questions` | The same, for questions |
 | `make review-status` | How much has been looked at |
-| `make review-delete` | Delete the three review datasets: facts, topic labels and questions. A dataset under another name is left. **Irreversible** — pull first. What `make wipe` runs |
+| `make review-delete` | Delete this database's three review datasets: facts, topic labels and questions, each named with the database since v0.5.2. A dataset under another name, another database's included, is left. **Irreversible** — pull first. What `make wipe` runs |
 | `make review-push-questions IDS=…` | Push exactly those question ids instead of a sample |
 | `make review-all` | Every row of every kind still to review, each in its own dataset. Argilla then holds the corpus rather than a draw from it — `make review` is the sample |
 | `make eval-upload` | Put the golden cases in Phoenix |
@@ -504,7 +504,7 @@ see [The Assessment Phase](The-Assessment-Phase).
 |---|---|
 | `make phoenix-projects` | What Phoenix holds, changing nothing |
 | `make phoenix-prune` | Delete the projects in which no work happened. **Irreversible**, and asks nothing first: it names at most 25 of the projects it takes, then deletes them |
-| `make phoenix-purge` | Delete **every** project but `default`, whatever it holds, and every dataset. What `make wipe` runs, and what `prune` will not do |
+| `make phoenix-purge` | Delete every project of this database (named `<name>__<database>` since v0.5.2; `ALL_DATABASES=1` takes every database's and those filed before) but `default`, whatever it holds, and its datasets. What `make wipe` runs, and what `prune` will not do |
 | `make phoenix-purge KEEP=golden` | The same, but leave the datasets and their experiments |
 | `make dagster-wipe` | Every run Dagster remembers, and the event log under each |
 
@@ -602,6 +602,29 @@ up is one nobody chose.
 difference is where it runs: `corpus` drains on the host in this terminal,
 `pipeline` in the container workers as a run with a materialisation and a
 check per stage, which survives the terminal closing.
+
+## New in v0.5.2
+
+| Target | What it does |
+|---|---|
+| `make corpus-hosted` | `make corpus` on the host, detached and supervised: a process group of its own, recorded with its database in `logs/corpus-hosted.pid`, its log in `logs/corpus-hosted.log`. A second start is refused, and a start after a stop resumes the run and its spend. The go-live way to run the model stages |
+| `make corpus-hosted-stop` | Stop the hosted run: the drain in hand finishes its row or gives it back, and what is left is killed after 300 seconds. The run stays resumable |
+| `make upgrade` | Check the engine has `UPGRADE_FREE_GB` free, build, prune what the build orphaned, stop the workers, `make schema`, `make up`, stopping at the first step that fails |
+| `make backup DIR=<dir>` | Dump the application, SeaweedFS, Phoenix and Dagster databases and copy every object with a manifest; Argilla's database only with `ARGILLA=1` |
+| `make restore-backup DIR=<dir> CONFIRM=<database>` | Put one database and its own objects back, checked against the manifest |
+| `make restore-backup-stack DIR=<dir> CONFIRM=stack` | Put the whole stack back; refuses while more than one application database exists unless `ALL_DATABASES=1` |
+| `make s3-prefix` | Copy the objects this database's rows name from before keys carried the database under its prefix, never over one it holds. Once per database |
+| `make wipe-preflight` | Ask Phoenix, Argilla, Elasticsearch and Dagster, each only while it runs, before a wipe deletes anything |
+| `make extract-digests` | Digest the passages that finished without a digest, and those above `EXTRACTION_DIGEST_MIN_CHARS` that hold none |
+| `make topics-name` | Name the topics a fit left unnamed, without a refit |
+| `make estimate` | Time, model calls and spend of the rows still to do, stage by stage; `DRAINS=questions=2,extract=2` divides the time |
+| `make ingest DIR=<dir>` | Load every PDF of a folder from the host, one line a file; the Upload page refuses more than 20 files or 200 MB |
+| `make test-golden` | Convert and chunk real pages through Docling and the chunker against stored snapshots; `make golden-refresh` writes them again after a pin moves |
+| `make phoenix-retention` | Set Phoenix's default trace retention to `PHOENIX_TRACE_RETENTION_DAYS` again; `make up` sets it |
+
+Every target that destroys data in a database refuses unless
+`CONFIRM=<database>` names the database it resolves to, and an
+`APP_DB_NAME` exported in the shell is honoured over `deployment.env`.
 
 ## Known edges
 
