@@ -282,7 +282,7 @@ make topics-visualise   # write each language's page to ./topics/
 make topics-render      # redraw each language's page from its stored model
 make topics-stop
 make topics-retry
-make topics-delete
+make topics-delete CONFIRM=<database>
 ```
 
 `make topics-discover` and `make topics` refuse while `topic-worker` runs, and

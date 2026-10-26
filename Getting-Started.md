@@ -224,7 +224,7 @@ See [Frontend Guide](Frontend-Guide).
 
 ### From a terminal
 
-A file gets in with `curl -F file=@guide.pdf http://localhost:8000/documents`
+A file gets in with `curl -H "X-API-Token: $API_TOKEN" -F file=@guide.pdf http://localhost:8000/documents`
 (the port is `BACKEND_PORT`), which answers with the outcome, `stored` the
 first time, and the file's `sha256`. Then:
 

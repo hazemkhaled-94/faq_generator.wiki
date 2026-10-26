@@ -24,7 +24,7 @@ is safe to run twice.
 |---|---|
 | `make setup` | Write `.env` and `configs/env/provider.env`, and generate a password for every placeholder |
 | `make install` | The Python dependencies, the spaCy pipelines and Docling's weights. The weights come through the container engine, so it needs the engine running and the `.env` `make setup` writes; `make install-python` is the host-only half |
-| `make doctor` | Check the tools and the configuration, check that the API serves the settings this checkout defines (an older build lacks some), then **ask every model a stage calls one question**, the judge only while the assessment is on. Since v0.5.2 it also checks the model split, the stored settings against the catalogue, the pinned encoders and Docling's weights in the cache, the database password, a checkout or secrets file in a synced folder, lists every name `.env` sets over a committed file, and prints the archive's size |
+| `make doctor` | Check the tools and the configuration, compare the settings the api serves with the checkout's (a warning when the api is down), the model split, the stored settings against the catalogue, and the pinned models and Docling's weights in the cache, failing on one missing or holding no weights with `HF_HUB_OFFLINE=1` or `HOST_RUNNER=1` and warning otherwise, then ask every model one question. Lists every name `ENV_FILE` sets over `backend.env` or `deployment.env`, and the file. Warns when the checkout or `ENV_FILE` sits in a synced folder, and fails on an `APP_DB_PASSWORD` a connection string cannot hold, and print the archive's estimated rows and size (`python -m archive.run --size`) |
 | `make dev` | Certificates, every service, the schema and the Grafana grants |
 
 `setup` is safe to run twice: it replaces `change_me_*` placeholders and
@@ -63,7 +63,7 @@ order somebody runs them, and none can do anything those cannot.
 | Target | Does |
 |---|---|
 | `make all` | Bring the stack up, wait for Dagster to list the corpus job, and launch it. It only queues: the container workers drain every stage but the topic fit |
-| `make corpus` | Every stage, the topic fit included since v0.5.2 where a language holds passages and no live fit, drained on the host in order — with the bridge pass for the topics holding no bridge after extraction — then the release draw and the judge, stopping at the first failure. For developing a stage. Incremental: a stage with nothing queued costs one call. The release draw is not: `questions-balance` re-checks every accepted question with the gates that need no model, then asks the verifier whether each released question and its nearest released neighbour want one answer, in up to three rounds that each draw again over the twins found, and since v0.4.3 a fourth that only drops the twins the last draw still holds, on every run. Says how many passages are in no topic |
+| `make corpus` | Every stage, drained on the host in order, stopping at the first drain that exits non-zero (3 a failed row, 75 a drain that stopped itself). Names the database first, the one `APP_DB_NAME=` on its command line gives or else the files', and gives every drain that name, `HF_HUB_OFFLINE=1` and one spend ledger, so `SPEND_CAP` holds for the whole run and not for each drain. The topics are fitted between extraction and the bridge pass only when a language holds passages and no topic or its topics no longer fit them, and the run stops if a language still has none; the bridge pass for the topics holding none follows, then the release draw and the judge. A parse or chunk stage whose container worker runs (`parse-worker`, `chunk-worker`) is waited for until that worker has emptied its queue, not drained beside it, which is how the two workers the go-live `make up` starts are met; every model stage refuses beside its worker (`extract-worker`, `topic-worker`, `question-worker`, `assess-worker`), so stop those in development first. `RESUME=1` keeps the ledger and first returns every stage's failed rows to the queue, which is what a run killed mid-row left. Incremental up to the release: a stage already done queues and claims nothing, but the release draw runs again over every accepted question and asks the verifier about each released question and its nearest released neighbour, in up to three rounds that each draw again over the twins found, and a fourth that only drops the twins the last draw still holds, because those verdicts are not stored; it stops before the judge when the verifier does not answer |
 | `make pipeline-status` | Where the corpus has got to, every stage in one call |
 | `make services` | Every container, whether it is listening, and where to open it |
 | `make open` | The same, and open the application |
@@ -113,11 +113,11 @@ which needs a build and a run compose has no equivalent of.
 | `make dev` | Generate certificates, start every service, wait for PostgreSQL (at most 60 seconds since v0.4.4, then it says so and stops), create the schema, then the grants `make up` makes. **The one command a first run needs** |
 | `make install` | `make install-python`, then `make docling-weights` |
 | `make install-python` | Install the dependencies and download the spaCy pipelines `NLP_MODELS` names, trying each up to three times, on the host alone. What CI's setup runs |
-| `make docling-weights` | Download Docling's weights into the `models` volume parse-worker reads, through chunk-worker, building the image if there is none yet. Fetches nothing already cached |
+| `make docling-weights` | Download Docling's weights into the `models` volume parse-worker reads offline. Needs the container engine; fetches nothing already cached. `HOST=1` fetches them into the host's own Hugging Face cache instead, which `make doctor`, the hosted run's preflight and a host drain read |
 | `make up` | Start services, then grant Grafana's reader the five Phoenix tables the run dashboard queries, once Phoenix has made them |
 | `make grafana-grants` | Those grants alone. Safe to run again |
 | `make down` | Stop services, **keep data**, and remove dangling images |
-| `make down-volumes` | Stop services and **delete all data** |
+| `make down-volumes CONFIRM=all-volumes` | Stop services and **delete all data**: every database's volumes on the stack. Refuses without `CONFIRM=all-volumes` on the command line |
 | `make certs` | Generate the TLS certificates Elasticsearch needs |
 | `make prune` | Remove dangling container images |
 
@@ -132,7 +132,7 @@ which needs a build and a run compose has no equivalent of.
 | `make logs-shipper` | The log shipper, **when Grafana shows nothing** |
 | `make logs-retention` | Not a follow: sets how long Elasticsearch keeps them. **Run once**, against a running stack |
 | `make logs-prune` | Not a follow: deletes the log files nothing has written to for `LOGS_KEEP_DAYS`, on the `logs` volume and in `./logs` |
-| `make logs-wipe` | Not a follow: deletes this database's log lines (every line carries `db` since v0.5.2) and leaves the shared files; `ALL_DATABASES=1` deletes every `qa-logs*` data stream and every log file. Stops unless Elasticsearch acknowledges the delete or holds no stream. What `make wipe` runs |
+| `make logs-wipe` | Not a follow: delete this database's log lines (every line carries a `db` field), and leave the shared log files. `ALL_DATABASES=1` deletes every `qa-logs*` data stream and empties every log file, which the running services go on writing. Stops unless Elasticsearch acknowledges the delete or holds no stream. What `make wipe` runs |
 
 ```bash
 make logs-retention                        # LOGS_RETENTION_DAYS in Elasticsearch
@@ -161,7 +161,12 @@ There is **no `pipeline-start`**: `make pipeline` is the better one for a
 terminal, because it starts each stage *and waits for it to drain* before
 the next, which is the whole difficulty. It and the Run button ask Dagster to
 hold that wait while the container workers drain; `make corpus` holds it in
-the shell and drains on the host. See
+the shell and drains on the host. A parse or chunk stage whose container
+worker runs is waited for until that worker has emptied its queue instead
+(`WAIT=1`, which `make corpus` gives every drain), where the worker serves the
+run's database: compose starts it on the files' `APP_DB_NAME`, and a run on
+another database refuses with 3, naming both (v0.5.2). A model stage still
+refuses beside its worker. See
 [API Reference](API-Reference#the-corpus-as-one-thing).
 
 ## The five verbs every stage answers
@@ -208,14 +213,14 @@ there is no single topic to start, stop or refit.
 
 | Target | Does |
 |---|---|
-| `make topics-discover` | Ask for a fit over the whole corpus, and run it. The corpus job does not; `make corpus` runs it as `ENSURE=1`, which fits only where a language holds passages and no live fit |
+| `make topics-discover` | Ask for a fit over the whole corpus, and run it. The corpus job does not; `make corpus` runs it as `make topics-discover ENSURE=1`, which fits only when a language holds passages and no topic or its topics are stale, and otherwise drains a fit already queued, as the `topics-retry` of `make corpus RESUME=1` leaves one, rather than leave it pending |
 | `make topics` | Run any queued fit here, in the foreground |
 | `make topics-status` | The topics held, any queued fit, and how many passages are in no topic |
 | `make topics-stop` | Withdraw a queued fit |
 | `make topics-retry` | Return a failed fit to the queue |
 | `make topics-visualise` | Write each language's pyLDAvis page to `./topics/` |
 | `make topics-render` | Draw the figure again from the stored factorisation, without refitting. `CODE=de` for one language |
-| `make topics-delete` | Delete every topic and membership, any queued fit and the judge's verdicts on the topics. The figures and models go to the archive. Waits 5 seconds first |
+| `make topics-delete` | Delete every topic and membership, any fit queued or running, and the judge's verdicts on the topics. The figures and models go to the archive. Refuses unless `CONFIRM` names the database |
 
 ### Narrowing to one item
 
@@ -403,11 +408,11 @@ Documents are ingestion's, not a stage's.
 | Target | Does |
 |---|---|
 | `make documents` | List every document with its parse state |
-| `make delete SHA=<sha256>` | Delete a document and everything derived from it. Since v0.5.2 a question on a fact it removes goes, one written from two documents with either, a fact another document also cites stays with its question, it ends saying how many duplicate refusals lost their twin, and it refuses unless `CONFIRM` on the command line names the database. Then, since v0.2.2, `extract-dedup` over the whole corpus, which gives back a fact another document repeats and had refused as a duplicate of this one's. If that fails, the document is already gone: run `make extract-dedup`. Since v0.3.1 it refuses before it deletes while `extract-worker` runs |
-| `make delete-derived SHA=<sha256>` | Delete its passages, and with them their memberships, the facts and questions resting on them alone, follow-ups and assessments. Then the same replay as `make delete` |
-| `make wipe` | Every document, the topics, and this database's share of the four services that describe them. Refuses unless `CONFIRM` names the database (v0.5.2), and asks each running service first (`make wipe-preflight`) |
+| `make delete SHA=<sha256> CONFIRM=<database>` | Delete a document and everything derived from it. A question on a fact it removes goes, one written from two documents with either; a fact another document also cites stays, with its question. Refuses, deleting nothing, while `extract-worker` runs, which it does after `make up` or `make dev`: stop it first. Then `extract-dedup` over the whole corpus, which gives back a fact another document repeats and had refused as a duplicate of this one's. If that replay fails, the document is already gone: run `make extract-dedup`. The deletion ends with one line naming how many duplicate refusals lost the fact they repeated; after a deletion through the API or the UI the extraction worker re-decides them once its queue is empty, or `make extract-dedup` where none runs |
+| `make delete-derived SHA=<sha256> CONFIRM=<database>` | Delete its passages, and with them their memberships, the facts and questions resting on them alone, follow-ups and assessments. Refuses while `extract-worker` runs, as `make delete` does, then runs the same replay |
+| `make wipe` | Every document, the topics, then Phoenix, Argilla, the logs and Dagster, in that order, stopping at the first that fails: run it again once that service answers. Refuses unless `CONFIRM` names the database |
 | `make wipe-all` | The same, then the archive. The one command for "leave nothing" |
-| `make wipe KEEP=golden,runs` | Spare the Phoenix datasets and the Dagster run history |
+| `make wipe KEEP=golden,runs CONFIRM=<database>` | Spare the Phoenix datasets and the Dagster run history |
 
 The first two have a route, which does not run the replay: after a
 deletion through the API or the UI, run `make extract-dedup`. `wipe` runs
@@ -431,13 +436,13 @@ dropping them.
 | Target | Does |
 |---|---|
 | `make archive` | What is held, by table, with its age and what it costs |
-| `make restore-documents` | Without `SINCE`, when each deletion happened. With `SINCE=<time>`, list the deleting transactions from then on; with `AT=<archived_at>` (v0.5.2), put back only those, leaving settings and prompts out unless `TABLES` names them. Run it before `archive-purge` |
+| `make restore-documents` | Without `SINCE`, the 20 newest deleting transactions, and it exits 2, so make reports an error; an older start is read off `archived_rows`. With `SINCE=<time>`, list the deleting transactions from then on (exact `archived_at` each, tables and rows). With `AT=<archived_at>[,...]`, put back those deletions only; `service_settings` and `prompts` stay out unless `TABLES` names them. Run it before `archive-purge` |
 | `make archive-purge` | The second deletion. **This one is final** |
 
 ```bash
-make archive-purge TABLE=questions   # one table's rows
-make archive-purge DAYS=30           # everything archived before then
-make archive-purge ALL=1             # the whole thing, objects included
+make archive-purge TABLE=questions CONFIRM=<database>  # one table's rows
+make archive-purge DAYS=30 CONFIRM=<database>          # everything archived before then
+make archive-purge ALL=1 CONFIRM=<database>            # the whole thing, objects included
 ```
 
 `TABLE` is about rows, so it leaves the bucket alone — an archived upload
@@ -482,7 +487,7 @@ order.
 | `make review-push-topics` / `review-pull-topics` | The same, for every topic label |
 | `make review-push-questions` / `review-pull-questions` | The same, for questions |
 | `make review-status` | How much has been looked at |
-| `make review-delete` | Delete this database's three review datasets: facts, topic labels and questions, each named with the database since v0.5.2. A dataset under another name, another database's included, is left. **Irreversible** — pull first. What `make wipe` runs |
+| `make review-delete` | Delete this database's three review datasets: facts, topic labels and questions, each named with the database. A dataset under another name, another database's included, is left. **Irreversible** - pull first. What `make wipe` runs |
 | `make review-push-questions IDS=…` | Push exactly those question ids instead of a sample |
 | `make review-all` | Every row of every kind still to review, each in its own dataset. Argilla then holds the corpus rather than a draw from it — `make review` is the sample |
 | `make eval-upload` | Put the golden cases in Phoenix |
@@ -504,9 +509,9 @@ see [The Assessment Phase](The-Assessment-Phase).
 |---|---|
 | `make phoenix-projects` | What Phoenix holds, changing nothing |
 | `make phoenix-prune` | Delete the projects in which no work happened. **Irreversible**, and asks nothing first: it names at most 25 of the projects it takes, then deletes them |
-| `make phoenix-purge` | Delete every project of this database (named `<name>__<database>` since v0.5.2; `ALL_DATABASES=1` takes every database's and those filed before) but `default`, whatever it holds, and its datasets. What `make wipe` runs, and what `prune` will not do |
-| `make phoenix-purge KEEP=golden` | The same, but leave the datasets and their experiments |
-| `make dagster-wipe` | Every run Dagster remembers, and the event log under each |
+| `make phoenix-purge` | Delete **every** project of this database (names end in `__<database>`; `ALL_DATABASES=1` takes every database's and those filed before) but `default`, whatever it holds, and every dataset of this database. What `make wipe` runs, and what `prune` will not do |
+| `make phoenix-purge KEEP=golden CONFIRM=<database>` | The same, but leave the datasets and their experiments |
+| `make dagster-wipe` | The runs this database launched (the corpus job tags each with it), and the event log under each; untagged history stays. `ALL_DATABASES=1` takes every run Dagster remembers |
 
 A Phoenix project is created by whatever sends the first span to it and
 removed by nothing. While a project meant a run somebody asked for that was
@@ -542,7 +547,7 @@ calls too.
 | `make lint` | ruff check and format check |
 | `make format` | Apply every fix ruff can make |
 | `make typecheck` | pyright, at zero |
-| `make audit` | Known advisories, read from OSV (since v0.4.4; PyPI's service missed three Pillow advisories OSV lists), against both image locks and the host `poetry.lock`, torch and torchvision left out. Fails on one, after reading all three. Its scratch files live in a temporary directory. Linux only, as the nightly job runs it: on a Mac the `poetry.lock` leg fails on CUDA wheels with no macOS build |
+| `make audit` | Known advisories, read from OSV, against both image locks and the host `poetry.lock`, torch and torchvision left out. Fails on one, after reading all three, except an advisory listed in `configs/audit-accepted.txt` for that lock (`AUDIT_ACCEPTED=` names another file): each entry carries a reason and a review-by date, and a date that has come fails the audit before any lock is read. An accepted id that no lock it covers reports any more fails it too, named as no longer needed, so the list holds only what it hides. Its scratch files live in a temporary directory. Linux only, as the nightly job runs it: on a Mac the `poetry.lock` leg fails on CUDA wheels with no macOS build |
 | `make lint-imports` | The two architecture rules, as import-linter contracts |
 | `make deps` | A declared dependency nothing imports, and an import nothing declares |
 | `make lock` | Rewrite `backend/api/requirements.lock` and `frontend/requirements.lock`, resolved under the pins of `poetry.lock` in a throwaway container |
@@ -607,23 +612,23 @@ check per stage, which survives the terminal closing.
 
 | Target | What it does |
 |---|---|
-| `make corpus-hosted` | `make corpus` on the host, detached and supervised: a process group of its own, recorded with its database in `logs/corpus-hosted.pid`, its log in `logs/corpus-hosted.log`. A second start is refused, and a start after a stop resumes the run and its spend. The go-live way to run the model stages |
-| `make corpus-preflight` | What a hosted run proves before it starts: `HOST_RUNNER=1`, no model worker or Dagster container up, and the split, the database password and the Hugging Face cache with the Hub off |
-| `make corpus-database` | Print the database a corpus run acts on: `APP_DB_NAME` given or exported, else the files' |
-| `make corpus-hosted-stop` | Stop the hosted run: the drain in hand finishes its row or gives it back, and what is left is killed after 300 seconds. The run stays resumable |
-| `make upgrade` | Check the engine has `UPGRADE_FREE_GB` free, build, prune what the build orphaned, stop the workers, `make schema`, `make up`, stopping at the first step that fails |
+| `make corpus-hosted` | `make corpus` on the host, detached and supervised: `scripts/corpus-hosted.sh` runs it in a process group of its own, recorded with its database in `state/corpus-hosted.pid`, its log in `logs/corpus-hosted.log`; a second start is refused while a member of that group lives, and a start after a run that ended other than finished (a stop at `SPEND_CAP`, a signal, failed rows, a crash) resumes it on the database it records, keeping its spend; `RESET=1` starts a fresh run instead. The go-live profile's runner, and it needs `HOST_RUNNER=1`: it refuses without it, and a drain refuses a model role that is unset or resolves to Ollama. `make corpus-hosted SPEND_CAP=50` stops the whole run at USD 50. See [Go-live host](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#go-live-host) |
+| `make corpus-preflight` | What a hosted run proves before it starts, the detached one and a supervisor's alike: `HOST_RUNNER=1`, no model worker or Dagster container up (naming the `compose stop` that stops it), and the preflight of the split, the database password and the Hugging Face cache with the Hub off |
+| `make corpus-database` | Print the database a corpus run acts on, as `make corpus` resolves it: `APP_DB_NAME` given or exported, else the files' |
+| `make corpus-hosted-stop` | Stop the hosted run: TERM to its whole process group, so the drain in hand finishes its row or gives it back and exits 75, then KILL to what is left after 300 seconds, a model stage's grace and its give-back. The spend ledger and the pid file are kept, so the next `make corpus-hosted` resumes it |
+| `make upgrade` | Take a deployment to this checkout's code: check the engine has `UPGRADE_FREE_GB` free (20), build, prune the images the build orphaned, stop the workers, `make schema`, `make up`; stops at the first step that fails |
 | `make backup DIR=<dir>` | Dump the application, SeaweedFS, Phoenix and Dagster databases and copy every object with a manifest; Argilla's database only with `ARGILLA=1` |
-| `make restore-backup DIR=<dir> CONFIRM=<database>` | Put one database and its own objects back, checked against the manifest |
-| `make restore-backup-stack DIR=<dir> CONFIRM=stack` | Put the whole stack back; refuses while more than one application database exists unless `ALL_DATABASES=1` |
-| `make s3-prefix` | Copy the objects this database's rows name from before keys carried the database under its prefix, never over one it holds. Once per database |
-| `make wipe-preflight` | Ask Phoenix, Argilla, Elasticsearch and Dagster, each only while it runs, before a wipe deletes anything |
-| `make extract-digests` | Digest the passages that finished without a digest, and those above `EXTRACTION_DIGEST_MIN_CHARS` that hold none |
-| `make topics-name` | Name the topics a fit left unnamed, without a refit |
+| `make restore-backup DIR=<dir> CONFIRM=<database>` | Put one database back: `pg_restore` of the application database and its own objects (under its prefix), checked against the manifest. Leaves the shared stores (filer, Phoenix, Dagster, Argilla) and other databases' objects alone. Refuses while a worker runs and unless `CONFIRM` names the database. **Replaces the data** |
+| `make restore-backup-stack DIR=<dir> CONFIRM=stack` | Put the whole stack back: the five databases and every database's objects. Rolls back every other database too, so it refuses while more than one application database exists unless `ALL_DATABASES=1`. **Replaces the data of the stack** |
+| `make s3-prefix` | Copy the objects a store holds from before keys carried the database's name under this database's prefix. Once per database that used the store. Copies only the objects this database's rows name, never over an object it already holds, never moves |
+| `make wipe-preflight` | Read only: authenticates to Phoenix, Argilla and Elasticsearch and asks the Dagster webserver, each only while its service runs (a store that is down is named, and `make wipe` skips its step with the same note), and names every store that refuses with the setting to check. What `make wipe` runs after the `CONFIRM` check and before it deletes anything |
+| `make extract-digests` | Give a summary and an outline to the passages that finished without them because the digest model failed or its provider refused them, and to those above `EXTRACTION_DIGEST_MIN_CHARS` that hold none, which is how a lowered floor reaches stored passages. Calls the digest model once per such passage and writes nothing else; a passage that fails again keeps its note. `make corpus` runs it after `extract` |
+| `make topics-name` | Name the topics a fit left unnamed, off the stored fit and without re-fitting. A topic with a name is left as it is |
 | `make estimate` | Time, model calls and spend of the rows still to do, stage by stage; `DRAINS=questions=2,extract=2` divides the time |
 | `make ingest DIR=<dir>` | Load every PDF of a folder from the host, one line a file; the Upload page refuses more than 20 files or 200 MB |
-| `make test-golden` | Convert and chunk real pages through Docling and the chunker against stored snapshots; `make golden-refresh` writes them again after a pin moves |
+| `make test-golden` | Real PDFs, two of the shop corpus and one made in the test, through the real converter and chunker, against the snapshots in `tests/golden/snapshots`: text, heading trail, pages and table size. Slow, offline from the weight cache, and fails rather than skips where a weight is missing. `make test` leaves it out |
 | `make docling-weights HOST=1` | Fetch Docling's weights into the host's own Hugging Face cache, which `make doctor`, the hosted run's preflight and a host drain read; without `HOST=1`, into the containers' `models` volume as before |
-| `make phoenix-retention` | Set Phoenix's default trace retention to `PHOENIX_TRACE_RETENTION_DAYS` again; `make up` sets it |
+| `make phoenix-retention` | Set Phoenix's default trace retention policy to `PHOENIX_TRACE_RETENTION_DAYS` days (30 where unset), so a prompt, which is a passage of a customer's document, is not kept for ever. Run by `make up` and `make dev` |
 
 Every target that destroys data in a database refuses unless
 `CONFIRM=<database>` on the command line names the database it resolves to,

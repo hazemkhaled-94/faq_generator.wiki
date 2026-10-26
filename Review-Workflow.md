@@ -45,19 +45,19 @@ Which is why `ARGILLA_API_URL` is the **host's** address.
 ## Using it
 
 ```bash
-make review-push-facts       # a sample, spread over the verdicts
-make review-pull-facts       # write the submitted verdicts back
+make review-push-facts                   # a sample, spread over the verdicts
+make review-pull-facts                   # write the submitted verdicts back
 make review-push-topics
 make review-pull-topics
-make review-push-questions   # a sample, spread over the gates
-make review-push-questions IDS=12,34,56   # exactly these: the Assessment page's disagreements
+make review-push-questions               # a sample, spread over the gates
+make review-push-questions IDS=12,34,56  # exactly these: the Assessment page's disagreements
 make review-pull-questions
-make review-status           # how much has been looked at, and who agreed
+make review-status                       # how much has been looked at, and who agreed
 
-make review                  # push both samples and every topic in one go
-make review-all              # every row of every kind still to review, not a sample
-make pull                    # pull all three back
-make review-delete           # delete the three review datasets, and no other
+make review                              # push both samples and every topic in one go
+make review-all                          # every row of every kind still to review, not a sample
+make pull                                # pull all three back
+make review-delete CONFIRM=<database>    # delete the three review datasets, and no other
 ```
 
 ### A sample, or the corpus

@@ -126,9 +126,9 @@ Two runs sharing a project are still separable: `run.id` is on every span,
 the same id the logs and the rows carry.
 
 ```bash
-make phoenix-projects   # what Phoenix holds
-make phoenix-prune      # take back the ones in which no work happened
-make phoenix-purge      # every project, and every dataset
+make phoenix-projects                  # what Phoenix holds
+make phoenix-prune                     # take back the ones in which no work happened
+make phoenix-purge CONFIRM=<database>  # every project, and every dataset
 ```
 
 Neither `phoenix-prune` nor `phoenix-purge` takes `default`.
@@ -256,19 +256,21 @@ to another model.
 ## Retention
 
 ```bash
-make logs-retention                        # 30 days in Elasticsearch
+make logs-retention                # 30 days in Elasticsearch
 make logs-retention LOGS_RETENTION_DAYS=90
-make logs-prune                            # 30 days of files on the volume
+make logs-prune                    # 30 days of files on the volume
 make logs-prune LOGS_KEEP_DAYS=7
-make logs-wipe                             # every qa-logs stream and every file
+make logs-wipe CONFIRM=<database>  # this database's lines; ALL_DATABASES=1 every stream and file
 ```
 
 **Retention has two halves and these are both of them.** `logs-retention`
 ages what **Elasticsearch** holds and deletes no file; `logs-prune` ages the
 **files** the shipper read them out of, in both directories. Each process
 writes `{service}-{host}-{pid}.log`, so a recreated container and a host
-command each leave a file behind for ever — until `make logs-wipe`, which
-`make wipe` runs, deletes every `qa-logs` data stream and every file.
+command each leave a file behind for ever — until `make logs-wipe
+ALL_DATABASES=1` deletes every `qa-logs` data stream and every file. Since
+v0.5.2 every line carries a `db` field, and `make logs-wipe`, which `make wipe`
+runs, deletes only this database's lines and leaves the shared files.
 
 `logs-retention` is **run once**, against a running stack, after the shipper
 has written something. **Until it has run nothing is deleted**, which is the

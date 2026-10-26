@@ -168,8 +168,8 @@ the initial revision are written out by hand for that reason, and
 `test_schema.py` compares every CHECK body against the models.
 
 ```bash
-make schema          # apply
-make schema-down     # take it back off — and check that it works
+make schema                          # apply
+make schema-down CONFIRM=<database>  # take it back off — and check that it works
 make schema-status
 ```
 

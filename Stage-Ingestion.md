@@ -156,10 +156,10 @@ directory becomes a write hotspot.
 ## Commands
 
 ```bash
-make documents                    # list every document with its parse state
-make delete SHA=<sha256>          # the document and everything from it, then extract-dedup
-make delete-derived SHA=<sha256>  # only its passages and facts, then extract-dedup
-make wipe                         # empty the corpus: documents, then topics
+make documents                                       # list every document with its parse state
+make delete SHA=<sha256> CONFIRM=<database>          # the document and everything from it, then extract-dedup
+make delete-derived SHA=<sha256> CONFIRM=<database>  # only its passages and facts, then extract-dedup
+make wipe CONFIRM=<database>                         # empty the corpus: documents, then topics
 ```
 
 Every deletion here is archived, and `make restore-documents SINCE=<time>`

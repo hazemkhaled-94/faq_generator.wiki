@@ -4,10 +4,10 @@
 leaves behind, and the second one that takes it.
 
 ```bash
-make archive                          # what is held, by table, with its age
-make archive-purge TABLE=questions    # one table's rows
-make archive-purge DAYS=30            # everything held longer than that
-make archive-purge ALL=1              # the whole thing, objects included
+make archive                                           # what is held, by table, with its age
+make archive-purge TABLE=questions CONFIRM=<database>  # one table's rows
+make archive-purge DAYS=30 CONFIRM=<database>          # everything held longer than that
+make archive-purge ALL=1 CONFIRM=<database>            # the whole thing, objects included
 ```
 
 ---
@@ -24,7 +24,7 @@ shared function, both created by the first migration. Nothing in the pipeline
 calls it, and only the restore reads what it writes.
 
 It is a trigger because **the services are not where most of the deleting
-happens.** `make delete SHA=…` removes one row; the foreign keys take its
+happens.** `make delete SHA=… CONFIRM=<database>` removes one row; the foreign keys take its
 passages, their topic memberships and their citations, then the orphan
 trigger on `fact_passages` takes every bridge resting on a passage that is
 gone and every other fact left resting on none, then the one on
@@ -45,8 +45,8 @@ the same key keeps a second copy. A copy taken before the stamp is keyed
 
 | Deletion | What it archives |
 |---|---|
-| `make delete SHA=` | The document's rows and everything cascading from them; its file and its parsed form |
-| `make delete-derived SHA=` | Its passages, and by cascade its facts and questions |
+| `make delete SHA= CONFIRM=<database>` | The document's rows and everything cascading from them; its file and its parsed form |
+| `make delete-derived SHA= CONFIRM=<database>` | Its passages, and by cascade its facts and questions |
 | `make wipe` | All of that for every document, plus the upload history and the topics |
 | `make topics-delete` | Every topic and membership, the stored factorisations and the pyLDAvis figures |
 | A re-chunk, a re-extraction, a rerun | Whatever the new run replaced |
@@ -141,8 +141,8 @@ Two commands go further and take `archived_rows` itself, so neither leaves a
 copy:
 
 ```bash
-make down-volumes     # the containers' data, all of it
-make schema-reset     # every table dropped, rebuilt from the revisions
+make down-volumes CONFIRM=all-volumes  # the containers' data, all of it
+make schema-reset CONFIRM=<database>   # every table dropped, rebuilt from the revisions
 ```
 
 ---
@@ -158,7 +158,7 @@ make schema-reset     # every table dropped, rebuilt from the revisions
   for chunking.** That was an update, which nothing archives, so the next
   `chunk-start` re-chunks the restored passages.
 - **A question the deletion rejected comes back rejected.** A partial
-  `make delete SHA=` rejects, as `source_changed`, every question that loses
+  `make delete SHA= CONFIRM=<database>` rejects, as `source_changed`, every question that loses
   one fact and keeps another. That was an update, which nothing archives, so
   the restore puts every fact link back and leaves the status as it is; a
   person decides it again.

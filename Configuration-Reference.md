@@ -82,8 +82,9 @@ have failed at start-up with.
 # On the page that runs the service, under Configuration in its panel.
 
 # Or the API, one service per request:
-curl -s localhost:8000/settings/topics
+curl -s -H "X-API-Token: $API_TOKEN" localhost:8000/settings/topics
 curl -s -X PATCH localhost:8000/settings/topics \
+  -H "X-API-Token: $API_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"values": {"TOPIC_PASSES": "20"}}'
 
@@ -197,6 +198,7 @@ value whole:
 
 ```bash
 curl -s -X PATCH localhost:8000/settings/questions \
+  -H "X-API-Token: $API_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"values": {"QUESTIONS_CATEGORIZATIONS": "[]"}}'
 
@@ -409,6 +411,38 @@ Each configures its own settings and no others.
 
 A `fixed` setting is shown on its service's page and cannot be changed
 there — see [the full reference](#the-full-reference).
+
+## Pinning the encoders
+
+`EMBEDDING_MODEL`, `NLI_MODEL` and `QA_MODEL` are Hugging Face repositories, and
+a bare repository id is whatever its default branch holds the day a worker
+first loads it: a push there changes passages and scores under the same
+settings. Each has a commit beside it, `EMBEDDING_MODEL_REVISION`,
+`NLI_MODEL_REVISION` and `QA_MODEL_REVISION`, and every load (the embedder, the
+tokenizer chunking sizes a passage with, the NLI pipeline, the QA head) passes
+it. `backend.env` ships the commits in the build's cache; `QA_MODEL_REVISION` is
+empty while `QA_MODEL` is, and a `QA_MODEL` with none is refused at its first
+load. The three commits are fixed, and so are the three model ids beside them:
+neither is offered on the Configuration page, a model and its commit change
+together, in the file, and a row stored for one of the model ids before this
+release is refused at every stage's build, naming its pin and the `DELETE` that
+removes it.
+
+With `HF_HUB_OFFLINE=1`, which `make corpus-hosted` sets, nothing is fetched, so
+`make doctor` reads the cache first and names what is missing: each encoder at
+its pinned commit, with its config and a weights file (`model.safetensors`,
+`pytorch_model.bin` or a shard index; a snapshot a tokenizer load left holds
+neither), and Docling's weights, in `DOCLING_ARTIFACTS_PATH` where that names a
+folder and in the cache otherwise. It fails on what is missing with
+`HF_HUB_OFFLINE=1` or `HOST_RUNNER=1`, and warns otherwise, where a first load
+fetches it; `make corpus-hosted` checks it with the Hub off before it detaches. `DOCLING_ARTIFACTS_PATH` set and
+empty is refused, because Docling reads it as the working directory. Fill the
+host's cache once, where the Hub is reachable, before go-live: `make
+docling-weights HOST=1` for the converter (plain `make docling-weights` fills
+the containers' `models` volume, which the parse worker reads and the host
+does not; with `DOCLING_ARTIFACTS_PATH` set, `poetry run docling-tools models
+download -o <that folder>` fills it instead), and `poetry run hf download <repo> --revision <commit>` of each
+encoder, the line `make doctor` prints for one it misses.
 
 ## Go-live settings
 

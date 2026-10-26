@@ -291,7 +291,7 @@ make extract                        # drain here, for developing the stage
 make extract-status                 # passages by state, and facts held
 make extract-stop
 make extract-retry
-make extract-rerun
+make extract-rerun CONFIRM=<database>
 make extract-revalidate             # re-judge stored facts; no model call
 make extract-recap                  # re-apply the atomic cap; no model call
 make extract-dedup                  # re-decide the duplicate refusals, then re-judge and re-cap what moved; no model call

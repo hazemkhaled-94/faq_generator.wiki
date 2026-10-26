@@ -335,6 +335,11 @@ Two guards answer before a route reads the request:
 - A request whose `Host` is not in `API_ALLOWED_HOSTS` is answered **400** by
   Starlette's `TrustedHostMiddleware`, as plain text rather than a body with
   a code.
+- A write, or any request under `/settings`, without the deployment's
+  `API_TOKEN` as `X-API-Token` is answered **401 `unauthorized`** (since
+  v0.5.2). `make setup` generates the token into `.env`; the frontend, the
+  orchestrator and the make targets send it. It is shared, not a login, so the
+  api stays bound to 127.0.0.1.
 - A browser write from another site is answered **403 `cross_site_write`**.
   The frontend's server, the orchestrator, `curl` and the tests send neither
   header and pass; so does the `/docs` page, whose calls are same-origin.
@@ -358,15 +363,15 @@ the refusal a caller branched on also a refusal a dashboard can count.
 **Upload and start parsing:**
 
 ```bash
-curl -F 'file=@report.pdf' localhost:8000/documents
-curl -X POST localhost:8000/parsing/start
+curl -H "X-API-Token: $API_TOKEN" -F 'file=@report.pdf' localhost:8000/documents
+curl -X POST -H "X-API-Token: $API_TOKEN" localhost:8000/parsing/start
 curl -s localhost:8000/parsing/status
 ```
 
 **Re-run one document's chunking:**
 
 ```bash
-curl -X POST localhost:8000/chunking/document/<sha256>/rerun
+curl -X POST -H "X-API-Token: $API_TOKEN" localhost:8000/chunking/document/<sha256>/rerun
 ```
 
 **Read the question quality report:**
@@ -378,8 +383,9 @@ curl -s localhost:8000/questions/quality | jq
 **Change a setting:**
 
 ```bash
-curl -s localhost:8000/settings/topics
+curl -s -H "X-API-Token: $API_TOKEN" localhost:8000/settings/topics
 curl -s -X PATCH localhost:8000/settings/topics \
+  -H "X-API-Token: $API_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"values": {"TOPIC_PASSES": "20"}}'
 ```
@@ -391,6 +397,7 @@ refused if any one value is**, so a PATCH never lands half applied.
 
 ```bash
 curl -X PATCH localhost:8000/questions/123 \
+  -H "X-API-Token: $API_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"status": "accepted"}'
 ```

@@ -236,7 +236,7 @@ make parse                    # drain the queue here, in the foreground
 make parse-status
 make parse-stop
 make parse-retry
-make parse-rerun
+make parse-rerun CONFIRM=<database>
 make parse-start SHA=<sha256> # any of them but parse, narrowed
 ```
 

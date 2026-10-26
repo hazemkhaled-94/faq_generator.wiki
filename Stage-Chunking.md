@@ -249,13 +249,13 @@ grids and language), [topic modelling](Stage-Topic-Modelling)
 
 ```bash
 make chunk-start
-make chunk                     # drain here, in the foreground
+make chunk                           # drain here, in the foreground
 make chunk-status
 make chunk-stop
 make chunk-retry
-make chunk-rerun               # takes the facts of every passage that changes
-make chunk-revocabulary        # the side door
-make chunk-rerun SHA=<sha256>  # any of them but chunk, narrowed
+make chunk-rerun CONFIRM=<database>  # takes the facts of every passage that changes
+make chunk-revocabulary              # the side door
+make chunk-rerun SHA=<sha256>        # any of them but chunk, narrowed
 ```
 
 `make chunk` takes no `SHA`: it drains the whole queue on the host, for
