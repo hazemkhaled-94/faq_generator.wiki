@@ -1,95 +1,74 @@
-# Services And Ports
+# Services and ports
 
-Everything `make up` starts, what it is for, and where to reach it.
+The containers `make up` starts, what each does and where it answers.
 
-## What you sign in to
+## Web addresses
 
-| Service | Port | URL | Credentials |
-|---|---|---|---|
-| **Frontend** | 8501 | <http://localhost:8501> | none |
-| **API** | 8000 | <http://localhost:8000/docs> | none |
-| Dagster | 3000 | <http://localhost:3000> | none |
-| Grafana | 3001 | <http://localhost:3001> | `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` |
-| Phoenix | 6006 | <http://localhost:6006> | `admin@localhost` / `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` |
-| Argilla | 6900 | <http://localhost:6900> | `ARGILLA_USERNAME` / `ARGILLA_PASSWORD` |
-| Adminer | 9001 | <http://localhost:9001> | the app database credentials |
+Each web service answers at `http://localhost:<port>` (the API documentation
+is at `/docs`). The frontend, the API and Dagster need no credentials. The
+others:
 
-## Everything running
+- Grafana: `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD`.
+- Phoenix: `admin@localhost` and `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD`.
+- Argilla: `ARGILLA_USERNAME` and `ARGILLA_PASSWORD`.
+- Adminer: the application database credentials.
 
-### The application
-
-| Service | Image | Does |
-|---|---|---|
-| `api` | backend | Serves the HTTP surface. **Loads no model, no converter, no inference library** |
-| `streamlit` | frontend | The UI. Holds one address |
-| `parse-worker` | backend | Converts PDFs. Docling and its layout models, on an internal network of its own |
-| `chunk-worker` | backend | Cuts passages. docling-core, the embedding **tokenizer**, spaCy |
-| `extract-worker` | backend | Reads facts. litellm, spaCy, the embedding **weights** for its duplicate gate |
-| `topic-worker` | backend | Fits topics. gensim, pyLDAvis |
-| `question-worker` | backend | Writes questions. litellm, spaCy, the embedding **weights** and `NLI_MODEL`'s (about 2.2 GB each, 6 GB limit) |
-| `assess-worker` | backend | Judges what the others produced. litellm and **no encoder at all** — no spaCy, no embedder, no NLI model — so it is the cheapest to scale |
-
-One image serves the API and all six workers — which is why the embedding
-weights are a volume rather than a layer.
-
-### Storage
+## Services
 
 | Service | Port | Does |
 |---|---|---|
+| `api` | 8000 | Serves the HTTP surface. Loads no model or converter |
+| `streamlit` | 8501 | The UI |
+| `parse-worker` | none | Converts PDFs with Docling, on an internal network |
+| `chunk-worker` | none | Cuts passages |
+| `extract-worker` | none | Reads facts. Loads the embedding weights |
+| `topic-worker` | none | Fits topics |
+| `question-worker` | none | Writes questions. Loads the embedding and `NLI_MODEL` weights (about 2.2 GB each, 6 GB limit) |
+| `assess-worker` | none | Judges what the others produced. Loads no encoder, so it is the cheapest to scale |
 | `postgres` | 5432 | Five databases: `qa_generator`, `seaweedfs`, `phoenix`, `dagster`, `argilla` |
-| `seaweedfs-master` | | Assigns volumes |
-| `seaweedfs-volume` | | Stores bytes |
-| `seaweedfs-volume2` | | Stores bytes |
-| `seaweedfs-filer` | | The directory tree; keys metadata in PostgreSQL |
-| `seaweedfs-s3` | 8333 | The S3 gateway, and the host's one way to the blobs |
-| `redis` | | Argilla's queue |
-
-A blank port publishes nothing. The SeaweedFS master, filer and volume
-servers publish no port: the host reaches the blobs through the S3 gateway.
-
-### Observability
-
-| Service | Port | Does |
-|---|---|---|
-| `phoenix` | 6006, 4317 | Traces, and the golden-set experiments |
-| `elasticsearch` | | **One node serves both Argilla and the logs** |
-| `filebeat` | | Reads the logs volume and `./logs`, writes the `qa-logs` data stream. Listens on no port |
-| `grafana` | 3001 | Four provisioned dashboards over three datasources |
+| `seaweedfs-master`, `seaweedfs-volume`, `seaweedfs-volume2`, `seaweedfs-filer` | none | Volume assignment, bytes, and the directory tree |
+| `seaweedfs-s3` | 8333 | The S3 gateway, the host's only way to the objects |
+| `redis` | none | Argilla's queue |
+| `phoenix` | 6006, 4317 | Traces and golden-set experiments |
+| `elasticsearch` | none | One node for both Argilla and the logs |
+| `filebeat` | none | Writes the `logs` volume and `./logs` into the `qa-logs` data stream |
+| `grafana` | 3001 | Four dashboards over three datasources |
 | `adminer` | 9001 | Database browser |
-
-### Orchestration
-
-| Service | Port | Does |
-|---|---|---|
 | `dagster-webserver` | 3000 | The asset graph and run history |
-| `dagster-daemon` | | Ticks the schedule and the sensor |
-
-Both run the **orchestration image** — 372 MB against the backend's 3.02 GB —
-and are given **no `DATABASE_URL` and no object store credentials**. A smoke
-test pins that.
-
-### Review
-
-| Service | Port | Does |
-|---|---|---|
+| `dagster-daemon` | none | Ticks the schedule and the sensor |
 | `argilla` | 6900 | Where a person overrules a model |
 
-The review **client** is not a container. It runs on the host as a `make`
-target, which is why `ARGILLA_API_URL` is the host's address.
+One backend image serves the API and all six workers. The Dagster containers
+run a smaller orchestration image and get no `DATABASE_URL` and no object
+store credentials.
 
-## Two volumes
+## Profiles
 
-| Volume | Holds |
+With no profile named, compose starts eleven services (database, object store,
+API, parse and chunk workers, page, Phoenix).
+
+| Profile | Services |
 |---|---|
-| `logs` | Written by the API, the six workers and the frontend; read by Filebeat. **A volume rather than the engine's own log store**, because that store is in a different place under Docker and Podman and, on macOS, inside a virtual machine |
-| `models` | The Hugging Face cache holding `EMBEDDING_MODEL`. **A volume rather than a layer**, because one image serves seven processes and 2.2 GB would ship into the five that never load it — and into every CI build |
+| `local-models` | The extract, topic, question and assess workers |
+| `orchestrated` | Dagster's webserver and daemon |
+| `review` | Argilla, Redis and Elasticsearch |
+| `logs` | Filebeat and Grafana (they need `review`) |
+| `tools` | Adminer |
 
-Plus a data volume each for PostgreSQL, the SeaweedFS master and both volume
-servers, Phoenix, Dagster, Argilla, Elasticsearch, Redis, Grafana and Filebeat.
+`make up` enables every profile unless `HOST_RUNNER` is set
+([Operations](Operations#profiles)).
 
-`make down` keeps all of them. `make down-volumes` **deletes all of them.**
+## Volumes
 
-## Ports, all together
+- `logs` holds the files that Filebeat reads.
+- `models` holds the Hugging Face cache with `EMBEDDING_MODEL` (2.2 GB).
+- Each stateful service (PostgreSQL, SeaweedFS, Phoenix, Dagster, Argilla,
+  Elasticsearch, Redis, Grafana, Filebeat) has a data volume.
+
+`make down` keeps all volumes. `make down-volumes CONFIRM=all-volumes` deletes
+all of them.
+
+## Ports
 
 | Setting | Port | Service |
 |---|---|---|
@@ -104,78 +83,29 @@ servers, Phoenix, Dagster, Argilla, Elasticsearch, Redis, Grafana and Filebeat.
 | `STREAMLIT_PORT` | 8501 | Streamlit |
 | `ADMINER_PORT` | 9001 | Adminer |
 
-Every one is a variable in
-[`configs/env/deployment.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/deployment.env)
-— change it there, not in `compose.yaml`. Every one binds to `127.0.0.1`, so
-it answers on this machine only. Nothing else publishes a port: not the
-SeaweedFS master, filer or volume servers, not the UI proxy, and not the log
-shipper.
+Each port is a variable in
+[`configs/env/deployment.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/deployment.env).
+Change it there, not in `compose.yaml`. Every port binds to `127.0.0.1`. No
+other service publishes a port.
 
 ## Who can reach what
 
-- **`parse-worker` sits on `parsing`, an internal network** holding
-  PostgreSQL, the S3 gateway and Phoenix and nothing else. It reads untrusted
-  uploads, so it has no way out, and it reads Docling's weights from the
-  `models` volume with the Hugging Face hub offline.
-- **The API answers only the host names in `API_ALLOWED_HOSTS`.** A write a
-  browser sends from another site gets 403, and the API sends no CORS
-  header, so a page on another site cannot read an answer either.
-- **The API and the frontend hold no Phoenix secret** and export no spans.
-  The workers hold it to export theirs, and the Dagster containers receive
-  the same header.
-- **The API, the six workers, the frontend and Dagster drop every
-  capability** and run with `no-new-privileges`.
-- **Each container is given only the certificate files it reads**, so
-  `ca.key` reaches none. See [Certificates](#certificates).
-- **Grafana encrypts the secrets it stores with `GRAFANA_SECRET_KEY`**, from
-  `.env`; compose refuses to start Grafana without it. Changing it is a
-  rotation, and
-  [`docs/operations.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#rotating-grafana_secret_key)
-  has the steps.
+- `parse-worker` reads untrusted uploads, so it sits on `parsing`, an internal
+  network holding PostgreSQL, the S3 gateway and Phoenix only. It reads
+  Docling's weights from the `models` volume with the Hugging Face hub
+  offline.
+- The API answers only the host names in `API_ALLOWED_HOSTS`. A browser write
+  from another site gets 403, and the API sends no CORS header.
+- The API and the frontend hold no Phoenix secret. The API, the workers, the
+  frontend and Dagster drop every capability and run with `no-new-privileges`.
+- Each container gets only the certificate files it reads, so `ca.key` reaches
+  none. `make certs` generates `certs/` (not in git), and `make dev` runs it.
+- Grafana encrypts stored secrets with `GRAFANA_SECRET_KEY` from `.env`
+  ([rotation steps](Operations#rotating-grafana_secret_key)).
 
-## Two deliberate reuses
-
-**Elasticsearch serves both Argilla and the logs.** A shared heap, not a
-second node. `ES_JAVA_OPTS` in `configs/env/elasticsearch.env` is where to
-raise it if a long run makes either slow.
-
-**PostgreSQL serves five databases.** The image creates the application's;
-`configs/postgres/init.sh` creates the other four on the first boot of an
-empty volume.
-
-## Logging drivers
-
-Only this project's processes are shipped to Elasticsearch. Every other
-container — Postgres, SeaweedFS, Redis, Elasticsearch itself, Phoenix,
-Argilla, Grafana, Adminer and Filebeat — keeps the `json-file` driver and is
-read with `make logs`.
-
-Collecting those too would mean reading the engine's own log store, which on
-macOS is inside a virtual machine a bind mount cannot see.
-
-## No profiles
-
-Every service in `compose.yaml` starts with `make up`. A smoke test asserts
-that **no service sits behind a profile**, because a service that only starts
-with an extra flag is one somebody will forget.
-
-## Scaling
-
-```bash
-export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
-podman compose up -d --scale extract-worker=2
-```
-
-A bare `podman compose` reads only `.env` and fails on the first missing
-port, which is why the export comes first. Extraction runs at most two
-replicas. See [Scaling](Scaling).
-
-## Certificates
-
-`certs/` is **not in git** and is generated by `make certs`, run for you by
-`make dev`. Elasticsearch reads its certificate, its key and `ca.crt`;
-Argilla, Filebeat and Grafana read `ca.crt` alone. Each container is given
-only the files it reads, so `ca.key` reaches none.
+`ES_JAVA_OPTS` in `configs/env/elasticsearch.env` sizes Elasticsearch's heap.
+Only this project's processes are shipped to Elasticsearch. Read the other
+containers' logs with `make logs`.
 
 ## Next
 

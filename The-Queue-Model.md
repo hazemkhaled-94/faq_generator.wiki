@@ -1,42 +1,34 @@
 # The Queue Model
 
-Six stages run off a queue, and all six run off the **same** queue. A stage
-supplies the columns and the work; it supplies no queue mechanics, no argument
-parser and no loop.
+Six stages run off one queue. A stage supplies its columns and its work. It
+supplies no queue mechanics, argument parser or loop.
 
 ## Nothing starts by itself
 
-A row arrives `new`, **which no worker looks at**. `start` moves it to
-`pending`, which is the only status a worker claims, and `stop` moves it back.
+A row arrives `new`, which no worker looks at. `start` moves it to `pending`,
+the only status a worker claims, and `stop` moves it back.
 
 ```
 new  ──start──▶  pending  ──claimed──▶  in_progress  ──▶  done
- ▲                   ▲                      │
- └──────stop─────────┤                      ├──▶  failed  ──retry──▶  pending
-                     │                      └──beat missed──▶    failed
-                     └────────reclaim───────┘
+ ▲                   ▲                   │  ▲│
+ └──────stop─────────┤                   │  └┘ heartbeat, every 30s
+                     │                   ├──▶  failed  ──retry──▶  pending
+                     │                   └──beat missed for 5 min──▶ failed
+                     └────────reclaim────┘
 ```
 
-**A stage never sets another stage going.** The previous stage finishing
-leaves a row `new`, and somebody decides it should run:
+A stage never starts another stage. One of these starts it:
 
-- the Start button on that stage's page
-- the route — `POST /{stage}/start`
-- a `make` target — `make parse-start`
-- the [orchestrator](Orchestration), if you switch it on
-
-A stack that starts running the pipeline the moment it comes up is one nobody
-chose.
+- the Start button on the stage's page
+- `POST /{stage}/start`
+- a `make` target, such as `make parse-start`
+- the [orchestrator](Orchestration), when it is switched on
 
 ## A stage selects on its own status column and nothing else
 
-Chunking never claims on `parse_status`. That is the whole contract between
-two stages that own different columns of the same `documents` row.
-
-The one thing read beside it is `ready`, and chunking is the only stage
-that declares one: its `start` and `rerun` queue only documents parsing has
-finished. It says which rows may enter the queue, never which a worker may
-take.
+Two stages can own different columns of the same `documents` row. Chunking
+alone declares `ready`: its `start` and `rerun` queue only documents parsing
+has finished. `ready` gates queueing, never claiming.
 
 | Stage | Queue lives on | Column |
 |---|---|---|
@@ -49,123 +41,76 @@ take.
 
 ### `topics` carries two queues
 
-A row with a **NULL `topic_index`** is a request to refit, and belongs to
-topic modelling. A row that **is** a topic belongs to question generation.
-The table is both the queue and the result.
-
-Every operation on the second carries `topic_index IS NOT NULL` — without it
-`start` would queue the asking as though it were a subject, and the two
-workers would fight over one row.
+A row with a NULL `topic_index` is a request to refit and belongs to topic
+modelling. A row that is a topic belongs to question generation, and every
+operation on it carries `topic_index IS NOT NULL`.
 
 ## The five verbs
 
-Every stage answers the same five, and `status` beside them, and each is the
-same operation whether you reach it by route, by `make`, or by the CLI.
-Topic modelling is [the exception](#topic-modelling-is-the-exception).
+Every stage answers the same five, plus `status`, by route, by `make` or by
+the CLI. Topic modelling is [the exception](#topic-modelling-is-the-exception).
 
 | Verb | Moves |
 |---|---|
-| `status` | nothing — reports the queue depth |
-| `start` | `new` → `pending`, the rows never asked for |
-| `stop` | `pending` → `new`, taking back what has not begun |
+| `status` | nothing: reports the queue depth |
+| `start` | `new` to `pending`, the rows never asked for |
+| `stop` | `pending` to `new`, taking back what has not begun |
 | `retry` | a failed row back to `pending`, clearing the reason |
-| `rerun` | every row to `pending`, finished ones included, **skipping what a worker holds right now** |
+| `rerun` | every row to `pending`, finished ones included, skipping what a worker holds right now |
 | `reclaim` | an `in_progress` row back to `pending`, without waiting out its lease |
 
-All five answer **202** and return at once over HTTP. **None of them does
-the work.** The worker picks them up on its next poll.
-
-From the command line, `--rerun` first checks that the stage's model
-answers, so a model that will not answer leaves every stored row as it was.
+Over HTTP all five answer 202 and return at once. The worker picks the change
+up on its next poll. `--rerun` first checks that the stage's model answers.
 
 ### `reclaim`, and why it asks to be narrowed
 
-It fills the gap between the other recovery verbs. `retry` takes the failed,
-`rerun` explicitly skips what a worker holds, and `stop` takes back only what
-has not begun — so **a worker killed mid-row is the one case none of them
-reaches**. Before the heartbeat below, that row stayed unreachable for as
-long as the whole worst case the work might have taken.
+`retry`, `rerun` and `stop` do not reach a row held by a killed worker. The
+lease sweep frees it in five minutes. `reclaim` is for when five minutes is too
+long.
 
-The automatic version is the lease sweep, and it stays the normal one: a
-row a *live* worker holds must not be given to a second. `reclaim` is the
-deliberate one, and it is worth having separately because **a person knows
-the worker is gone and the lease cannot**. A killed worker loses its rows
-to the sweep in five minutes, so this verb is for when five minutes is too
-long to wait.
-
-It has a route as well — `POST /{stage}/{scope}/{value}/reclaim`, with
-`?confirm=true` needed for the unnarrowed form:
+Its route is `POST /{stage}/{scope}/{value}/reclaim`. The unnarrowed form
+needs `?confirm=true`.
 
 ```bash
 make questions-reclaim TOPIC=473   # one topic, while a worker may be up
 make questions-reclaim             # every one the stage holds. Only when it is stopped
 ```
 
-**Narrow it.** Nothing can tell a dead claim from a live one, and two
-workers on one row is what the lease exists to prevent. Every stage's command
-line has `--reclaim` except topic modelling, whose fit is one request row.
+Narrow it. Nothing can tell a dead claim from a live one, and two workers on
+one row is what the lease prevents. Every stage's command line has `--reclaim`
+except topic modelling, whose fit is one request row.
 
 ## Claiming
 
-`SELECT … FOR UPDATE SKIP LOCKED`, one row at a time. Two workers never take
-the same row, which is the whole of the horizontal-scaling story; extraction
-runs at most two, the number its duplicate lock was measured with:
+Claiming uses `SELECT … FOR UPDATE SKIP LOCKED`, one row at a time, so two
+workers never take the same row. Extraction runs at most two drains, the
+number its duplicate lock was measured with:
 
 ```bash
 podman compose up -d --scale extract-worker=2
 ```
 
-The claim is **timestamped rather than held as a row lock**, because the work
-that follows runs for minutes and a held transaction that long is a problem of
-its own.
-
-A queue **claims nothing while the database is not at the code's migration
-head**, and says so once.
-
-Extraction claims **one passage at a time, not one document**, so the work
-divides evenly between workers and a passage nobody can read fails only
-itself.
+The claim is a timestamp, not a row lock. Extraction claims one passage at a
+time. A queue claims nothing while the database is behind the code's migration
+head.
 
 ## Leases, and why every failure is recoverable
 
-Every claim is timestamped, and the worker **refreshes that timestamp every
-`HEARTBEAT_SECONDS` for as long as it holds the row** — so the work may take
-as long as it takes, and the lease answers the only question a sweep needs
-answered: is anyone still on it? A row a worker died holding is **failed by
-the next drain of that stage**, with
+A worker refreshes `claimed_at` every `HEARTBEAT_SECONDS` while it holds a
+row. The lease is the number of beats that may be missed before a sweep:
+five minutes, for every stage. It is not configured.
 
-> the worker did not finish; the run was interrupted
-
-recorded against it, rather than being left claimed and invisible. `retry`
-then returns it to the queue.
-
-A worker whose row was swept and claimed again **cannot finish, fail or
-refresh it**: each checks the claim time it wrote.
-
-**There is no state a row can reach that nothing can move it out of.**
-
-### One lease for every stage, because it no longer measures the work
-
-The lease counts **missed heartbeats**, not elapsed work — five minutes, or
-ten beats. It is neither configured nor derived, and it is the same for a
-stage whose unit is one passage and a stage whose unit is a whole topic.
-
-`claimed_at` used to record only when work started, so a sweep could ask
-nothing better than "could this still be running?" — and the honest answer is
-the worst case the stage might cost. Each stage derived its own from its
-settings, and question generation's came to days. That bound the wrong thing:
-it was also how long a killed worker's topic stayed unreachable.
-
-Beating asks "is anyone still on it?" instead, which one small constant
-answers for every stage. Raising `LLM_TIMEOUT_SECONDS` cannot make a healthy
-worker look abandoned, because a healthy worker is still beating.
+The next drain of the stage fails a row whose worker died, recording `the
+worker did not finish; the run was interrupted`. `retry` returns it to the
+queue. A worker whose row was swept and claimed again cannot finish, fail or
+refresh it. Raising `LLM_TIMEOUT_SECONDS` cannot make a healthy worker look
+abandoned, because it keeps beating.
 
 ## Narrowing
 
-Every queue operation takes an optional `within`, which narrows it to part of
-the queue instead of all of it. A stage declares which narrowings it accepts;
-the route and the command line both build theirs through the same call, so
-neither learns a column name.
+Every queue operation takes an optional `within`. A stage declares the
+narrowings it accepts, and the route and the command line build theirs through
+the same call.
 
 | Stage | Accepts |
 |---|---|
@@ -182,36 +127,18 @@ make extract-retry PASSAGE=42     # one passage
 make questions-start TOPIC=7      # one topic
 ```
 
-```
-POST /extraction/passage/42/retry
-POST /parsing/document/{sha256}/start
-```
+Routes take the same scope: `POST /extraction/passage/42/retry`.
 
-Narrowing is a `WHERE` on the stage's own table and nothing more, so a
-narrowed verb and a whole-queue one cannot disagree about what they do.
-
-A scope a stage does not accept is a 404 `unknown_scope`; a value its column
-cannot hold is a 400 `invalid_value`. Both are one exception internally,
-carrying a code for the API and a message for the terminal.
-
-On the command line `--only` is also refused with nothing to narrow — on a
-bare drain, which takes the whole queue — and on a `--rerun` while rows
-outside it are queued, because the drain after the rerun would take them
-too.
+A scope a stage does not accept is a 404 `unknown_scope`. A value its column
+cannot hold is a 400 `invalid_value`. On the command line `--only` is also
+refused on a bare drain, and on `--rerun` while rows outside it are queued.
 
 ## Topic modelling is the exception
 
-It has **no `new` rows and so no `start`**, and no `rerun`.
-
-Every topic is estimated jointly over one vocabulary, so no topic can be
-rediscovered on its own, and a new document does not make one topic stale —
-**it makes all of them stale**. There is no single topic to start, stop or
-refit, and no scope to narrow to.
-
-**Asking is what creates the work**: `POST /topics/discover`, **Fit all** on
-the Topics page, or `make topics-discover` writes a row with a NULL
-`topic_index`. A fit that succeeds replaces the rows of every language it
-fits; a fit that fails leaves
+It has no `new` rows, no `start` and no `rerun`: every topic is estimated
+jointly, so no single topic can be refit. Asking creates the work: `POST /topics/discover`, Fit all on the Topics page,
+or `make topics-discover` writes a row with a NULL `topic_index`. A fit that
+succeeds replaces the rows of every language it fits. A fit that fails leaves
 the working topics in place with the reason beside them.
 
 ## The worker loop
@@ -220,61 +147,59 @@ the working topics in place with the reason beside them.
 drain the queue  →  sleep WORKER_POLL_SECONDS  →  drain again
 ```
 
-A poll rather than `LISTEN`/`NOTIFY`: at this interval an idle worker costs
-one cheap query every few seconds, and `NOTIFY` on the status column is the
-upgrade if that ever matters. It is marked `ponytail:` in the code with that
-upgrade path named.
+`SIGTERM` and `SIGINT` make a worker finish the item it holds and stop. A
+second signal, or the stage's grace after the first, returns the held row to
+the queue and exits 75. A watching worker rebuilds its service between drains
+when the settings change.
 
-`SIGTERM` and `SIGINT` are caught: the worker **finishes the item it holds and
-then stops**, rather than abandoning a claim a sweep would have to clean up.
-The wait between polls is an `Event`, so a worker asleep between polls wakes
-at once instead of serving out its interval.
+### What a drain exits with
 
-A watching worker **rebuilds its service when the settings change**. The check
-sits between drains, where nothing is claimed, so a change is picked up on the
-row claimed next and never halfway through one.
+| Exit | Means |
+|---|---|
+| 0 | Every row was worked |
+| 3 | A row failed, or the start was refused before anything was claimed |
+| 75 | The drain stopped itself and left what it held in the queue |
 
-## Running a drain on your host
+A drain stops itself after five rows in a row fail because the model could not
+be reached, when extraction's model answers nothing for half of the last 50
+readable passages, and when `SPEND_CAP` is reached. See the
+[stages README](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/stages/README.md#what-a-drain-exits-with).
 
-A `make` target runs **one drain in the foreground, against the same
-database** the containerised workers use:
+## Running a drain on the host
+
+A `make` target runs one drain in the foreground against the containers'
+database:
 
 ```bash
 make extract          # drain once, then stop
 make extract-status   # how much is left
 ```
 
-That is what you want while developing a stage: the traceback is in your
-terminal, not in a container's log, and Ctrl-C stops it. It is the same code
-the worker runs — there is no second path.
+The drain refuses while that stage's container worker is
+running, and prints the command that stops it. With no container engine
+answering, it drains.
 
-It **refuses while that stage's container worker is running**, and prints
-the command that stops it; with no container engine answering it cannot
-tell, and drains. The container workers build the dataset. Nothing keeps a
-host parse, chunk or extract run out of it: each writes the same tables in the
-same database, so do not build the dataset with one.
+Container workers build the dataset. Nothing keeps a host run out of the
+dataset: a host parse, chunk or extract drain writes the same tables in the
+same database, and only `RUN_ID`, when set, tells its rows apart. Do not build
+the dataset with a host drain.
 
 ## A stage's failure is never a 500
 
-It is recorded against the row and read back through `/{stage}/status`. A
-document that failed to parse is a **200 with a reason in it**.
+A failure is recorded against the row and read back through
+`/{stage}/status`. A document that failed to parse is a 200 with a reason.
 
 ## Common surprises
 
-- **A 202 has done nothing yet.** It moved rows. `/status` is the only thing
-  that says whether a worker has acted on them.
-- **`rerun` skips what a worker holds right now.** It is not a way to
-  interrupt a running conversion.
-- **A queue that fills with nothing draining it** usually means that stage has
-  no container — a stage added since the stack came up has none until
-  `make up` creates one. It reads exactly like a broken worker.
-- **Scaling `topic-worker` past one achieves nothing.** A fit is one request
-  row and only one worker can claim it.
+- A 202 has done nothing yet. `/status` shows whether a worker acted.
+- A queue that fills while nothing drains it usually means the stage has no
+  container. `make up` creates it.
+- Scaling `topic-worker` past one achieves nothing.
 
 ## Next
 
-- [CLI Reference](CLI-Reference) — the flags behind every verb
-- [API Reference](API-Reference) — the routes
+- [CLI Reference](CLI-Reference)
+- [API Reference](API-Reference)
 - [Scaling](Scaling)
 
 ---

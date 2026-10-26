@@ -1,247 +1,194 @@
 # Architecture
 
-## The shape of it
+Four graphs: what a document becomes, what a worker does with a row, what a
+module may import, and what runs in a container.
 
+## 1. What a document becomes
+
+Six packages process a document in order, each reading the previous one's
+tables. Ingestion has no queue. A seventh, `assessment`, runs last and feeds
+no stage.
+
+```mermaid
+flowchart TD
+    upload([Upload]) --> ing[ingestion]
+    ing --> par[parsing]
+    par --> chu[chunking]
+    chu --> ext[extraction]
+    ext --> top[topic_modelling]
+    top --> qgn[question_generation]
+    qgn --> out([questions])
+    qgn -->|a sample| ass[assessment]
+
+        ext -.-> llm{{served model}}
+    qgn -.-> llm
+    qgn -.verifies with.-> vfy{{verifier model}}
+    ass -.judges with.-> jdg{{judge model}}
 ```
-                    ┌─────────────┐
-                    │  Streamlit  │   one address: BACKEND_URL
-                    │  frontend   │   knows nothing else
-                    └──────┬──────┘
-                           │ HTTP
-                    ┌──────▼──────┐        ┌───────────────┐
-                    │     API     │◀───────│    Dagster    │
-                    │  (FastAPI)  │  HTTP  │ orchestration │
-                    └──────┬──────┘        └───────────────┘
-                           │ reads + writes queues        no DB access
-            ┌──────────────▼───────────────┐
-            │         PostgreSQL           │
-            └──────────────▲───────────────┘
-                           │ claim / write
-   ┌───────────────────────┴───────────────────────┐
-   │   parse · chunk · extract · topic · question · assess   (6 workers)
-   └───────┬───────────────────────────────┬───────┘
-           │ objects                       │ HTTP
-   ┌───────▼────────┐              ┌───────▼────────┐
-   │   SeaweedFS    │              │  served model  │
-   │  (5 buckets)   │              │  (LiteLLM)     │
-   └────────────────┘              └────────────────┘
-```
 
-Around the edges, all optional: **Phoenix** collects traces and hosts the
-golden-set experiments; **Elasticsearch + Filebeat + Grafana** collect the
-logs and draw the dashboards; **Argilla** is where a person overrules a model;
-**Adminer** browses the database.
+| Stage | Claims | Writes |
+|---|---|---|
+| `parsing` | `documents.parse_status` | parsed document, `parsed` bucket |
+| `chunking` | `documents.chunk_status` | `passages` |
+| `extraction` | `passages.extract_status` | `facts`, `fact_passages` |
+| `topic_modelling` | `topics.status` | `topics`, `passage_topics` |
+| `question_generation` | `topics.question_status` | `questions`, `question_facts` |
+| `assessment` | `assessments.assess_status` | `assessments`, `assessment_metrics` |
 
-## The one rule that shapes everything
+A stage claims on its own status column only. Chunking reads `parse_status` in
+`start` and `rerun` alone.
 
-**The API never does the work.**
+`start` on assessment enrols the newest `ASSESSMENT_SAMPLE` rows of each kind
+in `ASSESSMENT_KINDS` and queues them. Unanswerable questions are never
+enrolled. `ASSESSMENT_ENABLED` switches the stage off.
 
-It reads back what the stages produced, and it moves rows on and off a
-stage's queue. That is all. No route runs a stage, and that is not an
-omission — a conversion running inside the process that serves JSON holds
-that request until it finishes. `POST /pipeline/run`, like `make all`, asks
-Dagster to launch its corpus job and returns at once; the job runs every
-stage but the topic fit by posting to the same queue routes.
+## 2. What a worker does with one row
 
-The work happens in a worker container, off the queue the API writes to. See
+All six stages share one queue, written once in
 [The Queue Model](The-Queue-Model).
 
-## Module boundaries
-
-**No backend service imports another.** Each owns a repository over the
-shared SQLAlchemy models and passes plain dataclasses across its own
-boundaries.
-
-Four packages build a connection or load a model, beside the two a stage
-loads itself — parsing's Docling converter and chunking's tokenizer:
-
-| Package | Owns |
-|---|---|
-| [`database/`](Database-Schema) | The engine, the models, the migrations |
-| [`blob_store/`](Object-Storage) | The S3 client and the five buckets |
-| [`llm/`](The-LLM-Layer) | The client for the served model |
-| [`nlp/`](The-NLP-Layer) | The spaCy pipelines, the language detector and the encoders |
-
-So a service can neither configure the infrastructure nor reach around
-another service to it. Stages hand work to each other **through their own
-status column**, and share only what is in `backend/stages/`.
-
-### A service package re-exports nothing
-
-A caller names the submodule it wants:
-
-```python
-from extraction.repository import PassageQueue
+```mermaid
+stateDiagram-v2
+    [*] --> new: the previous stage finished
+    new --> pending: start
+    pending --> new: stop
+    pending --> in_progress: claimed
+    in_progress --> done: finished
+    in_progress --> failed: raised or lease expired
+    failed --> pending: retry
+    in_progress --> pending: reclaim
+    done --> pending: rerun
 ```
 
-…so it pays for that submodule and no more. That is what keeps litellm,
-Docling, gensim and spaCy **out of the API process**, which loads none of
-them. `tests/static/test_api_stays_light.py` pins it.
+Only `pending` rows are claimed. The Start button, a route, a `make ...-start`
+or the [orchestrator](Orchestration) queues a row.
 
-### Queue and catalogue are split
+A claim is `SELECT ... FOR UPDATE SKIP LOCKED`, one row at a time. Extraction
+runs at most two drains ([Scaling](Scaling)):
 
-Each stage splits its database access in two:
-
-| | |
-|---|---|
-| a **queue** | claims rows and records outcomes |
-| a **catalogue** | reads back what the stage produced |
-
-The API imports only the catalogue for a read route, and only the queue for a
-queue route.
-
-### They are modules, not microservices
-
-They share one PostgreSQL schema, one `Status` enum and one container image,
-and two stages own different columns of the same `documents` row.
-
-That is the right shape at this size. Splitting them further would mean a
-schema and a migration history each, and a contract between them that is not
-a table.
-
-## How a document moves
-
-A document moves by its **status columns**, one request at a time:
-
-```
-ingestion writes      parse_status = 'new'
-  start        →      parse_status = 'pending'     ← the only status a worker claims
-  parsing      →      parse_status = 'parsed'
-  chunking claims on chunk_status — never on parse_status
+```bash
+export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
+podman compose up -d --scale extract-worker=2
 ```
 
-**A stage claims on its own status column and nothing else.** Chunking reads
-`parse_status` only in `start` and `rerun`, to queue just the documents
-parsing has finished. That is what lets two stages own different columns of
-one row, and it is why the previous stage finishing leaves a row `new` rather
-than `pending`.
+The worker holding a claim refreshes it every `HEARTBEAT_SECONDS`. The next
+run of the stage fails a row whose worker died, and `retry` returns it.
+`reclaim` returns it at once.
 
-Topic modelling stands outside that chain: it reads every passage whatever
-stage its document has reached, and runs when a request row asks it to.
-Question generation is back inside it, over a row of its own in the same
-table.
+## 3. What a module may import
 
-### Reaching a topic
+[`.importlinter`](https://github.com/hazemkhaled-94/qa_generator/blob/main/.importlinter)
+enforces the layers: run `make lint-imports`.
 
-A fact or a question reaches its topics by **joining through its passages** —
-`fact_passages` → `passage_topics` — rather than holding a topic of its own,
-so no two rows can disagree about which topic a passage is in.
+```mermaid
+flowchart TD
+    api --> stages
+    subgraph services [the seven services, none importing another]
+        direction LR
+        assessment
+        extraction
+        ingestion
+        preprocessing
+        question_generation
+        topic_modelling
+        archive
+    end
+    api --> services
+    services --> stages
+    stages --> shared
+    subgraph shared [llm / nlp / blob_store]
+        direction LR
+        llm
+        nlp
+        blob_store
+    end
+    shared --> settings
+    settings --> database
+    database --> telemetry
+```
 
-## What is kept where
-
-Parsing writes the converter's **complete** output to the `parsed` bucket, so
-nothing it produced is ever lost. The database holds only what a later stage
-reads or a person queries:
-
-| In PostgreSQL | Why it is not left in the bucket |
+| Contract | Says |
 |---|---|
-| `passages.text` | The unit facts are drawn from and scored against |
-| `passages.sentences` | What a fact cites, and what resolves the citation to a span |
-| `passages.lemmas` | The vocabulary the topic model is fitted over |
-| `passages.language` | Which spaCy pipeline reads it, and which topic model covers it |
-| `passages.table_cells` | A serialised table loses its header flags, positions and spans |
-| `passages.bbox` | Highlighting a citation must not mean fetching a multi-megabyte document |
-| `passages.doc_item_refs` | The only non-fuzzy way back to the converted document |
-| `section_path`, `block_type`, `page_from`, `page_to` | Read on every query that places a passage |
-| `documents.oversized` | Passages above the token budget, which the embedder would truncate |
+| `layers` | A stage sits above what it shares and below nothing but the api |
+| `stages-are-independent` | No backend service imports another |
 
-Everything else — figures, formulas as LaTeX, code blocks, per-line geometry,
-the heading tree — stays in the bucket, reachable through `doc_item_refs`.
+Two edges are allowed on purpose. `settings.changes` imports `llm.config` and
+every stage's `config` submodule, to call that service's own `Settings.load`.
+`question_generation.export` imports `assessment.repository` inside one
+function body.
 
-`language`, `sentences` and `lemmas` are written by **chunking** rather than
-by the stages that read them, so one segmentation serves both and a topic fit
-reads a column instead of re-tokenising the corpus.
+A service package re-exports nothing, so a caller loads only the submodule it
+names. The contracts cannot check this;
+[`tests/static/test_api_stays_light.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/tests/static/test_api_stays_light.py)
+does.
 
-## Where each process runs
+## 4. What runs in a container
 
-| Process | Image | Loads |
-|---|---|---|
-| `api` | backend (3.02 GB) | No model, no converter, no inference library |
-| `parse-worker` | backend | Docling and its layout models |
-| `chunk-worker` | backend | docling-core, the embedding **tokenizer**, spaCy |
-| `extract-worker` | backend | litellm, spaCy, the embedding **weights** for its duplicate gate |
-| `topic-worker` | backend | gensim, pyLDAvis, litellm |
-| `question-worker` | backend | litellm, spaCy, the embedding **weights** (2.2 GB) and `NLI_MODEL` |
-| `assess-worker` | backend | litellm. **No encoder at all** |
-| `streamlit` | frontend | httpx and Streamlit |
-| `dagster-*` | orchestration (372 MB) | requests. **No application database or object store credential** |
+```mermaid
+flowchart LR
+    browser([browser]) --> streamlit --> api
+    orchestration --> api
+    api --> pg[(postgres)]
+    api --> s3[(seaweedfs)]
+    workers[six workers, one image with the api] --> pg
+    workers --> s3
+    workers -.-> model{{served model}}
+    workers --> logs[/logs volume/]
+    api --> logs
+    logs --> filebeat --> elasticsearch --> grafana
+    workers -.spans.-> phoenix
+    elasticsearch --> argilla
+```
 
-One image serves the API and all six workers, which is why the embedding
-weights are a volume rather than a layer.
-
-The orchestrator's image is separate and deliberately starved: a process that
-cannot reach the application tables cannot grow a second way of moving a row
-that disagrees with the other three. A smoke test pins it.
+The frontend talks only to the api.
 
 ### The same stage, run on the host
 
-`make extract`, `make questions` and the other bare stage targets run the
-identical code in a host process against the same database. Each, every
-`-rerun` and `topics-discover` **refuses while that stage's container worker
-is running**, and prints the command that stops it, so the host and the
-containers never drain one queue at once.
+`make extract`, `make topics` and `make questions` run the same code in a host
+process against the same database. Each refuses to start while that stage's
+container worker runs.
 
-The container workers build the dataset; a host drain is for developing a
-stage. Nothing keeps a host run out of the dataset: a host parse, chunk or
-extract drain writes the same tables in the same database as the workers, and
-the refusal checks only that the stage's worker is stopped. Do not build the
-dataset with one.
+Containers call `LLM_CONTAINER_MODEL`, the host `LLM_MODEL`.
 
-## Configuration flows one way
+The container workers build the dataset. A host drain writes the same tables,
+and only `RUN_ID`, when set, tells its rows apart. Do not build the dataset
+with one. To compare two models, run both over the same rows under two
+`RUN_ID`s.
 
-```
-configs/env/*.env  (in git — decisions, ports, addresses; not provider.env)
-.env               (not in git — secrets, and which model this deployment calls)
-        │
-        ├──▶ compose hands each file to the services that need it
-        └──▶ the Makefile sources them for host commands
+## 5. Where the signals go
 
-            service_settings table  ──▶ overrides, applied without a restart
-```
+| Signal | Path | Read with |
+|---|---|---|
+| Logs | JSON in the `logs` volume or `./logs`, Filebeat, Elasticsearch | Grafana, `make logs` |
+| Traces | OTLP to Phoenix, a project per `<position>-<stage>` and per `RUN_ID` | Phoenix |
+| Cost and tokens | the span and the log line | Phoenix, `make spend LOG=` |
 
-A worker picks a change up **once its queue next runs dry**: it reads its
-settings again between drains, not per row. See
-[Configuration Reference](Configuration-Reference).
+| Gate verdicts | the Postgres row (`questions.gates_ran`), a span attribute, one annotation per gate | the Questions page, `GET /lineage/question/<id>`, Phoenix |
+| Lineage | `fact_passages`, `question_facts`, `passage_topics` | `GET /lineage/<kind>/<id>`, the **How this was produced** fold |
 
-## Observability
+| Human review | a copy in Argilla | Argilla, `make review-*` |
 
-Every process calls one telemetry configuration before it does anything else.
-Each record is rendered twice — a text line on stdout and a JSON object in a
-file — and each stage binds its unit of work so every line beneath carries
-`document.sha256` or `passage.id`.
+Every artefact table holds `trace_id` and `span_id`. See
+[Observability](Observability).
 
-```
-api, 6 workers, streamlit, dagster ─▶ logs volume ─▶ filebeat ─▶ elasticsearch ─▶ grafana
-6 workers, and a stage run on the host ─▶ spans ─────────────────────────────────▶ phoenix
-```
+[`telemetry/pipeline.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/telemetry/pipeline.py)
+lists the seven stages. The number before a name is the stage's place in that
+list, so `4-extraction` in Phoenix, `4-facts` in Argilla and
+`stage_4_extraction` in Dagster are one stage.
 
-Only a run exports spans: the API, the frontend and Dagster export none.
+Only `make logs-retention` and `make logs-prune` delete logs.
 
-See [Observability](Observability).
+## 6. Where to change things
 
-## Design decisions worth knowing up front
-
-| Decision | Why |
+| To change | Go to |
 |---|---|
-| Citations are **indices, not quotes** | A citation cannot be approximately right; no similarity threshold decides one |
-| Rejected rows are **stored** | The failure rate is the measurement |
-| Checks are **structural**, read off a spaCy parse | A re-judgement costs no model call |
-| **NMF**, not LDA, for topics | LDA's likelihood is defined over counts and contradicts a tf-idf input |
-| One topic model **per language** | A joint model spends its topics telling languages apart |
-| Difficulty is **derived**, not judged | A weighting is an opinion; nobody has to hold one |
-| The verifier is a **different** model | A model marking its own work passes everything |
+| Any behaviour setting | [`backend/settings/catalog.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/settings/catalog.py) |
+| Which model, or which provider | `LLM_MODEL` in `.env` (host), `LLM_CONTAINER_MODEL` (containers), `QUESTIONS_VERIFIER_MODEL`, `ASSESSMENT_JUDGE_MODEL`. A stage's own model is set in `configs/env/backend.env` and ignores `LLM_MODEL`. Credentials: `configs/env/provider.env` |
+| Secrets | `.env` |
+| Ports, addresses, role names | `configs/env/deployment.env` |
+| Default pipeline behaviour | `configs/env/backend.env` |
 
-Each is recorded with its measurement in [Design Decisions](Design-Decisions).
+See [Configuration Reference](Configuration-Reference).
 
-## Next
-
-- [The Queue Model](The-Queue-Model)
-- [Database Schema](Database-Schema)
-- [Services And Ports](Services-And-Ports)
-
----
-
-*Authoritative source:
-[`README.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/README.md)
-and
-[`docs/architecture.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/architecture.md)*
+See also [Database Schema](Database-Schema) and
+[Services And Ports](Services-And-Ports).

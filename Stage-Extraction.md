@@ -1,433 +1,278 @@
 # Stage 4: Extraction
 
-Turns passages into facts: short written statements, each carrying a pointer
-back to the exact text that supports it.
+Turns passages into facts: short written statements, each citing the exact text
+that supports it. A statement that fails a check is stored with the code that
+refused it, because the share that failed measures how well the reading went.
 
-This is the stage that **decides what the benchmark is made of**. Everything
-downstream — the questions, their answers, the score a chatbot gets — rests on
-a fact being true of the corpus and traceable to a place in it.
+A fact has one of four kinds: `atomic`, `summary`, `outline` and `bridge`. See
+[What Is A Fact](What-Is-A-Fact) for what each is, and for every check.
 
-> For what a fact *is*, the four kinds, and every check, see
-> [What Is A Fact](What-Is-A-Fact). This page is the mechanics.
+## What it does
 
-## Changed in v0.4.4
+Two passes run independently.
 
-What v0.4.4 changed. Each defect and what the fix measured is in
-[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#fixed-in-v044-fact-validation-extraction-and-the-link-pass).
-The checks apply to every fact judged after the upgrade, and to stored facts
-through `make extract-revalidate`; the bridge changes reach stored bridges
-through `make extract-bridge FORCE=1`. No prompt moved: atomic stays at 12.
+The passage pass is a queue. One passage is claimed at a time, routed to a
+reader by its block type, and read for its claims and then its digest. All
+facts are checked and written in one transaction that marks the passage done.
 
-| Where | What changed |
+The bridge pass is not a queue. Its unit of work is a pair of linked passages.
+`make extract-bridge` writes what they yield. Topics must be fitted first.
+
+A second bridge pass replaces the bridges in its scope, so it refuses, deleting
+nothing, while an accepted question cites one of them. `FORCE=1` replaces them
+anyway, and those questions are rejected as `source_changed` and kept.
+`MISSING=1` deletes nothing and reads only the topics holding no bridge yet;
+`make corpus` runs it that way. A pass narrowed by `TOPIC`, `SHA` or `PASSAGE`
+clears only the bridges headed in the topics it reads again. The pass asks the
+model one question first, and deletes nothing if it does not answer.
+
+Stored facts are re-judged without a model call; see
+[Replaying without redoing](#replaying-without-redoing).
+
+## Step 1: Claim a passage
+
+`SELECT … FOR UPDATE SKIP LOCKED` on `passages.extract_status`. A later run
+sweeps a claim that outlived its lease, which all stages share; see
+[The Queue Model](The-Queue-Model#leases-and-why-every-failure-is-recoverable).
+
+## Step 2: Skip what asserts nothing
+
+A passage is skipped, and marked read with nothing found, when:
+
+- it has no numbered sentences, so nothing can cite it;
+- its block type is `document_index` or `code`;
+- it is its own heading;
+- none of its sentences has a finite verb (a caption, a bare list fragment);
+- it carries a copyright notice;
+- it reads as an index, a bibliography or a contents page: long for the claims
+  and list items it carries, and dense with digits (`_CHARS_PER_CLAIM` and
+  `_NUMERIC_WORDS` in `service.py`).
+
+A table is exempt from the last four, because it is read from its cell grid.
+It is skipped when more than half of its filled cells are identifiers (`TA-BO1`,
+`K2`, a tick; `_CODE_CELLS` in `service.py`). A bare figure
+(`5`, `12.50`) or one after a currency (`SEK 25`) is a value.
+
+## Step 3: Read the claims
+
+- A `table` goes to the deterministic reader, with no model call. It labels
+  each value cell with every header above it and to the left, requires both a
+  row and a column label, and cites the numbered Markdown line the value sits
+  in. Prose outside the grid that carries a finite verb goes to the model.
+- Everything else goes to the model. It sees one passage's numbered sentences
+  and heading trail, and answers with a statement plus the numbers of the
+  sentences it came from.
+
+A fact is the smallest statement that is as true, and as strong, on its own as
+in the passage. A sentence is split only where each part holds alone. A set
+closed by "only", conditions needed together, and a rule with its exception
+each stay one fact. A list item repeats its lead-in and cites its sentence.
+Claims about the document itself are left out. See
+[What Is A Fact](What-Is-A-Fact#tables).
+
+## Step 4: Read the digest
+
+One call produces both the `summary` and the `outline`, so naming both in
+`EXTRACTION_KINDS` costs no more than naming one. A passage with fewer than two
+claims is not digested. A list item counts as a claim. `EXTRACTION_DIGEST_MODEL`
+names a model for this call.
+
+A digest is optional. When the model cannot give one, the passage still
+finishes `extracted` with its atomic facts, and `extract_error` says
+`digest failed: <reason>`. `make extract-digests` (`make corpus` runs it after
+`extract`) claims those passages and every extracted passage of
+`EXTRACTION_DIGEST_MIN_CHARS` or more that holds no digest. It replaces only the
+summary and the outline. A digest model unreachable for five passages in a row
+(`STOP_AFTER`) is not asked again in that drain. With no digest kind in
+`EXTRACTION_KINDS`, the command says so and exits 0.
+
+## Step 5: Check everything
+
+Every check is structural, and none reads a similarity. The one similarity
+threshold is the `duplicate` refusal below. A citation naming nothing that
+exists is `evidence_absent`, and no further check runs. Otherwise the checks the
+kind calls for run, and the first failure wins. The table of checks and what
+each one reads are in [What Is A Fact](What-Is-A-Fact#the-checks).
+
+An atomic statement refused as `not_atomic` is sent back to the same model once,
+in one more call for the passage, under a prompt of its own. The model sees the
+numbered sentences, the refused statements and the reason for each, and writes
+each claim as a fact of its own. What comes back faces the same checks and the
+`duplicate` gate, but not the cap. The original refusals are stored. A passage
+with no `not_atomic` refusal costs no extra call, and a repair call that fails
+leaves the refusals standing and is logged rather than failing the passage.
+
+Two more refusals come from the service, not from a check:
+
+- `duplicate`: the corpus already holds the statement.
+  `EXTRACTION_DUPLICATE_COSINE` is how alike two may be. A candidate is probed
+  through the HNSW index against every validated passage fact already stored in
+  the corpus of its own language and kind that carries a vector, bar those
+  citing only the passage being re-read, and against facts of another kind this
+  passage kept. The refusal names the stored fact it repeats (`twin_id`) and
+  writes nothing onto it. Two atomic facts of one passage, a bridge, and facts
+  naming other numbers are never twins.
+- `over_cap`: `EXTRACTION_MIN_OTHER_SHARE` is a floor on the share of a
+  passage's facts that are not atomic, which caps the atomic ones. The cap is
+  never below the passage's sentences plus its list items. Facts asserting a
+  number, date or name are kept first. Composed and repaired facts do not count
+  against it.
+
+Two drains side by side (`extract-worker` containers, or a host drain beside
+one) each probe before either stores. The store therefore takes a lock for each
+language and kind among a passage's validated facts, inside its transaction, and
+judges them again against what the other drain committed.
+
+Deleting a document leaves each duplicate of its facts refused against a fact
+that is gone (`twin_id` set NULL). `make delete` and `make delete-derived` run
+`extract-dedup`, which gives those facts back. After a deletion through the API
+or the UI, the worker replays the dedup when its queue is empty; with no worker
+running, run `make extract-dedup`. It is also the recovery when the replay of a
+`make delete` fails.
+
+## Step 6: Store
+
+One transaction. The passage's existing citations are deleted and the new facts
+written. A fact left citing nothing is deleted. Every fact gets one
+`fact_passages` row per passage it rests on, the only route from a fact to a
+passage, a document and a topic.
+
+## Step 7: The bridge pass
+
+Passages are paired by the documents' own links (`extraction/links.py`):
+
+- a reference: a passage naming another section's heading ("Section 7",
+  "Returns");
+- a sibling: two sections under one parent heading;
+- a shared term: one used by 0.5% of the language's passages, never fewer than
+  two and never more than six. A passage keeps the eight partners it shares the
+  most terms with.
+
+A reference outranks a sibling, and a sibling outranks a term. Each passage
+heads at most one pair, and a pair that already holds a stored bridge is not
+offered. A topic is worth `EXTRACTION_BRIDGES_PER_TOPIC` pairs on the passages
+that head them. A heading numbered before its word ("1.2 Returns") gives no
+reference link.
+
+The model sees the pair as `[P0]` and `[P1]`, each with numbered sentences and
+its validated atomic facts, plus one line naming the link. It answers with one
+bridge or `none` (the usual answer): a relation (defines, limits, consequence,
+applies, parallel, contrast), one fact from each excerpt, the claim relating
+them, and a question only both excerpts answer, with its short answer. A pair
+with a passage holding no validated fact is not read. The model is told not to
+compute, because a total nobody wrote down is refused as `unsupported_addition`.
+
+`facts.bridge` stores the relation, the question, the short answer and the
+heading passage (`head`), so a re-judgement tests the same thing. A trigger
+deletes a bridge once any passage it rests on is gone.
+
+## Inputs and outputs
+
+Extraction reads `passages` and, for the bridge pass, `passage_topics`. It
+writes `facts` (one row per statement, refused ones included) and
+`fact_passages` (one row per passage a fact rests on, with the cited sentences
+and span), and sets the `extract_*` columns and `embedding` on `passages`.
+
+| Route | Answers |
 |---|---|
-| `unresolved_reference` | An opening *Sie* is read against the passage it was drawn from; a noun modified by *such*, *solcher*, *aforementioned* or a plural *following* points outside, as an opening demonstrative does; a German *dies* after a free relative clause stands for that clause |
-| Sentence boundaries | Two abbreviation tables: those that never end a sentence on their line (`incl.`, `Ziff.`), and those that end none before a lower-case word or a figure (`Art.`, `max.`, the weekdays) |
-| A bridge's head | `facts.bridge` records the passage that headed the link (`head`); a narrowed pass clears only the bridges headed in its scope, and `MISSING=1` counts the head's topic as bridged |
-| The link pass | Links are dealt as if nothing were held; a dealt link on a held pair then goes to its head's next free link, so a hold moves no other link |
-| `not_bridging` | A section named in a list, *Sections 7 and 9*, is read as the link pass reads it, and after a singular label a number that counts what follows names no section |
-| Quoted headings | A single-quoted heading ending in a possessive, *‘Customers’ fees’*, is read to its later closing mark |
-| Relation names | The bridge prompt's FORMAT line and its answer schema read them off `llm/spans.py`; the prompt is byte-identical |
+| `GET /facts` | One page of facts, narrowed by document, kind, method and a text search |
+| `GET /facts/quality` | The figures under that same filter |
+| `GET /facts/{id}/passages` | The passages one fact rests on |
+| `GET /extraction/status` | The queue depth, and whether a worker is on it |
+| `POST /extraction/{action}` | `start`, `stop`, `retry`, `rerun`, `reclaim` |
+| `GET\|POST /extraction/{scope}/{value}/…` | The same, narrowed to one document or passage |
 
-## Changed in v0.3.0
+## Prompts
 
-What v0.3.0 changed. Each defect and what the fix measured is in
-[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
-The prompts reach stored facts only through a re-extraction; the checks
-apply to every fact written after the upgrade.
+Each prompt is written to the `prompts` table before the first claim, under the
+model it is sent to. The atomic prompt is recorded as `<version>+cap<n>`, where
+`n` is the cap `EXTRACTION_MIN_OTHER_SHARE` works out to. Read a prompt back
+with `GET /prompts?service=extraction`. See
+[Prompts And Versions](Prompts-And-Versions).
 
-| Where | What changed |
-|---|---|
-| Atomic prompt (11) | The fact unit is the smallest statement whose truth read alone equals its truth in the excerpt: a rule stays whole with its conditions, its exception and the set an *only* closes; a list's lead-in is restated in each item and cited; *should* stays *should*; claims about the document itself are left out |
-| Digest prompt (4) | The summary states what the excerpt establishes and opens on its subject, never on "the excerpt" |
-| `not_atomic` | Counts claims structurally: a rule with its exception (*unless*, *außer*, *es sei denn*) and two alternatives joined by *or* are one claim |
-| `unresolved_reference` | Resolves a pronoun by its language's grammar: a singular *their*, the *es* of *es sei denn*, a placeholder subject before its clause, German *sie* for a feminine or a plural noun; since v0.3.29 a capitalised polite form (German *Sie*, *Ihnen*, *Ihr*, *Ihre*; English has none) is no pronoun pointing outside the statement, the clause an exceptive run opens (*es sei denn*, *außer*, *except where*, *provided*, *unless*) is a clause of its own, and a German *dies* standing for an earlier clause of its sentence resolves |
-| `asserts_nothing` | A statement whose one verb the tagger read as a bare form still counts when its root verb has a subject, or stands second with words after it in a language whose plural is spelled as the infinitive |
-| Sentence boundaries | No cut inside a slash-joined word, before a clause opened by a comma, after an abbreviation followed by a lower-case word, or between an item's number and the item |
-| `unsupported_addition` | Names and numbers are read against the cited sentences, the passage's section path and the document's title, and a number in any spelling; since v0.3.33 figures are compared by value in the text's language (`1,000` and `1000`, `2.50%` and `2.5%`, German `4,90` and `4,9`), a count written out is its number past twelve (`thirty`, `dreißig`, `twenty thousand`, from per-language `_SPELLING` rows), and a word counts as a number only with a digit, the tag NUM or an ordinal, so the pronoun *one* is not a count |
-| Bridges | `make corpus` runs the bridge pass for the topics holding no bridge once the topics are known; `make extract-bridge MISSING=1` does the same on its own |
-
-## Two passes, and they are independent
-
-### The passage pass — a queue
-
-Extraction claims **one passage at a time, not one document**, so the work
-divides evenly between workers and a passage nobody can read fails only
-itself.
-
-Each claimed passage is routed to a reader by its block type, read for its
-claims, read again for its digest, everything is checked, and the whole lot is
-written in one transaction that also marks the passage done.
-
-### The bridge pass — not a queue
-
-Its unit of work is a **group** of passages the topic model put together, so
-it cannot be driven by a per-row status column. It is an operation of its own:
-
-```bash
-make extract-bridge
-```
-
-**Topics must be fitted before it will find anything.** With no fit it finds
-no groups and writes nothing — it says so in the log rather than failing.
-
-## Step 1 — Claim a passage
-
-`SELECT … FOR UPDATE SKIP LOCKED` on `extract_status = 'pending'`, marked
-`in_progress` with the time of the claim.
-
-The claim is **timestamped rather than held as a row lock**, because the work
-that follows runs for minutes. The worker refreshes that timestamp on a
-heartbeat for as long as it holds the passage, and a later run sweeps a claim
-whose beats stopped and fails it.
-
-The lease is the one every stage shares, neither configured nor derived: it
-counts missed beats, so a healthy worker however slow its model is **never
-mistaken for a dead one**. See [The Queue Model](The-Queue-Model#leases-and-why-every-failure-is-recoverable).
-
-The passage's language selects the spaCy pipeline everything below is read
-with.
-
-## Step 2 — Skip what asserts nothing
-
-One model call costs minutes. A passage is skipped when:
-
-- it has **no numbered sentences** — nothing can cite it, whatever it is.
-  Checked *before* the table exemption: a table read without line numbers once
-  produced a fact per cell, every one citing a row that did not exist;
-- its block type is **`document_index` or `code`** — navigation rather than
-  content;
-- it **is its own heading** — the text equals a segment of its own section
-  path;
-- **none of its sentences carries a finite verb** — a caption, a navigation
-  line, a bare list fragment. It names things; it asserts nothing;
-- it carries a **copyright notice** — it is about the document;
-- it reads as **an index, a bibliography or a contents page** — long for the
-  claims it carries, and dense with digits.
-
-A table is exempt from the last four: it is read from its cell grid, not from
-its prose. It is skipped for one reason of its own: a grid whose filled cells
-are more than half identifiers — a learning-objective code, a level, a tick —
-states nothing a reader would look up.
-
-A skipped passage is marked **read with nothing found**, not failed. There was
-nothing there, which is an answer.
-
-## Step 3 — Read the claims
-
-Routed by block type:
-
-**`table` → the deterministic reader.** Walks the stored cell grid, no model
-involved. See [What Is A Fact](What-Is-A-Fact#tables-are-read-by-a-reader-not-a-model).
-
-**everything else → the model.** It is shown one passage's numbered sentences
-and its heading trail, **never the whole document**, and answers with a
-statement plus the *numbers* of the sentences it came from. It copies nothing:
-the evidence is resolved from the numbers afterwards.
-
-The heading is **fenced off and labelled as context**, because run together
-with the excerpt the model cited it as a sentence that does not exist.
-
-A table passage that also carries prose outside its grid gets both: the
-deterministic reader for the grid, and the model shown only the prose lines
-that carry a finite verb.
-
-The prompt asks for one claim per statement, the subject named rather than
-pronouned, and nothing added. **Returning no facts is stated to be a correct
-answer**, because a weak fact is worse than a missing one.
-
-## Step 4 — Read the digest
-
-If the passage carries **at least two claims**, one call produces both the
-`summary` and the `outline`.
-
-They are the same reading of the same passage — *what is this about* — so
-asking twice would cost twice for nothing. That is also why naming both kinds
-in `EXTRACTION_KINDS` costs no more than naming one.
-
-A passage carrying fewer than two claims, or shorter than
-`EXTRACTION_DIGEST_MIN_CHARS`, is **not digested at all**: it is already as
-short as its own summary.
-
-`EXTRACTION_DIGEST_MODEL` names a model of its own for this call; unset, it
-goes to whichever model reads the passage.
-
-## Step 5 — Check everything
-
-Every check is **structural rather than lexical**, read off a spaCy parse.
-No check reads a similarity: the one similarity threshold in this service is
-the `duplicate` refusal, which compares a candidate's vector against the
-facts already stored.
-
-The full matrix, the exemptions and the reasoning are in
-[What Is A Fact](What-Is-A-Fact#the-checks).
-
-Changed in v0.2.2: a pronoun the statement resolves itself is no longer
-`unresolved_reference`, though one inside a to-infinitive or a participle is
-read in the clause it hangs in; the `duplicate` refusal probes only facts of
-the candidate's own language and kind, reading past the rest of the index,
-and never refuses one naming other numbers; and the atomic cap is never below
-what a passage states. Each is
-described on [What Is A Fact](What-Is-A-Fact).
-
-## Step 6 — Store
-
-**One transaction.** The passage's existing citations are deleted and the new
-facts written, **scoped to that passage** so two workers on two passages of
-one document do not delete each other's work. A fact left citing nothing goes
-with them; one another passage still cites stays.
-
-Bridge facts resting on the passage keep their citation: they belong to the
-bridge pass.
-
-Every fact is written with one `fact_passages` row per passage it rests on.
-That link is the only route from a fact to a passage, and so to a document and
-to a topic.
-
-**Since v0.2.2 a refused duplicate writes nothing onto the stored fact it
-repeats**; its refusal only names that fact. Before, its citation and
-evidence were added there, so a passage that stated another rule counted
-towards the scope and difficulty of every question asked of the stored fact.
-`make extract-dedup` takes those citations out of a corpus extracted earlier.
-
-So a claim two documents hold rests on the first alone, and deleting that
-document leaves the second copy refused against a fact that is gone.
-`make delete` and `make delete-derived` therefore run `make extract-dedup`
-afterwards, which gives the copy back. A deletion through the API or the UI
-does not: run `make extract-dedup` after it. It is also the recovery when the
-replay of a `make delete` fails, since the document is gone by then.
-
-Since v0.3.3 the extract worker also replays the dedup gate by itself, once
-its queue is empty after a run that replaced facts, so a re-extraction no
-longer leaves facts refused as twins of the ones it deleted. The replay runs
-under a database lock, so two workers never run it at once.
-
-> **Since v0.3.10** a statement the model wrote that the checker refuses as `not_atomic` is sent back once per passage under the repair prompt; what comes back faces every check, the duplicate gate and the cap, and the refusal is stored as it was. A condition the parser hangs as a conjunct ("but only if", "es sei denn, A und B") no longer counts as a second claim.
-
-> **Since v0.3.14** a fact the repair call wrote skips the cap: the passage's room counted the refused statement once. A piece still joining two claims is refused again and not sent back.
-
-## Step 7 — The bridge pass
-
-Since bridge prompt 5 (v0.3.9) a bridge is a claim in which one excerpt changes what the other says: it defines the other's term, limits or excepts its rule, or states what follows from it. Two facts set side by side are the prompt's wrong example.
-
-Passages are paired by the documents' own links (`extraction/links.py`), per language and across topics: a reference (a passage naming another section's numbered or quoted heading), a sibling (two sections under one parent heading) or a shared term (one almost no other passage uses). The model is shown the link and each excerpt's validated facts, and writes one bridge or `none`.
-
-A pass narrowed by `TOPIC`, `SHA` or `PASSAGE` clears only the bridges headed by a passage of the topics it reads again, so a bridge headed outside the scope stays whichever passage it shows first (since v0.4.4; v0.3.28 read the passage it opens on, which heads only a reference link), and no pass offers a pair that already holds a stored bridge, whichever side heads it. The links are dealt as if nothing were held, and a dealt link on a held pair goes to its head's next free link, so a hold moves no other link. `MISSING=1` reads a topic as holding a bridge when one of its passages headed one.
-
-See [What Is A Fact](What-Is-A-Fact#bridges) for how one is judged.
-
-Since v0.3.23 a bridge's fact row keeps its reading in `facts.bridge`: the relation the model named (`defines`, `limits`, `consequence`, `applies`, `parallel` or `contrast`), the question it was tested with and the short answer, refused bridges included, so `make extract-revalidate` re-tests the same thing. Since v0.4.4 the reading also holds the id of the passage that headed the link (`head`): a sibling or a term link shows the earlier passage first, whichever headed it, and a bridge written before reads as headed by the passage it shows first. The six relations are held in one table, `llm/spans.py`, which only the bridge pass reads: its prompt's list of relations, its FORMAT line and its answer schema all read the names off it. A bridge written before v0.3.23 has no reading until `make extract-bridge FORCE=1` rewrites it.
-
-For a bridge's words and numbers, the heading trail and the title of each cited passage count as carried text, as they do for an atomic fact. A bridge whose statement writes a cited passage's numbered heading whole (the label word followed by its number, "Section 7", or by a list holding it, "Sections 7 and 9" under Section 9, since v0.4.4) is refused as `not_bridging`: it is a claim about the document. After a singular label word a joined number that counts what follows ("Section 7, 3 transfers a month") names no section.
-
-Re-running the pass **replaces** what the previous one wrote rather than
-adding to it. So it **refuses, deleting nothing, while an accepted question
-cites a bridge in scope**; `make extract-bridge FORCE=1` replaces them anyway,
-and those questions are rejected or deleted with them. It also asks the model
-one question first, and deletes nothing if the model does not answer.
-
-> **A narrowed bridge run reads whole topics**, not the passages `--only`
-> selects. Clearing bridges deletes any bridge resting on a selected passage,
-> and a bridge rests on two — so reading back one document would leave half of
-> each cross-document bridge in hand and no way to write it again. It costs
-> more and it finishes what it starts.
-
-> **Fixed: a bridge pass scoped to some topics dropped bridges headed in other topics.** v0.3.28 cleared only the bridges opening in the scope, and v0.4.4 only those headed in it, so a sibling or term bridge headed outside the scope whose earlier passage sits inside is no longer deleted and never written back.
+A drain asks the reader's model and the digest model one question before it
+claims anything. A one-off drain refuses to start if either will not answer. A
+watching worker waits. See [The LLM Layer](The-LLM-Layer).
 
 ## Replaying without redoing
 
 | Command | Does | Calls the model |
 |---|---|---|
-| `make extract-revalidate` | Re-judges every stored fact, and since v0.3.3 puts what it validates through the duplicate gate and the per-passage cap | no |
+| `make extract-revalidate` | Re-judges stored facts. A refusal it validates then meets the duplicate gate and the cap | no |
 | `make extract-recap` | Re-applies the atomic cap | no |
-| `make extract-dedup` | Re-decides every `duplicate` refusal, takes out the citations an earlier version's refusal added to the fact it repeated, and re-judges and re-caps the passages of the refusals it gives back | no |
-| `make extract-bridge` | Reads every topic's groups | **yes** |
-| `make extract-rerun` | Reads every passage again | **yes** |
+| `make extract-dedup` | Re-decides every `duplicate` refusal, gives back those it would not make, and re-judges and re-caps their passages | no |
+| `make extract-bridge` | Reads every topic's groups | yes |
+| `make extract-rerun` | Reads every passage again | yes |
 
-`extract-revalidate` rewrites only the verdict, the resolved span, the
-counts the checks read and the parser and settings version it judged under —
-leaving the statement, the kind, the method and the model's provenance alone. Three kinds it steps over, and why, are in
-[What Is A Fact](What-Is-A-Fact#three-kinds-it-steps-over).
-
-`extract-dedup` is new in v0.2.2, and is how a corpus extracted before it is
-repaired without reading it again:
-
-1. Every citation an earlier refusal added to the fact it repeated is taken
-   out, and that fact's evidence is rebuilt from the citation it keeps. A
-   fact whose own citation is gone, because its passage was read again,
-   keeps them: taking them out would delete it and the questions resting on
-   it. The command logs how many, and `make extract-rerun` over those
-   passages replaces them.
-2. Every `duplicate` refusal is probed again under the rule as it stands,
-   and one the rule would no longer make is given back, validated as it was
-   judged when extracted.
-3. A fact given back was judged by the checks of its own extraction and
-   never counted against the cap, so the passages of the refusals given
-   back, and no others, are then judged again and re-capped, as
-   `make extract-revalidate` and `make extract-recap` would. A replay after
-   a deletion re-stamps what it moved rather than the corpus.
-
-The questions resting on a fact that lost a folded citation had their scopes
-read off it, so run `make questions-rescore` before
-`make questions-reverify`, or re-verify rejects them as `source_changed`.
-
-`extract-dedup`, `extract-revalidate` and `extract-recap` each refuse to run
-while the `extract-worker` container drains the queue, since each rewrites
-stored verdicts across the corpus.
-
-## Routes and commands
-
-| Route | What it answers |
-|---|---|
-| `GET /facts` | One page of facts, narrowed by document, kind, method and a text search |
-| `GET /facts/quality` | The figures under that same filter |
-| `GET /facts/{id}/passages` | The passages one fact rests on |
-| `GET /extraction/status` | The queue depth |
-| `POST /extraction/{action}` | `start`, `stop`, `retry`, `rerun`, `reclaim` |
-| `GET\|POST /extraction/{scope}/{value}/…` | Narrowed to one document **or one passage** |
-
-```bash
-make extract-start                  # queue every passage never asked for
-make extract                        # drain here, for developing the stage
-make extract-status                 # passages by state, and facts held
-make extract-stop
-make extract-retry
-make extract-rerun CONFIRM=<database>
-make extract-revalidate             # re-judge stored facts; no model call
-make extract-recap                  # re-apply the atomic cap; no model call
-make extract-dedup                  # re-decide the duplicate refusals, then re-judge and re-cap what moved; no model call
-make extract-bridge                 # read every topic's groups
-make extract-bridge FORCE=1         # even over bridges accepted questions cite
-make extract-embed                  # write vectors onto rows already stored
-
-make extract-retry PASSAGE=<id>     # narrowed to one passage
-make extract-rerun SHA=<sha256>     # or to one document
-```
-
-`make extract` refuses while the extraction worker container is running. The
-container workers build the dataset. Nothing keeps a host extract run out of
-it: it writes the same tables in the same database, so do not build the
-dataset with one.
+`extract-revalidate` leaves alone the `over_cap` and `duplicate` refusals, which
+no check reaches, and any fact whose citation recorded no sentence.
+`extract-revalidate`, `extract-recap` and `extract-dedup` refuse to run while
+the `extract-worker` container drains the queue.
 
 ## Configuration
 
-Ten settings of its own, named here without their values: those are in
-[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env).
-Everything else is shared: `LLM_*` for the model, `NLP_*` for the pipelines,
-`EMBEDDING_MODEL` and `EMBEDDING_MAX_TOKENS` for the vectors.
-
-### `EXTRACTION_KINDS`
-
-`atomic` is **mandatory**; naming anything else is refused at start-up with
-the list of what is valid.
-
-- Naming `summary` or `outline` adds **one model call per passage**, roughly
-  doubling what a corpus costs to read. Naming **both** costs no more than
-  naming one: they come from the same call.
-- Naming `bridge` changes nothing: it is accepted and read by nothing, and
-  `make extract-bridge` runs the bridge pass whether it is named or not.
-- `atomic` alone is the cheapest configuration.
-
-### `EXTRACTION_DIGEST_MAX_SHARE`
-
-The longest a summary or outline may be, as a share of its passage. Measured
-in characters after collapsing whitespace, so it reads the same in both
-languages. Above it the fact is refused as `not_condensed`.
-
-Lower is stricter. **At 1.0 only a digest longer than its passage is refused
-for length**, and a summary that is its passage copied out becomes valid —
-which defeats the point.
-
-### `EXTRACTION_MIN_OTHER_SHARE`
-
-The floor on the share of a passage's facts that are **not** atomic, which
-works out to a **cap on the atomic ones**. Since v0.2.2 a passage's cap is
-never below its own sentences plus list items, so the share binds only where
-a model writes more facts than the passage states. See
-[What Is A Fact](What-Is-A-Fact#the-atomic-cap).
-
-### `EXTRACTION_BRIDGES_PER_TOPIC` and `EXTRACTION_BRIDGE_PASSAGES`
-
-The first × the topic count is the most model calls a bridge run makes; a
-topic holding fewer groups yields fewer.
-
-The second **must be at least 2**; at 3 and above the model tends to write a
-claim resting on two of the passages and name the third anyway, which the
-checks cannot catch because the claim is supported.
-
-### The other five
+Ten settings belong to this stage, in
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env). The rest are
+shared: `LLM_*`, `NLP_*`, `EMBEDDING_MODEL`, `EMBEDDING_MAX_TOKENS` and
+`DATABASE_*`.
 
 | Setting | What it does |
-|---|---|
-| `EXTRACTION_DIGEST_MIN_CHARS` | The shortest passage worth digesting |
-| `EXTRACTION_DUPLICATE_COSINE` | How alike two facts may be before the second is refused as `duplicate`. Set near identity, because the vector is read off the bare statement and two statements about one subject score high on the subject alone; v0.2.2 raised it. 0 turns the gate and the vectors off |
-| `EXTRACTION_DUPLICATE_FLOOR` | The cosine two unrelated facts score. Calibrates the stored confidence; refuses nothing |
+| --- | --- |
+| `EXTRACTION_KINDS` | Which digests the queue writes beside `atomic`, which is mandatory. `bridge` is accepted and ignored: `make extract-bridge` runs either way |
+| `EXTRACTION_DIGEST_MAX_SHARE` | The longest a digest may be, as a share of its passage |
+| `EXTRACTION_DIGEST_MIN_CHARS` | Shortest passage worth digesting |
+| `EXTRACTION_BRIDGES_PER_TOPIC` | Groups one topic is worth |
+| `EXTRACTION_BRIDGE_PASSAGES` | Passages one group holds. At least 2 |
+| `EXTRACTION_MIN_OTHER_SHARE` | The floor a passage's non-atomic kinds keep |
+| `EXTRACTION_DUPLICATE_COSINE` | How alike two facts may be |
+| `EXTRACTION_DUPLICATE_FLOOR` | The cosine two unrelated facts score. Calibrates the stored confidence only |
 | `EXTRACTION_MODEL` | A different reader. Unset means `LLM_MODEL` |
-| `EXTRACTION_DIGEST_MODEL` | The model the digest call goes to. Unset means the reader's |
+| `EXTRACTION_DIGEST_MODEL` | The model the digest call goes to |
 
-### Applying a change
+Naming `summary` or `outline` adds one model call per passage. A change to
+`EXTRACTION_KINDS` or either bridge setting affects the next run.
+`EXTRACTION_DIGEST_MAX_SHARE` reaches stored facts with
+`make extract-revalidate`.
 
-| Changing | Reaches the corpus by |
-|---|---|
-| `EXTRACTION_KINDS` | the **next** run. `make extract-rerun` re-reads |
-| `EXTRACTION_DIGEST_MAX_SHARE` | `make extract-revalidate` — **no model call** |
-| `EXTRACTION_MIN_OTHER_SHARE` | `make extract-recap` — no model call |
-| either bridge setting | the next `make extract-bridge`, which replaces every bridge |
-| `EXTRACTION_DUPLICATE_COSINE` | the next read of each passage; `make extract-rerun` reads them all. `make extract-dedup` re-decides the stored refusals under it with no model call, but only gives back: it never refuses a fact stored as validated. `make extract-embed` writes vectors onto rows stored without one and does **not** apply the dedup gate retroactively: a fact accepted before that gate existed was accepted |
+## Commands
 
-## Tools
+```bash
+make extract-start                     # queue every passage never asked for
+make extract                           # drain the queue here
+make extract-status                    # passages by state, and facts held
+make extract-stop                      # take back what has not begun
+make extract-retry                     # return every failed passage to the queue
+make extract-rerun CONFIRM=<database>  # read every passage again
+make extract-revalidate                # re-judge stored facts; no model call
+make extract-bridge                    # read every topic's groups for bridges
+make extract-bridge FORCE=1            # even over cited bridges
+make extract-bridge MISSING=1          # only topics holding no bridge
+make extract-recap                     # re-apply the atomic cap; no model call
+make extract-dedup                     # re-decide the duplicate refusals; no model call
+make extract-embed                     # write vectors onto rows already stored
+make extract-digests                   # digest passages that have none
 
-| Tool | Why |
-|---|---|
-| **spaCy** | The verdicts are read off a dependency parse. This is the whole reason the checks are structural rather than a similarity score. The model and version are recorded on every fact |
-| **litellm + instructor** | One client for any provider, and a declared answer shape. A malformed answer is a retry, not a parse |
-| **Pydantic** | The answer shapes. **The field descriptions are part of the prompt** |
-| **SQLAlchemy** | The queue claim, the shared filters, the bulk write a re-judgement makes |
-| **PostgreSQL** | `CHECK` constraints on the kind, method, rejection code and verdict, so a hand-run `UPDATE` cannot write a row the service would never write |
-| **OpenTelemetry** | One span per passage, carrying the id, block type, facts yielded, facts passed, and why it was skipped |
+make extract-retry PASSAGE=<id>        # narrow any of them but extract to one passage
+make extract-rerun SHA=<sha256>        # or to one document
+```
 
-> **spaCy is not used to decide *what* to extract**, only to judge what was
-> extracted. The reading is the model's job and the judging is the parser's,
-> and keeping those apart is what makes a re-judgement possible without a
-> model call.
+`extract-embed` does not apply the dedup gate.
 
-## Known limits
+A passage read again keeps a fact with the same kind, method, statement and
+citations, along with its id, embedding and questions. A fact the new reading
+does not repeat is deleted, and a question resting on it is rejected as
+`source_changed`, never deleted.
 
-Properties of the approach, recorded rather than fixed.
+## Limits
 
-- **A number word counts as a unit in a bridge, and past the table.** Since
-  v0.3.0 a fact drawn from one passage reads a number word the language's
-  table names as its figure, so `two parties` drawn from `2 parties` is
-  supported. A bridge's check reads no number word as a figure, so the same
-  claim as a bridge is still refused as an unsupported addition, and a number
-  word outside the table is read as written for any fact.
-- **A bridge cannot aggregate.** A total, a difference or an average appears
-  in no passage, so it is refused. Bridges **relate** what is written; they do
-  not compute over it. This is deliberate — nothing here can verify arithmetic
-  — but it means the `aggregation` question type is served by the writer
-  reasoning over several atomic facts, not by a bridge.
-- **An outline is checked on its shape, not its content.** Two lines of labels
-  with nothing invented will pass.
-- **A fact may drop its sentence's scope.** No check compares what a
-  statement leaves out of its sentence, so one that drops a restrictive
-  clause, a negation, an *only*, one of two conditions or most of a list
-  still validates. A check was built and measured for v0.2.2, and did not
-  reach the precision bar, so none shipped; see
-  [docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#a-fact-may-drop-its-sentences-scope).
-- **A restatement inside one passage is kept twice.** Two atomic facts of one
-  passage are never duplicates of each other, so a claim the model wrote
-  twice survives as two facts. The question `duplicate` gate refuses the
-  second question it yields.
-- **A very short passage gets no digest.** Below `EXTRACTION_DIGEST_MIN_CHARS`
-  none is asked for, because a digest of fixed size cannot be shorter than
-  it.
-- **A list said to follow is taken as given wherever a figure or a colon
-  stands.** A fact opening on "the following fees" is not refused when a
-  figure counts the noun or a colon follows, even where the list is given
-  elsewhere: "The following fees apply: see the price list."
-- **A document name after a joined section number hides that number.** In
-  "Ziffer 4 und 5 AGB" the 5 reads as counting the name after it, so neither
-  the link pass nor the bridge check reads a Ziffer 5 there.
-- **The bridge pass depends on topic modelling.**
+- A number word outside the per-language number-word table is read as written.
+- A bridge cannot aggregate. A total, difference or average appears in no
+  passage, so it is refused.
+- A fact opening on "the following fees" is not refused when a figure counts
+  the noun or a colon follows, even where the list is given elsewhere.
+- A document name after a joined section number hides that number ("Ziffer 4
+  und 5 AGB").
+- With no topic fit, the bridge pass writes no bridge.
 
 ## Next
 
