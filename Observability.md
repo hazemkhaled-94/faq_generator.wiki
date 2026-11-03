@@ -16,9 +16,10 @@ a stage's run, in a worker or on the host  ──▶  spans  ──────�
 
 Each record is rendered twice: as text on stdout (`make logs`), and as one
 JSON object per line in a file on the `logs` volume, which Filebeat ships to
-Elasticsearch and Grafana reads. Every level from `LOG_LEVEL` upwards is
-shipped. An exception is written whole: `error.type`, `error.message` and the
-entire traceback in `error.stack_trace`. A row's error column is only one line
+Elasticsearch and Grafana reads. With `LOG_FORMAT=json`, stdout carries the
+same JSON object, for a platform that collects container output. Every level
+from `LOG_LEVEL` upwards is shipped. An exception is written whole:
+`error.type`, `error.message` and the entire traceback in `error.stack_trace`. A row's error column is only one line
 for the Documents page, so read the traceback in the logs.
 
 `log.level`, `service.name`, `log.logger` and `error.type` are ECS names that
@@ -48,7 +49,8 @@ two processes rotating one file take each other's lines. Files rotate at 50
 MB, three kept. `LOG_DIR` turns the file on: `./logs` on the host, with
 compose setting `/var/log/qa` over it per container. Filebeat reads both, so
 `make extract` on the host lands in Grafana beside `extract-worker`, on the
-same trace. `host.name` tells them apart. Unset means stdout only.
+same trace. `host.name` tells them apart. Unset means stdout only. A
+directory that cannot be written is reported as a record on stdout.
 
 ## Traces
 
@@ -209,8 +211,12 @@ one Elasticsearch node and its heap: raise `ES_JAVA_OPTS` in
 | Setting | Where | What it does |
 |---|---|---|
 | `LOG_LEVEL` | `configs/env/deployment.env` | Every service, the frontend included |
-| `LOG_DIR` | `configs/env/deployment.env` | Where the JSON file goes. Compose sets `/var/log/qa` over it per container. Unset means stdout only |
+| `LOG_FORMAT` | `configs/env/deployment.env` | How stdout is written: `text` (a person), or `json` (a collector), one object a record with the file's fields |
+| `LOG_DIR` | `configs/env/deployment.env` | Where the JSON file goes. Compose sets `/var/log/qa` over it per container. Unset means stdout only. A directory that cannot be written is reported as a record on stdout |
+| `TRACE_STORE` | `configs/env/deployment.env` | `phoenix`, or `none` where traces are kept elsewhere and the spans reach them over OTLP alone: annotations, prompt publishing, project and dataset clean-up and retention are then skipped |
 | `OTEL_CONTAINER_ENDPOINT` | `configs/env/deployment.env` | Trace collector, as the containers reach it |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | the environment | How spans are sent: unset reads `grpc`; `http/protobuf` for a collector behind an HTTPS ingress, with its address and headers from the standard OpenTelemetry variables |
+| `GRAFANA_DB_HOST`, `GRAFANA_DB_SSLMODE`, `GRAFANA_ELASTICSEARCH_URL` | `configs/env/deployment.env` | Where Grafana's datasources point; the compose stack's own as shipped |
 | `LOGS_RETENTION_DAYS` | `make` | How long the log index is kept (`make logs-retention`) |
 | `LOGS_KEEP_DAYS` | `make` | How long a log file is kept (`make logs-prune`) |
 
