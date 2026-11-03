@@ -223,7 +223,7 @@ different unit from the token budget.
   back as printed by `headings_of`. A passage stored before this keeps its old
   path until its document is chunked again.
 - Text set inside a picture reaches no passage. See
-  [docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#signal-diagram-labels-become-passage-text).
+  [docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-284-diagram-labels-printed-in-view-are-passage-text).
 - A chapter is only as good as its running heads. Heads that return out of
   order, differ on every page, or sit beside guide words name no chapter, and
   their passages keep the unprefixed trail.

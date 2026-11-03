@@ -2,13 +2,15 @@
 
 The known, recorded and deliberate limits of the FAQ Generator. Most are
 properties of the approach rather than defects. Defects in what a run
-produced, with their fixes and open items, are in
-[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md).
+produced are in [`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md)
+while they stay open, each accepted with its reason and cost, and in
+[`docs/changelog.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/changelog.md)
+once fixed or closed.
 
 ## Closed releases
 
 Each release closed the defects of one review.
-[`docs/bugs.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md)
+[`docs/changelog.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/changelog.md)
 lists every fix, and [Measurements](Measurements) holds the figures.
 
 | Release | What it closed |
@@ -154,12 +156,12 @@ the points to act on:
 
 - Another document's running foot printed over a page stays as passage text.
 - Diagram labels printed in view stay as passage text
-  ([details](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#signal-diagram-labels-become-passage-text)).
+  ([details](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-284-diagram-labels-printed-in-view-are-passage-text)).
   Text a converter nests in a picture reaches no passage: writing it changed
   171 passages and about 90% of the added lines were diagram labels. A
   footnote attached to a picture is written beneath its caption.
 - A fact may drop its sentence's scope. Validation does not check it
-  ([details](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#a-fact-may-drop-its-sentences-scope)).
+  ([details](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-015-a-fact-may-drop-its-sentences-scope)).
 - Fact dedup can refuse a statement that differs from a stored one by a
   condition or a party. A guard that kept near statements apart was built and
   reverted.
@@ -223,7 +225,7 @@ the points to act on:
 The `settles` judgement that keeps a question written to have no answer reads
 too many answerable ones as silent. A second model narrowed that but did not
 close it ([the
-rates](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#unanswerable-questions-the-passages-answer)).
+rates](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-060-unanswerable-questions-the-passages-answer)).
 An unanswerable slot is written only as a factoid, entity or reason question
 (v0.3.17) and dealt only facts resting on one passage (v0.3.30). A writer fix
 did not work, and a new settles prompt flagged 4 of 20 answered drafts.

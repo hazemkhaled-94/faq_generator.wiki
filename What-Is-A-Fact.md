@@ -93,7 +93,7 @@ statement, and a noun whose modifier points outside ("Such a card", a plural
 
 No check reads whether a statement keeps its sentence's scope. A statement that
 drops a restrictive clause, a negation or an *only* still validates. See
-[docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#a-fact-may-drop-its-sentences-scope).
+[docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-015-a-fact-may-drop-its-sentences-scope).
 
 ## The atomic cap
 

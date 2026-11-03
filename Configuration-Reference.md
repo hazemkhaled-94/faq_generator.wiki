@@ -690,7 +690,7 @@ it takes the new ones.
   pool had).
 - `QUESTIONS_RELEASE_UNANSWERABLE`: 0.10 became 0 while the `settles`
   judgement read too many answerable questions as silent ([the
-  rates](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#unanswerable-questions-the-passages-answer)).
+  rates](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-060-unanswerable-questions-the-passages-answer)).
   v0.5.0 raised it to 0.10 again without that rate being met.
 - `QUESTIONS_ELSEWHERE_PASSAGES`: 10 became 20. The probe fuses nearest-vector
   passages with content-word matches by reciprocal rank, plus the passages two

@@ -95,7 +95,7 @@ and page numbers. Chunking keeps it out of passages. Question generation also
 never offers the writer a passage whose vector nearly matches one in another
 document. A translation can match, so in a corpus with one document per
 language it reads as furniture: see
-[docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#a-translation-read-as-furniture).
+[docs/bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-292-a-language-held-by-one-document-gets-no-boilerplate-filtering).
 
 **Gate**: a check a candidate question must pass. There are eighteen, applied
 cheapest first. A question that fails one is stored with the gate's name.
