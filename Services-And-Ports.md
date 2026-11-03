@@ -42,6 +42,20 @@ One backend image serves the API and all six workers. The Dagster containers
 run a smaller orchestration image and get no `DATABASE_URL` and no object
 store credentials.
 
+Every image runs from its own files and the environment: `compose.yaml` mounts
+no checkout path. `make up` adds `compose.dev.yaml`, which mounts the source
+over the images, on the development profile only, so on the production profile
+code reaches the containers only through `make upgrade`. A bare `podman
+compose` command on a development stack needs
+`COMPOSE_FILE=compose.yaml:compose.dev.yaml` beside `COMPOSE_ENV_FILES`, or it
+recreates the containers without their source mounts. Leave `COMPOSE_FILE` out
+with `HOST_RUNNER=1`.
+
+Every service has a health check; a worker's tests that its first process is
+Python. The System health page probes the services `SERVICE_PROBES` lists, as
+`name=host:port` (`name=` for a process with no port), and `deployment.env`
+ships the compose stack's list.
+
 ## Profiles
 
 With no profile named, compose starts eleven services (database, object store,
