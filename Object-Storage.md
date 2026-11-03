@@ -1,21 +1,29 @@
 # Object Storage
 
 Object storage over any S3 implementation, one module per bucket. The
-deployment runs SeaweedFS locally, so every object stays on the host.
+deployment runs SeaweedFS locally, so every object stays on the host. It is the
+only package that builds an S3 client, and boto3 is imported by
+`blob_store/s3/client.py` alone. The rest of the backend reaches it through
+`ObjectStore` in
+[`backend/blob_store/store.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/blob_store/store.py),
+a port of `put`, `get`, `exists`, `delete`, `copy`, `listed`, `delete_many`
+and `has_bucket`, so another store is one adapter beside the S3 one, chosen by
+`OBJECT_STORE`.
 
 ## The five buckets
 
 | Bucket | Key | Holds | Expires |
 |---|---|---|---|
-| `documents` | `{sha[0:2]}/{sha[2:4]}/{sha}.pdf` | The uploaded bytes, exactly as they arrived | never |
-| `parsed` | `{sha[0:2]}/{sha[2:4]}/{sha}.json` | The converter's complete output | never |
-| `models` | `topics/{database}/{language}.npz` | The factorisation each language's topics came from | replaced by the next fit |
-| `export` | `topics/{database}/{language}.html` | Each language's pyLDAvis figure | replaced by the next fit |
-| `archive` | `{origin}/{the key it had}@{UTC time}` | What a deletion took from the other four, and the model and figure a fit replaced | `make archive-purge` |
+| `documents` | `{database}/{sha[0:2]}/{sha[2:4]}/{sha}.pdf` | The uploaded bytes, exactly as they arrived | never |
+| `parsed` | `{database}/{sha[0:2]}/{sha[2:4]}/{sha}.json` | The converter's complete output | never |
+| `models` | `{database}/topics/{database}/{language}.npz` | The factorisation each language's topics came from | replaced by the next fit |
+| `export` | `{database}/topics/{database}/{language}.html` | Each language's pyLDAvis figure | replaced by the next fit |
+| `archive` | `{database}/{origin}/{the key it had}@{UTC time}` | What a deletion took from the other four, and the model and figure a fit replaced | `make archive-purge` |
 
-`{database}` is the path of `DATABASE_URL`, so two databases on one store do
-not overwrite each other's figure and model. The older key
-`topics/{language}.*` is not read: run `make topics-discover` again.
+`{database}` is the path of `DATABASE_URL`. Every key starts with it, so two
+databases on one store do not touch each other's objects, and a topic key names
+it a second time. The older key `topics/{language}.*` is not read: run `make
+topics-discover` again.
 
 `models` is durable and `export` is disposable: a figure is drawn from a
 model, and a model comes only from a fit. The model is stored as `.npz`, not
@@ -63,11 +71,14 @@ in `.env`, the rest in
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | The credential. Empty lets boto3 find one (an instance role, a profile) |
 | `S3_REGION` | `local` for a self-hosted gateway, the real region for AWS, `auto` for R2 |
 | `S3_ADDRESSING_STYLE` | `path` for a self-hosted gateway, `auto` for AWS |
-| `S3_BUCKETS` | The buckets [`configs/seaweedfs/bucket-init.sh`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/seaweedfs/bucket-init.sh) creates at first boot |
+| `S3_BUCKETS` | The bucket of each role, as names or `role=bucket` entries (`documents=acme-docs`). The backend takes its bucket names from it, and [`configs/seaweedfs/bucket-init.sh`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/seaweedfs/bucket-init.sh) creates them at first boot |
+| `OBJECT_STORE` | Which adapter of the `ObjectStore` port the backend uses: `s3`, the only one there is |
 
 An empty value means the SDK's default. A setting not set at all raises, so
 a missing env file fails instead of addressing another account. `GET /status`
-reports which required buckets are missing.
+reports which required buckets are missing. It asks for each configured name
+with a head request and never lists the account's buckets, so a credential
+limited to its own buckets works.
 
 ## Services
 

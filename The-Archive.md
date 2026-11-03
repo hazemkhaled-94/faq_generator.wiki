@@ -1,7 +1,7 @@
 # The Archive
 
-Every deletion keeps a copy of what it removed. The archive lists, restores
-and purges those copies.
+Every deletion keeps a copy of what it removed, except a topic fit's and a
+downgrade's (below). The archive lists, restores and purges those copies.
 
 ```bash
 make archive                                           # what is held, by table, with its age
@@ -27,9 +27,17 @@ shared function, both from the first migration. It covers deletions that
 never pass through Python. [Database Schema](Database-Schema#cascades-and-triggers)
 describes what one `make delete SHA=... CONFIRM=<database>` cascades to.
 
+A transaction can leave tables out: the function returns early for the tables
+named in `qa.archive_skip`, which is set with `SET LOCAL`. A topic fit sets it
+for `topics` and `passage_topics`, since a fit is over the whole corpus and a
+restore would not want its rows back. Every other deletion archives as before.
+The downgrade past `733a3eadef7c` switches the `assessment_metrics` trigger off
+for its one delete, so the rubric scores it removes are not archived.
+
 The removal paths move objects to the `archive` bucket, keyed
-`{origin}/{key}@{UTC time}` (`{origin}/{key}` for a copy taken before the
-stamp existed). See [Object Storage](Object-Storage).
+`{database}/{origin}/{key}@{UTC time}` (`{database}/{origin}/{key}` for a copy
+taken before the stamp existed), so a key says which database and bucket it
+came out of. See [Object Storage](Object-Storage).
 
 | Deletion | What it archives |
 |---|---|
