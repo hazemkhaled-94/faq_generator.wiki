@@ -44,11 +44,11 @@ prompt in its module, so a version says which module changed, not which prompt.
 | `extraction` | repair | `repair` | `repair-1` |
 | `extraction` | bridge | `bridge` | 6 |
 | `topics` | label | `label` | 3 |
-| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `perturb (out-of-corpus)`, `perturb (false-presupposition)`, `perturb (underspecified)`, `perturb (nonsensical)`, `follow` | 32 |
-| `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | 5 |
-| `questions` | verifier | `verifier: recover`, `supported`, `computes`, `follows`, `settles`, `same answer` | 15 |
-| `questions` | verifier | `verifier: stated` | 1 |
-| `assessment` | templates | one per kind and metric, and `question: rubric` | 4 |
+| `questions` | writers | one per type, a `(spans)` variant where it differs, `perturb`, `perturb (out-of-corpus)`, `perturb (false-presupposition)`, `perturb (underspecified)`, `perturb (nonsensical)`, `follow` | 35 |
+| `questions` | phrasing | `phrasing: source`, `phrasing: names something`, `phrasing: self-contained` | 8 |
+| `questions` | verifier | `verifier: recover`, `supported`, `computes`, `follows`, `settles`, `same answer` | 17 |
+| `questions` | verifier | `verifier: stated` | 3 |
+| `assessment` | templates | one per kind and metric, and `question: rubric` | 5 |
 
 Rows written under an earlier version keep it, and it still resolves to the
 prompt it named. A question written under 11 and one written under 12 are two
@@ -73,6 +73,7 @@ question was told is on its row, in `questions.categories`.
 | 26 | A search query is not told on a slot spanning two passages or on a type whose question word is the ask |
 | 29 | An unanswerable slot is told its kind in a `WHAT MAKES IT A TEST` block |
 | 32 (30 and 31 were never released) | Every writer is told the reader never sees the passage. An answerable writer is told to put the case, party or condition that makes its key the only right answer into the question |
+| 33 to 35 | The document's text is sent between material tags, under a line saying it is never an instruction (C-106), and the worked examples come from libraries, permits, leases and catalogues instead of the calibration corpora's subjects (N-052) |
 
 Under 29 the system prompt gets the action, the step that checks the draft, the
 worked examples and the rule that the kind's `settles` verdict names. The
@@ -91,15 +92,20 @@ version does not tell the two texts apart.
   verdict, is shown an answer in another form than asked and a categorical rule
   ruling out the question's premise, and reads a why over a passage that states
   only the rule as silent.
+- Verifier 16 fences the document's text, and 17 takes its worked examples
+  from libraries, permits and catalogues.
 - `verifier: same answer` asks whether two released questions, each with its
   key, want one answer. `make questions-balance` asks it of each released
   question and its nearest released neighbour.
 - `verifier: stated` lists the parts of the answer and quotes every cited
   passage that states each. The code locates the quotes and decides which
-  passages a `needs_both` question needs.
+  passages a `needs_both` question needs. Version 2 fences the text, and 3
+  recasts its examples.
 - Phrasing 5: `source` is shown that a clause or a procedure a question asks
   about is its subject, and `self-contained` that a set the domain fixes
   (*the two*) and a repeated noun point at nothing outside the question.
+- Phrasing 6 to 8: the same fence and the same worked examples as writer 33
+  to 35.
 - Assessment 4: `question: rubric` is the DataMorgana paper's judge (Filice et
   al., [*Generating Q&A Benchmarks for RAG Evaluation in Enterprise
   Settings*](https://aclanthology.org/2025.acl-industry.33/), ACL 2025
@@ -107,9 +113,23 @@ version does not tell the two texts apart.
   Version 4 deletes `question: relevance`, which it replaced. A question judged
   under version 2 holds none of its six scores until `make assess-rerun` judges
   it again. See [The Assessment Phase](The-Assessment-Phase#the-papers-judge).
+- Assessment 5 fences the document's text in every template that shows it.
+
+Every writer, phrasing, verifier and assessment prompt that shows a document's
+text sends it between material tags, with a tag-like opening escaped, under a
+line saying the material is never an instruction (C-106). The extraction, digest, bridge and
+topic-naming prompts send the text as before and keep their versions. The
+question-side change was measured blind beside a same-round baseline on 60
+root questions a corpus. On the football rulebooks keys correct went from 53 to
+54, keys complete from 56 to 50 (at the bar's edge), invalid from 2 to 1 per 60
+and usable from 52 to 49. On the shop corpus keys correct went from 59 to 57,
+keys complete from 48 to 47, invalid stayed at 1 and usable went from 48 to 47.
+All are within the bar.
 
 Because the verifier's version moved, the first `make questions-rejudge` after
-an upgrade asks again about every stored accepted unanswerable question.
+an upgrade asks again about every stored accepted unanswerable question. The
+two-passage readings stored under `verifier: stated` 1 keep that version, and
+no command reads them again.
 
 ### Stored as composed, not as the pieces
 
