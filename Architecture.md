@@ -168,6 +168,11 @@ with one. To compare two models, run both over the same rows under two
 
 | Human review | a copy in Argilla | Argilla, `make review-*` |
 
+A log record is a line on stdout and a JSON object in a file under `LOG_DIR`.
+`LOG_FORMAT=json` writes stdout as the same JSON objects, for a platform that
+collects container output; `LOG_DIR` may then be left empty, and no file is
+written.
+
 Every artefact table holds `trace_id` and `span_id`. See
 [Observability](Observability).
 
@@ -189,6 +194,39 @@ Only `make logs-retention` and `make logs-prune` delete logs.
 | Default pipeline behaviour | `configs/env/backend.env` |
 
 See [Configuration Reference](Configuration-Reference).
+
+### Swapping a component
+
+Every infrastructure component the backend depends on is reached through one
+port, in the module that owns the concern. One setting picks the adapter, and
+its default is today's, so nothing changes until a deployment sets another. A
+different provider is one adapter module and that setting, with no change to a
+caller. The import contract `sdk-adapters` keeps each vendor SDK inside its one
+adapter module, and `tests/contract/` runs one suite per port against today's
+adapter and an in-memory fake, so a new adapter passes the same suite. No Azure
+adapter is built yet: each row names the one it leaves room for.
+
+| Component | Port | Setting (default) | An Azure adapter would be |
+|---|---|---|---|
+| Object store | `ObjectStore` in `backend/blob_store/store.py` | `OBJECT_STORE` (`s3`), buckets from `S3_BUCKETS` | Blob Storage, one container per bucket |
+| Database connection | `Credential` in `backend/database/qa_generator/engine.py`; TLS in the `DATABASE_URL` query | `DATABASE_AUTH` (`url`) | an Entra ID token as the password, asked on each connection |
+| Stage order | `Orchestrator` in `backend/api/orchestrator.py`; the queue stays in Postgres | `ORCHESTRATOR` (`dagster`, or `none`) | Container Apps jobs, scaled on queue depth |
+| API authentication | `Authenticator` in `backend/api/main.py` | `API_AUTH` (`token`) | Entra ID, through the platform's authentication or JWT validation |
+| Models | `Model` in `backend/llm/client.py` | `LLM_CLIENT` (`litellm`); `LLM_BASE_URLS` for an address per role | Azure OpenAI or Foundry deployments, already reachable through an `azure/` model id |
+| Logs | the standard `logging.Handler` | `LOG_FORMAT` (`text`, or `json`) and `LOG_DIR` | JSON on stdout, collected by Azure Monitor |
+| Traces | OTLP | `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`) | Azure Monitor Application Insights over OTLP |
+| Annotations, prompts, projects, datasets | `TraceStore` in `telemetry/evaluations.py` | `TRACE_STORE` (`phoenix`, or `none`) | `none`: the verdicts and prompts stay in Postgres |
+| Review tool | `ReviewTool` in `review/service.py` | `REVIEW_TOOL` (`argilla`) | none native: Argilla itself on Container Apps with Azure Cache for Redis |
+| System health | `SERVICE_PROBES`, data read by `api/services.py` | `SERVICE_PROBES` (the compose stack's list) | Container Apps health state, and each managed service's own endpoint |
+| Dashboards | Grafana's provisioned datasources | `GRAFANA_DB_HOST`, `GRAFANA_DB_SSLMODE`, `GRAFANA_ELASTICSEARCH_URL` | Azure Managed Grafana, with the log dashboards rewritten in KQL |
+| Container images | none: each image runs from its own files and the environment; `compose.dev.yaml` adds the source mounts on the development profile only | none | Azure Container Registry and Container Apps |
+
+What stays as it is: the stage queue is Postgres, because Postgres stays the
+database; a spend cap is per host, because `SPEND_LEDGER` is a host file; and
+the pages and the API's reads stay on loopback until an adapter that guards
+reads exists. [Swapping a
+component](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/architecture.md#swapping-a-component)
+has the full table, with today's adapter for each row.
 
 See also [Database Schema](Database-Schema) and
 [Services And Ports](Services-And-Ports).
