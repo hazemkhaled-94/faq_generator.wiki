@@ -12,12 +12,12 @@ This page names no defaults: each file holds its values once.
 
 | File | In git | Holds |
 |---|---|---|
-| `configs/env/backend.env` | yes | Pipeline behaviour: parsing, chunking, extraction, topic, question and assessment settings |
-| `configs/env/deployment.env` | yes | Ports, container-side addresses, topology, role names |
+| `configs/env/backend.env` | yes | Pipeline behaviour: parsing, chunking, extraction, topic, question and assessment settings, and the database, API and model-client adapters |
+| `configs/env/deployment.env` | yes | Ports, container-side addresses, topology, role names, and the object store, orchestrator, trace store, log format and health probes |
 | `configs/env/elasticsearch.env` | yes | The node's certificate paths, security flags and heap |
 | `configs/env/seaweedfs-filer.env` | yes | Which metadata store the filer uses |
 | `configs/env/orchestration.env` | yes | How long Dagster waits on a stage |
-| `configs/env/review.env` | yes | How a review sample is drawn |
+| `configs/env/review.env` | yes | How a review sample is drawn, and the review tool |
 | `configs/env/evaluation.env` | yes | What a golden-set run is called in Phoenix |
 | `configs/env/provider.env` | no | The env vars the model provider needs. `make setup` writes it from `provider.env.example` |
 | `.env` | no | The credentials and the model the deployment calls |
@@ -57,6 +57,13 @@ export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
 ```
 
 ## What is derived, and so written nowhere
+
+The Makefile builds each host address below only when `ENV_FILE` or the
+environment leaves it unset. Naming one there points a host command at a
+managed database, an object store or a collector. Naming `DATABASE_URL` there
+also needs `APP_DB_NAME` to name the same database, or the Makefile refuses.
+`make doctor` says for each which of those gave it, or that it was built from
+the ports.
 
 | Value | Built from | By |
 |---|---|---|
@@ -113,8 +120,12 @@ ships the model split:
 - An assessment build warns when the judge is the writer's or verifier's
   model.
 - The split has one address: every role model is reached through
-  `LLM_BASE_URL`. A split across several Azure resources needs a gateway that
-  routes by model id.
+  `LLM_BASE_URL` unless `LLM_BASE_URLS` names an address for that role
+  (`writer=https://...,judge=https://...`, over writer, verifier, phrasing,
+  extraction, digest, topics and judge). A role left out keeps the shared
+  address, and the phrasing role follows the verifier. A gateway that routes by
+  model id still works with one address. Credentials stay one set per
+  provider.
 
 Every drain logs `split: writer=... effort=...` before it claims a row. With
 `HOST_RUNNER=1`, a drain and `make doctor` refuse a role that resolves to an
@@ -158,8 +169,11 @@ deployment](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operat
 relies on are listed with their review items in the [repository
 guide](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/configuration.md#production-settings).
 Briefly: `HOST_RUNNER=1`, the seven role models, `LLM_REASONING_EFFORT=none`,
-one `LLM_BASE_URL`, a judge, an `APP_DB_PASSWORD` of letters, digits, `-`, `_`
-and `.`, a generated `API_TOKEN`, `HF_HUB_OFFLINE=1` over a filled cache, a
+one `LLM_BASE_URL` or an address per role in `LLM_BASE_URLS`, a judge, the
+passwords compose writes into a URL (`APP_DB_PASSWORD`, `PHOENIX_DB_PASSWORD`,
+`ARGILLA_DB_PASSWORD`, `ELASTICSEARCH_PASSWORD`) of letters, digits, `-`, `_`
+and `.`, a generated `API_TOKEN` and never a `change_me_` one,
+`HF_HUB_OFFLINE=1` over a filled cache, a
 `SPEND_CAP`, `entity` and `temporal` at 0 in `QUESTIONS_TYPE_MIX` and
 `QUESTIONS_RELEASE_TYPES` until calibrated, an empty `QA_MODEL`,
 `EMBEDDING_MAX_TOKENS` above the widest table row, the production `POSTGRES_*`
@@ -186,6 +200,7 @@ itself, except:
 | a stage's own model | follows `LLM_MODEL` |
 | `LOG_LEVEL` | INFO |
 | the two pool sizes | 5 |
+| a setting that picks an adapter | today's adapter, so an env file without its line still loads |
 | `QUESTIONS_MEETS_SHARE` | its shipped value |
 | `QUESTIONS_KIND_MIX` | deals `needs_both:5,compound:1` |
 | `QUESTIONS_CATEGORIZATIONS` | reads `DEFAULT_CATEGORIZATIONS` in [`question_generation/config.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/config.py), because no file here can hold JSON (see [A JSON value](#a-json-value)) |
@@ -449,7 +464,7 @@ both.
 Also fixed, and refused by a settings write: `NLP_MODELS`,
 `NLP_DEFAULT_LANGUAGE`, `NLP_CAPITALISED_NOUNS`, `WORKER_POLL_SECONDS`,
 `SPEND_CAP`, the pool sizes, `API_ALLOWED_HOSTS`, and the addresses
-(`LLM_BASE_URL` among them).
+(`LLM_BASE_URL` and `LLM_BASE_URLS` among them).
 
 ## Where to look for a setting
 
@@ -527,12 +542,35 @@ All of these are in `backend.env`.
 | `WORKER_POLL_SECONDS` | `backend.env` | How long a watching worker sleeps between drains. Fixed |
 | `DATABASE_POOL_SIZE` / `_OVERFLOW` | `backend.env` | Per process. Fixed |
 | `API_ALLOWED_HOSTS` | `backend.env` | Host names the api answers to. Any other gets 400. Fixed |
-| `API_TOKEN` | `.env` | The shared secret every API write and settings read carries as `X-API-Token`. `make setup` generates it. Keep the ports on 127.0.0.1 |
+| `API_TOKEN` | `.env` | The shared secret every API write and settings read carries as `X-API-Token`. `make setup` generates it. A `change_me_` value is no secret: the API refuses every write and settings read, and `make up` and `make upgrade` refuse to start. Keep the ports on 127.0.0.1 |
 | `HOST_RUNNER` | `.env` | `1` is the production profile: model stages run on the host, and the model workers and Dagster stay stopped. Fixed |
 | `SPEND_CAP` | command line | A cap in USD that stops a drain, the bridge pass, the release draw and the rejudge with exit 75. Under `make corpus-hosted` it counts the whole run through `SPEND_LEDGER`. A model litellm cannot price is refused |
 | `LITELLM_LOCAL_MODEL_COST_MAP` | `backend.env` | `true`: prices follow the installed litellm's lock |
 | `POSTGRES_CPUS`, `POSTGRES_MEMORY`, `POSTGRES_SHARED_BUFFERS` and the rest | `deployment.env` | The database server's size, by corpus ([`docs/operations.md`](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#sizing-postgres)) |
 | `SERVICE_URLS` | `compose.yaml` | Where a person opens each container, built from the published ports. Fixed |
+
+### Platform: the adapters
+
+Each infrastructure component the backend reaches through a port has one
+setting that names the adapter. Today's is the default, so nothing changes
+until a deployment sets another. [Swapping a
+component](Architecture#swapping-a-component) says what each port is.
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `OBJECT_STORE` | `deployment.env` | The object store's adapter: `s3`, the only one there is |
+| `S3_BUCKETS` | `deployment.env` | The bucket of each role, as names or as `role=bucket` entries (`documents=acme-docs`) where a deployment names one differently. The backend asks for each configured bucket by name and never lists the account's buckets, because a credential limited to its buckets is refused the listing |
+| `DATABASE_AUTH` | `backend.env` | Where a connection's password comes from: `url`, the one inside `DATABASE_URL`, asked each time the pool opens a connection, so a token that expires is renewed. TLS is part of `DATABASE_URL` (`?sslmode=verify-full&sslrootcert=/path`) |
+| `ORCHESTRATOR` | `deployment.env` | What orders the stages the api can launch: `dagster`, or `none`, which reads as no orchestrator whatever `DAGSTER_URL` is |
+| `API_AUTH` | `backend.env` | What guards the api's writes and settings reads: `token`, the shared `API_TOKEN` |
+| `LLM_CLIENT` | `backend.env` | What asks the model: `litellm`, the only one there is. It reaches Azure OpenAI through an `azure/` model id |
+| `LLM_BASE_URLS` | `.env` | Unset. An address of its own for a role, as `role=address` over writer, verifier, phrasing, extraction, digest, topics and judge; a role left out is served from `LLM_BASE_URL`. Fixed |
+| `LOG_FORMAT` | `deployment.env` | How every service writes stdout: `text`, or `json`, one object a record with the file's fields, for a platform that collects container output. With `json`, `LOG_DIR` may be empty, and no file is written |
+| `TRACE_STORE` | `deployment.env` | Where annotations, published prompts, projects, golden sets and trace retention go: `phoenix`, or `none` where traces live elsewhere and the spans reach them over OTLP alone |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | the environment | How spans are sent: unset reads `grpc`; `http/protobuf` for a collector behind an HTTPS ingress. Any other value is refused |
+| `REVIEW_TOOL` | `review.env` | Where a person reviews what the models decided: `argilla`, the only one there is |
+| `SERVICE_PROBES` | `deployment.env` | What the System health page probes, as `name=host:port`, or `name=` for a process with no port. Ships the compose stack's list; unset or empty means that list |
+| `GRAFANA_DB_HOST`, `GRAFANA_DB_SSLMODE`, `GRAFANA_ELASTICSEARCH_URL` | `deployment.env` | Where Grafana's datasources point, so a managed database or another log store is a setting. The compose stack's own as shipped |
 
 ### Ingestion, parsing, chunking
 
@@ -557,7 +595,7 @@ All of these are in `backend.env`.
 | `EXTRACTION_KINDS` | Which kinds a run writes. `atomic` is mandatory. Only `summary` and `outline` are read from it: `bridge` is read by nothing |
 | `EXTRACTION_DIGEST_MAX_SHARE`, `EXTRACTION_DIGEST_MIN_CHARS` | Longest a digest may be (share of its passage), and the floor below which a passage is not digested |
 | `EXTRACTION_MIN_OTHER_SHARE` | Floor on the non-atomic share, which works out to the atomic cap. A passage's cap is never below its sentences and list items. Table facts and repair splits are never capped. `make extract-recap` re-applies it |
-| `EXTRACTION_DUPLICATE_COSINE` | Cosine over `EMBEDDING_MODEL` above which a fact is a `duplicate`, against facts of its own language and kind and other kinds its passage kept. Facts naming different numbers are never twins. A refusal writes nothing onto the fact it repeats. `make extract-dedup` re-decides stored refusals |
+| `EXTRACTION_DUPLICATE_COSINE` | Cosine over `EMBEDDING_MODEL` above which a fact is a `duplicate`, against facts of its own language and kind and other kinds its passage kept. Facts naming different numbers are never twins. A refusal writes nothing onto the fact it repeats. `make extract-dedup` re-decides stored refusals. 0 turns the refusal off; the embeddings are still written |
 | `EXTRACTION_DUPLICATE_FLOOR` | Where that reading's stored margin is measured from. Moves no verdict. `make confidence-recalibrate` applies a change |
 | `EXTRACTION_BRIDGES_PER_TOPIC` | Groups per topic. Times the topic count, it gives a bridge run's model calls |
 | `EXTRACTION_BRIDGE_PASSAGES` | Passages per group. At least 2 |
