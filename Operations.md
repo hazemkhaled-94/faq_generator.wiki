@@ -390,14 +390,20 @@ From a fresh clone:
 1. Clone outside any synced folder, and keep the secrets where only the
    operator can read them (see [Keeping the secrets out of the
    checkout](#keeping-the-secrets-out-of-the-checkout)).
-2. `cp .env.example .env`, then `make setup` to fill the passwords. The file
-   ships the production split: `HOST_RUNNER=1`, the seven role models and
+2. `cp .env.example .env` and `chmod 600 .env`, because `cp` keeps the
+   example's mode 644 and `make setup` sets 600 only on a file it creates.
+   Then `make setup` to fill the passwords. The file ships the production
+   split: `HOST_RUNNER=1`, the seven role models and
    `LLM_REASONING_EFFORT=none`
    ([configuration](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/configuration.md#the-production-split)).
    Put the provider's credentials in `configs/env/provider.env`, which is not
-   in git. `APP_DB_PASSWORD` may use only letters, digits, `-`, `_` and `.`:
-   `make doctor` and `make corpus-hosted` refuse `@ / : # ? %` and name the
-   setting.
+   in git, with the Azure resource's address:
+   `AZURE_API_BASE=https://<resource>.openai.azure.com`, or `LLM_BASE_URL` in
+   `.env`, which every role then uses. Without it every model call fails. Give
+   `AZURE_API_KEY` there, or, with no key, run `az login` on the host: Entra
+   ID takes its token from that login. `APP_DB_PASSWORD` may use only
+   letters, digits, `-`, `_` and `.`: `make doctor` and `make corpus-hosted`
+   refuse `@ / : # ? %` and name the setting.
 3. `make install`, then `make docling-weights HOST=1`. `make install` sets up
    the host's virtualenv and spaCy pipelines and fetches Docling's weights
    into the `models` volume that the parse worker reads (the worker has the
