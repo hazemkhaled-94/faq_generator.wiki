@@ -4,8 +4,12 @@ The served model, shared by the four stages that call one:
 [extraction](Stage-Extraction), [topic modelling](Stage-Topic-Modelling),
 [question generation](Stage-Question-Generation) and the assessment judge.
 
-The client loads litellm. Only workers may import it; the API loads none of
-it, and a static test pins that.
+The client, `backend/llm/client.py`, loads litellm and instructor and is the
+only module that does, which the import contract `sdk-adapters` checks. Only
+workers may import it; the API loads none of it, and a static test pins that.
+Stages hold a `Model`, a protocol of `model`, `temperature` and `answer`, built
+from `LLM_CLIENT` (`litellm`, the only adapter there is). An Azure OpenAI or
+Foundry deployment is reached through it with an `azure/` model id.
 
 ## Structured answers
 
@@ -53,6 +57,12 @@ Each defaults to `LLM_MODEL`.
 judgement to another model, `make spend-by-shape LOG=run.log` splits cost by
 model and by the Pydantic class the call had to return.
 
+These role models are set in `.env` for the host, as `.env.example`'s split
+does. `configs/env/backend.env` documents each and sets none. A role left unset
+follows `LLM_MODEL` on the host and `LLM_CONTAINER_MODEL` in a container,
+except that the digest reader follows `EXTRACTION_MODEL` and the phrasing judge
+`QUESTIONS_VERIFIER_MODEL`.
+
 An `ollama*` stage model goes to `OLLAMA_BASE_URL`, and a hosted one goes to
 the provider's own address. The structured mode and the patience are shared.
 
@@ -69,9 +79,13 @@ Credentials such as an interactive cloud login exist only on the host.
 Compose refuses to start without either.
 
 `QUESTIONS_VERIFIER_CONTAINER_MODEL` is the verifier as the containers see it.
-Unset, the containers' writer checks its own questions. `make doctor` refuses a container model that is not an `ollama*` one, except
-`ASSESSMENT_JUDGE_CONTAINER_MODEL`, which may name a hosted model that
-`provider.env` authenticates. Unset, the worker judges nothing.
+Unset, the containers' writer checks its own questions. A stage's own model
+has no container counterpart: the containers do not read `.env`, so in a
+container each follows `LLM_CONTAINER_MODEL`, and phrasing the verifier's
+container model. `make doctor` refuses a container model that is not an
+`ollama*` one, except `ASSESSMENT_JUDGE_CONTAINER_MODEL`, which may name a
+hosted model that `provider.env` authenticates. Unset, the worker judges
+nothing.
 
 A host drain refuses while that stage's container worker runs. Container
 workers build the dataset; a host drain is for developing a stage. Nothing
@@ -153,7 +167,9 @@ that is not in git.
 | Setting | Where | What it does |
 |---|---|---|
 | `LLM_MODEL` | `.env` | LiteLLM model id. The prefix picks the provider |
-| `LLM_BASE_URL` | `.env` | Where that model is served |
+| `LLM_BASE_URL` | `.env` | Where that model is served, and every role `LLM_BASE_URLS` leaves out |
+| `LLM_BASE_URLS` | `.env` | Unset. An address of its own for a role, as `role=address` entries over writer, verifier, phrasing, extraction, digest, topics and judge, for a split across several Azure resources. Credentials stay one set per provider |
+| `LLM_CLIENT` | `backend.env` | What asks the model: `litellm`, the only adapter there is |
 | `LLM_STRUCTURED_MODE` | `backend.env` | How a typed answer is requested |
 | `LLM_TEMPERATURE` | `backend.env` | Sampling temperature |
 | `LLM_TIMEOUT_SECONDS` | `backend.env` | How long one call may take. Raise it for a larger model |
@@ -164,12 +180,12 @@ that is not in git.
 | `LLM_CONTAINER_MODEL` | `.env` | `LLM_MODEL` as the containers see it: an Ollama model |
 | `OLLAMA_CONTAINER_URL` | `.env` | Where the containers reach Ollama |
 | `QUESTIONS_VERIFIER_CONTAINER_MODEL` | `.env` | The verifier as the containers see it |
-| `EXTRACTION_MODEL`, `QUESTIONS_MODEL`, `TOPIC_MODEL` | `backend.env` | One stage calling a different model |
-| `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `backend.env` | One judgement on a smaller model |
+| `EXTRACTION_MODEL`, `QUESTIONS_MODEL`, `TOPIC_MODEL` | `.env` (host); documented unset in `backend.env` | One stage calling a different model. Unset, `LLM_MODEL` on the host and `LLM_CONTAINER_MODEL` in a container |
+| `EXTRACTION_DIGEST_MODEL`, `QUESTIONS_PHRASING_MODEL` | `.env` (host); documented unset in `backend.env` | One judgement on a smaller model. Unset, the digest follows `EXTRACTION_MODEL` and phrasing `QUESTIONS_VERIFIER_MODEL` |
 | `QUESTIONS_VERIFIER_MODEL`, `ASSESSMENT_JUDGE_MODEL` | `.env` | The verifier and the judge |
 | `ASSESSMENT_JUDGE_CONTAINER_MODEL` | `.env` | The judge as the containers see it. May be hosted |
 
-The eight model settings and the addresses `LLM_BASE_URL` and
+The eight model settings and the addresses `LLM_BASE_URL`, `LLM_BASE_URLS` and
 `OLLAMA_BASE_URL` are fixed: served read-only and never stored, so a change
 needs a restart.
 

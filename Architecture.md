@@ -183,7 +183,7 @@ Only `make logs-retention` and `make logs-prune` delete logs.
 | To change | Go to |
 |---|---|
 | Any behaviour setting | [`backend/settings/catalog.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/settings/catalog.py) |
-| Which model, or which provider | `LLM_MODEL` in `.env` (host), `LLM_CONTAINER_MODEL` (containers), `QUESTIONS_VERIFIER_MODEL`, `ASSESSMENT_JUDGE_MODEL`. A stage's own model is set in `configs/env/backend.env` and ignores `LLM_MODEL`. Credentials: `configs/env/provider.env` |
+| Which model, or which provider | `LLM_MODEL` in `.env` (host), `LLM_CONTAINER_MODEL` (containers), `QUESTIONS_VERIFIER_MODEL`, `ASSESSMENT_JUDGE_MODEL`. A role's own model (`EXTRACTION_MODEL`, `EXTRACTION_DIGEST_MODEL`, `TOPIC_MODEL`, `QUESTIONS_MODEL`, `QUESTIONS_PHRASING_MODEL`) is set in `.env` for the host. `configs/env/backend.env` documents each and sets none, so a role left unset follows `LLM_MODEL` on the host and `LLM_CONTAINER_MODEL` in a container. Credentials: `configs/env/provider.env` |
 | Secrets | `.env` |
 | Ports, addresses, role names | `configs/env/deployment.env` |
 | Default pipeline behaviour | `configs/env/backend.env` |
