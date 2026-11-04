@@ -7,7 +7,7 @@ configuration.
 ## The shared stage command line
 
 ```
-python -m <stage>.run [--status|--start|--stop|--retry|--reclaim|--rerun]
+python -m <stage>.run [--status|--start|--stop|--retry|--reclaim|--rerun|--wait]
                       [--only SCOPE=VALUE] [--watch]
 ```
 
@@ -17,9 +17,10 @@ python -m <stage>.run [--status|--start|--stop|--retry|--reclaim|--rerun]
 | `--start` | Queue the rows never asked for | yes |
 | `--stop` | Take back what has not begun | yes |
 | `--retry` | Return failed rows to the queue | yes |
-| `--rerun` | Queue every row again, finished ones included | yes |
+| `--rerun` | Queue every row again, finished ones included, then drain. Runs the preflight first | yes |
 | `--reclaim` | Return a row a dead worker still holds, without waiting out its lease. Narrow it with `--only` unless the stage is stopped | yes |
-| `--only SCOPE=VALUE` | Narrow the action to one item. Refused on a bare drain | no |
+| `--wait` | Wait for the stage's container worker to empty the queue, logging counts. Exits 3 when rows failed meanwhile, 75 when told to stop, and 75 when nothing is in progress and the pending count has not moved for the queue's lease (the worker is not draining). Not in topic modelling | no |
+| `--only SCOPE=VALUE` | Narrow the action to one item. Refused on a bare drain, and on `--rerun` while rows outside it are queued. Topic modelling ignores it | no |
 | `--watch` | Drain, and keep draining | no |
 | (no flag) | Drain the queue once, in the foreground, and stop | no |
 
@@ -62,7 +63,7 @@ refused (the API answers `unknown_scope` and `invalid_value`).
 | `extraction.run` | `--bridge` | Read each topic's passage groups for bridges. Checks the model answers first, and refuses while an accepted question cites a bridge it would replace. `--force` deletes those anyway, and `--missing` reads only topics holding no bridge and deletes none (what `make corpus` runs). Neither is listed by `--help` |
 | `extraction.run` | `--recap` | Re-apply the atomic cap. No model call |
 | `extraction.run` | `--dedup` | Re-decide every stored `duplicate` refusal under today's rule, remove citations an earlier refusal folded into the fact it repeated, and re-judge and re-cap the passages of refusals given back. No model call |
-| `extraction.run` | `--embed` | Write vectors onto stored passages and facts. No model call. Does not apply the dedup gate |
+| `extraction.run` | `--embed` | Write vectors onto stored passages, facts and questions. No model call. Does not apply the dedup gate |
 | `question_generation.run` | `--reverify` | Re-check stored questions. No model call |
 | `question_generation.run` | `--rescore` | Rewrite stored scopes and band from what each question cites now. No model call. Run after `--dedup`, and after a topic refit once `--reverify` has run |
 | `question_generation.run` | `--rejudge` | Ask the verifier whether the passages settle each accepted unanswerable question, and reject those they do. Proves the verifier answers first |
@@ -70,7 +71,8 @@ refused (the API answers `unknown_scope` and `invalid_value`).
 | `assessment.run` | `--enrol` | Create an assessment for every artefact that has none, without queuing any |
 
 Topic modelling has no `--start` or `--rerun`, so its parser has actions of
-its own, in the same group as `--status`, `--stop` and `--retry`:
+its own, in the same group as `--status`, `--stop` and `--retry`. It has no `--reclaim`
+either: a fit is one request row.
 
 | Action | Does |
 |---|---|
@@ -206,11 +208,21 @@ PYTHONPATH=backend poetry run python -m extraction.run --status
 
 `--watch` is what the six worker containers run: drain, sleep
 `WORKER_POLL_SECONDS`, drain again. `SIGTERM` and `SIGINT` make the worker
-finish its current item and stop. A watching worker rebuilds its service
-between drains when the settings change.
+stop claiming and finish the item it holds. A repeat within 2 s of the first is
+the same stop and changes nothing. A later second signal, or the stage's grace
+after the first (`GRACE_SECONDS`: 90 s for parsing and chunking, 270 s for
+stages that call a model), returns the held row to the queue as pending and
+exits 75. `compose.yaml` gives each worker a `stop_grace_period` above its
+grace by `RELEASE_MARGIN` (30 s), and a test holds the two together. A worker
+killed regardless is swept by the lease. A watching worker does not exit after
+a stop: it waits the poll interval and tries again. It rebuilds its service
+between drains when the settings change, running its `preflight` and recording
+its prompts again. A failed build claims nothing and is retried after five
+seconds, doubling to an hour.
 
 A drain with no flag runs one pass in the foreground against the workers'
-database, with the same code. `make` refuses a host drain while that stage's
+database, with the same code. Before it starts, it prints how many rows are
+queued and the estimated cost. `make` refuses a host drain while that stage's
 container worker runs, and prints the command that stops it. The container
 workers build the dataset. A host drain writes the same tables, and nothing
 keeps its rows out of the dataset: the refusal checks only that the worker is
@@ -221,13 +233,38 @@ stopped. Do not build the dataset with a host drain.
 | Exit | Means |
 |---|---|
 | `0` | Every row was worked |
-| `3` | A row failed, or the start was refused (an unrunnable split, a refused stored row, a model that does not answer) |
-| `75` | The drain stopped itself (model unreachable, no answers, spend cap, or a stop), and its claimed row is back in the queue. Outranks `3` |
+| `3` | A row failed and the drain went on past it (`--retry` returns it). Or the start was refused before anything was claimed: a split the production profile cannot run, a stored row the catalogue refuses, or a model that does not answer |
+| `75` | The drain stopped itself (model unreachable, no answers, spend cap, or a stop), left what it held in the queue, and wants starting again. Outranks `3` |
 | other | The action could not be carried out: a bad `--only`, or a service that could not be built |
 
-Failures are recorded against the rows.
-[`backend/stages/`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/stages/README.md#what-a-drain-exits-with)
-has the full list.
+A row that fails on an error the stage did not expect stores the exception's
+type and a trace id, such as `OSError (the log holds the rest, trace ...)`, and
+not its text: the row is served by an open GET, and a driver's text names the
+database's host and role or the object store's endpoint. The full traceback is
+in the log under that trace id. A failure the stage names itself, such as an
+unreadable document, stores its own sentence.
+
+A drain stops itself, and exits 75, in three cases:
+
+- The model could not be reached for five rows in a row (`STOP_AFTER`). The
+  five go back to the queue, not to `failed`. An outage is a timeout, a refused
+  connection, a 429 past its patience, a 5xx, or bad credentials, deployment
+  name or permission. A request the provider rejects for that row (bad
+  request, context too long, content filter) is not an outage: the row fails
+  and the drain takes the next. One good row ends the count.
+- Extraction's model answered nothing for half of the last 50 readable
+  passages. Those passages and the one in hand go back to the queue. The stop
+  lasts until the worker's settings change.
+- `SPEND_CAP` is reached. The drain adds up litellm's price for each call and
+  stops before claiming the row that would pass the cap. With a cap set, a
+  model litellm cannot price is refused at the start.
+
+The passes that call a model outside the drain loop obey the cap too. Each
+keeps what it wrote and exits 75. `--bridge` stops between topics, and `make
+extract-bridge MISSING=1` resumes. `--balance` stops between judged pairs. A
+rerun pays for the twin pairs again, so the cap must exceed what one balance
+costs. `--rejudge` stops between questions, and a rerun asks only for what no
+run has done.
 
 ## Next
 
