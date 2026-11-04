@@ -21,7 +21,7 @@ is the long form.
 |---|---|
 | `make setup` | Write `.env` and `configs/env/provider.env` and fill in every placeholder. Both files are created readable by the owner alone (mode 600), whatever the shell's umask. Safe to run twice: it replaces only `change_me_*` placeholders |
 | `make install` | `make install-python`, then `make docling-weights` |
-| `make doctor` | Check the tools, the configuration, the model split, the stored settings, and the pinned models and Docling's weights in the cache (a miss fails with `HF_HUB_OFFLINE=1` or `HOST_RUNNER=1`, else warns). Then ask every model one question. Also lists names `ENV_FILE` sets over a committed file, warns when the checkout or `ENV_FILE` sits in a synced folder, fails on an `APP_DB_PASSWORD` a connection string cannot hold, and prints the archive's estimated size |
+| `make doctor` | Check the tools, the configuration (says for each host address whether the env file, the environment, the command line or the ports gave it, and warns when `.env` or `provider.env` is readable by other accounts), the model split, the stored settings, and the pinned models and Docling's weights in the cache (a miss fails with `HF_HUB_OFFLINE=1` or `HOST_RUNNER=1`, else warns). Then ask every model one question. Also lists names `ENV_FILE` sets over a committed file, warns when the checkout or `ENV_FILE` sits in a synced folder, fails on a password a connection string cannot hold (the application, Phoenix, Argilla or Elasticsearch one), and prints the archive's estimated size. Fails when the api refuses this host's `API_TOKEN` (run `make up` after changing `.env`), and only warns when the api is not up |
 | `make dev` | `make install` first, then certificates, every service, the schema and the Grafana grants |
 | `make upgrade` | Refuse a `change_me_` value in `.env`, check the engine has `UPGRADE_FREE_GB` free (20), build, prune orphaned images, stop the workers, `make schema`, `make up`. Stops at the first failing step |
 
@@ -34,7 +34,7 @@ container may call only Ollama: `doctor` fails when `OLLAMA_CONTAINER_URL` or
 | Target | Does |
 |---|---|
 | `make all` | Bring the stack up, wait for Dagster to list the corpus job, and launch it. The container workers drain every stage but the topic fit, which Fit all on the Topics page asks for |
-| `make corpus` | Drain every stage on the host in order, stopping at the first drain that exits non-zero (3 a failed row, 75 a drain that stopped itself). Waits for `parse-worker` and `chunk-worker` to empty their queues, and refuses beside `extract-worker`, `topic-worker`, `question-worker` and `assess-worker`: stop those first |
+| `make corpus` | Drain every stage on the host in order (the dedup replay runs after the digests, so a deletion through the API or the pages is replayed), stopping at the first drain that exits non-zero (3 a failed row, 75 a drain that stopped itself). Waits for `parse-worker` and `chunk-worker` to empty their queues, and refuses beside `extract-worker`, `topic-worker`, `question-worker` and `assess-worker`: stop those first |
 | `make corpus-hosted` | `make corpus` on the host, detached and supervised. Needs `HOST_RUNNER=1`. See [Production host](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#production-host) |
 | `make corpus-preflight` | What a hosted run proves before it starts: `HOST_RUNNER=1`, no model worker or Dagster up, the split, the database password and the Hugging Face cache |
 | `make corpus-database` | Print the database a corpus run acts on: `APP_DB_NAME` given or exported, else the files' |
@@ -135,11 +135,30 @@ make logs-retention LOGS_RETENTION_DAYS=90
 make logs-prune LOGS_KEEP_DAYS=7
 ```
 
+The Filebeat template keeps no replica, so a single node reads green. An
+Elasticsearch volume made earlier still holds `qa-logs` indices with one,
+and reads yellow until they age out; set them once (use `docker compose` where
+that is your engine):
+
+```bash
+export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
+podman compose exec -T elasticsearch sh -c 'curl -sS \
+  --cacert /usr/share/elasticsearch/config/certs/ca.crt \
+  -u "elastic:$ELASTIC_PASSWORD" --request PUT "https://localhost:9200/qa-logs*/_settings" \
+  -H "Content-Type: application/json" --data "{\"index\":{\"number_of_replicas\":0}}"'
+```
+
 ## The corpus as one thing
 | Target | Does |
 |---|---|
 | `make pipeline-stop` | Take back everything queued, in every stage, and stop the run behind it |
 | `make pipeline-retry` | Return every stage's failures to the queue |
+
+`make services`, `make pipeline-status`, `make pipeline-stop` and `make
+pipeline-retry` ask the api. They exit non-zero when it does not answer, saying
+"The api is not answering" only where nothing connects, and otherwise print the
+status and detail it gave: a 401 means the host's `API_TOKEN` is not the api's,
+so run `make up` after changing `.env`.
 
 `make pipeline-status` (above) shows every stage's queue and the run in
 flight. No `pipeline-start` exists: `make pipeline` starts each stage and
@@ -226,8 +245,8 @@ These targets re-derive stored results without the expensive part:
 | `make questions-reverify` | Put every stored question through the gates that need no model |
 | `make questions-rescore` | Rewrite stored scopes and difficulty from what each question cites now. Run it after an `extract-dedup` that removes fold citations, before `questions-reverify`, and after a topic refit, following `questions-reverify`. Not after a re-extraction or deletion, where it would hide `source_changed` |
 | `make extract-recap` | Re-apply the atomic cap `EXTRACTION_MIN_OTHER_SHARE` works out to, never below a passage's own sentences and list items |
-| `make extract-dedup` | Re-decide every `duplicate` refusal under today's rule, remove the citations a refusal added, and re-judge and re-cap the passages of refusals given back. No model call |
-| `make extract-embed` | Write vectors onto stored passages and facts. Does not apply the dedup gate |
+| `make extract-dedup` | Re-decide every `duplicate` refusal under today's rule (`ORPHANED=1`: only those whose twin is gone, which is how `make corpus` runs it), remove the citations a refusal added, and re-judge and re-cap the passages of refusals given back. No model call |
+| `make extract-embed` | Write vectors onto stored passages, facts and questions (a restore leaves them without). Does not apply the dedup gate |
 | `make extract-digests` | Give a summary and an outline to passages that finished without them (the digest model failed or refused) or hold none above `EXTRACTION_DIGEST_MIN_CHARS`. One digest-model call per passage. `make corpus` runs it after `extract` |
 | `make extract-bridge` | Read each topic's passage groups for claims spanning passages. Asks the model first. Refuses while an accepted question cites a bridge it would replace: `FORCE=1` replaces them anyway. `MISSING=1` reads only topics with no bridge and deletes nothing (how `make corpus` runs it) |
 | `make confidence-recalibrate` | Take every stored margin again after a change to `QUESTIONS_DUPLICATE_FLOOR` or `EXTRACTION_DUPLICATE_FLOOR`. No model call, no verdict moves. A deadlocked batch is retried once; a second deadlock fails the run: run it again |
@@ -289,7 +308,7 @@ python -m question_generation.export --help     # every filter there is
 ```
 
 The workbook has four sheets: the questions, the facts each cites (one row per
-fact per passage, with page and passage ordinal), the LLM judge's assessment
+fact per passage, with first and last page as integers and the passage ordinal), the LLM judge's assessment
 (empty unless the judge has run), and the counts.
 
 ## The evaluation phase
@@ -360,13 +379,18 @@ Track.
 
 Every target that destroys data in a database refuses unless
 `CONFIRM=<database>`, typed on the command line (an exported `CONFIRM` does
-not count), names the database the settings resolve to. The refusal says which
-database and port it would act on. The targets are `schema-down`,
+not count), names the database `DATABASE_URL` resolves to. A `DATABASE_URL` naming no database is
+refused, because libpq would take the user's namesake, the main database.
+A `DATABASE_URL` given by `ENV_FILE`, the environment or the command line must
+name the database `APP_DB_NAME` says, or every target that loads the settings
+refuses before it runs: `DATABASE_URL names X but APP_DB_NAME is Y; set
+APP_DB_NAME=X`. Not given, it is built from `APP_DB_NAME`. The refusal and the
+banner name the host and database the URL resolves to. The targets are `schema-down`,
 `schema-reset`, `wipe`, `wipe-all`, `delete`, `delete-derived`,
 `topics-delete`, an unnarrowed `*-rerun`, `archive-purge` with `TABLE`, `ALL`
 or `DAYS`, and the wipe's store steps `phoenix-purge`, `review-delete`,
 `logs-wipe` and `dagster-wipe`. An `APP_DB_NAME` exported in the shell beats
-`deployment.env`.
+`deployment.env`. `logs-wipe` takes every stream only under `ALL_DATABASES=1`.
 
 A deletion here is the first of two: rows are archived and objects moved to
 the `archive` bucket. `make restore-documents AT=<time>` puts them back until
@@ -408,9 +432,9 @@ dashboards come from
 | Target | Does |
 |---|---|
 | `make archive` | What is held, by table, with its age |
-| `make backup DIR=<dir> [ARGILLA=1]` | Dump the application, SeaweedFS, Phoenix and Dagster databases (`pg_dump -Fc`), copy the five buckets, and write a manifest of row counts and sha256 into `DIR`, which must hold no backup. `ARGILLA=1` adds Argilla's database, whose dump holds the owner's API key in clear: store it as a secret. Never includes `.env`, `provider.env` or a certificate key. See Backups in the operations guide |
-| `make restore-backup DIR=<dir> CONFIRM=<database>` | Put one database back (`pg_restore` and its own objects), checked against the manifest. Leaves shared stores and other databases alone. Refuses while a worker runs. **Replaces the data** |
-| `make restore-backup-stack DIR=<dir> CONFIRM=stack` | Put the whole stack back. Refuses while more than one application database exists unless `ALL_DATABASES=1`. **Replaces the data of the stack** |
+| `make backup DIR=<dir> [ARGILLA=1]` | Dump the application, SeaweedFS, Phoenix and Dagster databases (`pg_dump -Fc`), copy the five buckets, and write a manifest of row counts and sha256 into `DIR`, which must hold no backup. `ARGILLA=1` adds Argilla's database, whose dump holds the owner's API key in clear: store it as a secret. Never includes `.env`, `provider.env` or a certificate key. Dumps through the stack's postgres container, so it refuses a `DATABASE_URL` naming another host. See Backups in the operations guide |
+| `make restore-backup DIR=<dir> CONFIRM=<database>` | Put one database back (`pg_restore` and its own objects), checked against the manifest. Leaves shared stores and other databases alone. Refuses while a worker runs, and a `DATABASE_URL` naming another host than the stack's postgres. **Replaces the data** |
+| `make restore-backup-stack DIR=<dir> CONFIRM=stack` | Put the whole stack back. Refuses while more than one application database exists unless `ALL_DATABASES=1`, and a `DATABASE_URL` naming another host than the stack's postgres. **Replaces the data of the stack** |
 | `make restore-documents` | Without `SINCE`, list the 20 newest deleting transactions and exit 2. `SINCE=<time>` lists them from then on. `AT=<archived_at>[,...]` puts those deletions back (not `service_settings` or `prompts`, unless `TABLES` names them). Run before `archive-purge` |
 | `make archive-purge` | The second deletion. **This one is final** |
 
@@ -499,7 +523,7 @@ could read every span, and never `default`.
 | `make test-eval` | Score the served model against the golden passages. Never gates |
 | `make test-perf` | Time the ceilings the code names. Never gates |
 | `make test-coverage` | The gating layers, with a coverage report |
-| `make mutation` | Whether the tests would notice a gate changing. Takes hours |
+| `make mutation` | Whether the tests would notice a gate changing. Takes hours. `MUTANTS=question_generation.gates.*` runs one file's mutants, which is how the nightly shards it |
 | `make lint` | ruff check and format check |
 | `make format` | Apply every fix ruff can make |
 | `make typecheck` | pyright, at zero |
@@ -514,7 +538,23 @@ could read every span, and never `default`.
 The nightly workflow also runs `test-perf`, `mutation`, `make audit` and `make
 test-eval`, and keeps differing golden conversions as the
 `golden-snapshots-linux` artifact. `[tool.mutmut]` in `pyproject.toml` sets
-what mutation covers.
+what mutation covers: six files, tested by `tests/unit/questions`,
+`tests/unit/extraction` and `tests/property`, run from a copy that takes the
+backend, configs, docs and `compose.yaml`. `make mutation` links `src` to
+`backend` for the run, because mutmut names a function after its file's path.
+The nightly runs one runner to each mutated file, so its longest job is the
+largest file's share. A mutation run that cannot start fails its shard; surviving mutants are
+listed in its summary and do not. The run is boxed at 270 minutes: out of time
+it ends as a pass with a warning if it checked a mutant, and fails if it did
+not, and the summary lists what it covered. The
+full run is not yet timed (`planning.py` alone, 253 mutants, ran at 5.3 a
+second).
+
+The nightly's Model quality job runs only when the repository variable
+`LLM_MODEL` is set, and shows as skipped otherwise. To turn it on, set that
+variable (for example `azure/<deployment>`) and the secrets `AZURE_API_KEY`,
+`AZURE_API_BASE` and `AZURE_API_VERSION` in the repository's settings. A named
+model that does not answer fails the job.
 
 ## Cost
 ```bash
