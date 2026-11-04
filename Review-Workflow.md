@@ -9,12 +9,13 @@ Human review of what the models decided, through
 | `5-topic-labels` | Is this a good name for these terms, and a subject worth asking about? | `topics.label`, `topics.include_in_coverage` |
 | `6-questions` | Would somebody ask this, and is the answer right? | `questions.status` |
 
-The number is the producing stage, as in Phoenix and Dagster. The command
+The number is the producing stage, as in Phoenix and Dagster
+([`telemetry/pipeline.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/telemetry/pipeline.py)). The command
 line takes the bare name: `--push facts`. Datasets pushed under old names are
 not migrated.
 
-Argilla holds a copy of the rows and the answers. Deleting a dataset loses
-nothing from the pipeline.
+Argilla holds a copy of the rows and the answers, and deleting a dataset loses
+nothing from the pipeline. No container carries the client.
 
 ## Using it
 
@@ -36,8 +37,18 @@ make review-delete CONFIRM=<database>  # delete the three review datasets, and n
 
 Push, review in the UI at `ARGILLA_API_URL`, then pull. The Assessment page
 lists the questions the gates kept and the judge refused, each with its `IDS=`
-command. Underneath, `python -m review.run` takes one of `--push`, `--pull`,
-`--status` or `--delete`, and `--all` or `--ids` modify a push.
+command. Underneath:
+
+```bash
+python -m review.run --push facts
+python -m review.run --push facts --all
+python -m review.run --pull questions
+python -m review.run --status
+python -m review.run --delete
+```
+
+`--push`, `--pull`, `--status` and `--delete` are mutually exclusive, one
+required. `--all` and `--ids` modify a push.
 
 ## What a record carries
 
@@ -48,11 +59,14 @@ has not run). `judge_disagrees=yes` marks an artefact the pipeline kept and
 the judge refused. Neither is an answer key.
 
 Metadata also carries a `language` (for a fact, that of the passage at its own
-citation, or `unknown`). A question record adds `kind` (single, needs_both,
-compound), a `categories` field and, for a follow-up, a `thread` field and a
-`turn` term. The guidelines say how each is judged: a compound question is
-rejected if either half fails, and a follow-up is not rejected for leaning on
-its thread.
+citation, or `unknown`). A question record adds:
+
+- `kind` metadata (single, needs_both, compound). A compound question asks two
+  things on purpose and is rejected if either half fails.
+- A `categories` field listing its categories as `Categorization=category`,
+  with `(query)` after one written as a search query, which is judged as one.
+- For a follow-up, a `thread` field of the turns it follows, oldest first, and
+  a `turn` term. It is not rejected for leaning on them.
 
 ## What a review produces
 
@@ -68,8 +82,9 @@ The person's verdict is `reviewed_verdict`, separate from the machine's
 (`validated` for a fact, `rejected_reason` for a question). Accepting a
 question a gate refused leaves `rejected_reason` in place. A `rejected` fact
 binds: question generation never writes from it, and re-verify rejects a
-question resting on it as `source_changed`. An `accepted` changes nothing.
-A pull takes only submitted answers, not drafts.
+question resting on it as `source_changed`. An `accepted` changes nothing,
+and `extract-revalidate` leaves `reviewed_verdict` alone. A pull takes only
+submitted answers, not drafts.
 
 ## A sample, or the corpus
 
@@ -78,13 +93,23 @@ verdicts with at least one row per group, and topics whole. `--all` sends
 every unreviewed fact or question. A row with a verdict, or answered in
 Argilla and not yet pulled, is not sent again.
 
+## The port
+
+`ReviewTool` in `service.py` is `check`, `answered`, `push`, `pull` and `drop`.
+The sample and what is done with an answer stay in `service.py`: the database
+decides. `datasets.py` is the Argilla adapter and the only module that imports
+it, which an import contract keeps. Redis is Argilla's own and no code here
+speaks it. `tests/contract/test_review_tool.py` runs one suite against Argilla
+over a stand-in client and an in-memory fake.
+
 ## Configuration
 
 From [`configs/env/review.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/review.env), in git:
 
 | Setting | What it does |
 | --- | --- |
-| `REVIEW_SAMPLE_SIZE` | How many records one push puts in front of a reviewer, split across groups |
+| `REVIEW_SAMPLE_SIZE` | How many records one push puts in front of a reviewer, split across the groups |
+| `REVIEW_TOOL` | Which adapter shows the rows: `argilla`, the only one there is |
 
 From [`configs/env/deployment.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/deployment.env) and `.env`:
 
@@ -94,27 +119,38 @@ From [`configs/env/deployment.env`](https://github.com/hazemkhaled-94/qa_generat
 | `ARGILLA_API_KEY` | In `.env`. Argilla shows it under "My settings". Not `ARGILLA_PASSWORD` |
 | `ARGILLA_WORKSPACE` | In `deployment.env`. One per deployment |
 
-Argilla shares the logs' Elasticsearch, and Redis backs its queue.
-`ES_JAVA_OPTS` in
+Argilla shares the logs' Elasticsearch. `ES_JAVA_OPTS` in
 [`configs/env/elasticsearch.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/elasticsearch.env) raises its
 heap.
 
 ## One workspace, many databases
 
 Dataset names carry the database (`6-questions__qa_generator`), and push,
-pull and `make review-delete` touch only this database's datasets. Pull a
-dataset under a bare name from an earlier version before upgrading, then push
-again.
+pull and `make review-delete` touch only this database's datasets. A dataset
+under a bare name from an earlier version is left alone: pull it before
+upgrading, then push again.
+
+## Tests
+
+```sh
+poetry run pytest tests/unit/review
+```
+
+`tests/unit/review/` covers sampling, records, pulls and the command line,
+without a network.
 
 ## Limits
 
 - Reviewers who disagree are not applied. A pull logs the record ids, and both
   answers stay in Argilla.
-- A pull applies an answer only where the row still reads as its record and
-  the answer is newer than the row's last decision.
-- A topic answer without a name keeps the topic's name, and one without
-  coverage keeps its coverage. A corrected name over 120 characters is not
-  pulled: a pull logs the topic ids and leaves the answer in Argilla.
+- A push never empties a dataset. A pull applies an answer only where the row
+  still reads as its record and the answer is newer than the row's last
+  decision (creation, a verdict, or a status change).
+- A topic answer without a name keeps the topic's name and `labelled_by`, and
+  one without coverage keeps its coverage. A topics dataset created while the
+  name was required still asks for one: pull, delete it, push again.
+- A corrected topic name over 120 characters is not pulled. A pull logs the
+  topic ids and leaves the answer in Argilla.
 - A facts dataset created before v0.4.5 has no `language` metadata, and a
   questions dataset created before v0.4.3 has no `categories` field. A push
   drops the term with a warning: pull, delete the dataset in Argilla, push
