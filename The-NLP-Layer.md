@@ -26,8 +26,8 @@ Three files load weights. Only workers may import them, and the API loads none
 | `entailment.py` | `NLI_MODEL` | whether one premise entails one hypothesis |
 | `qa.py` | `QA_MODEL` | where in a passage the answer is, or that there is none |
 
-`EMBEDDING_MAX_TOKENS` is the ceiling for the embedder and
-`ENCODER_MAX_TOKENS` the ceiling for the other two. Each encoder is also held
+`windows.py` holds each encoder to its own window: `EMBEDDING_MAX_TOKENS` for
+the embedder and `ENCODER_MAX_TOKENS` for the other two. Each encoder is also held
 to the window its tokenizer declares as `model_max_length`. Entailment
 therefore reads at most 512 tokens with the shipped `bge-m3-zeroshot-v2.0`,
 and `ENCODER_MAX_TOKENS` applies to it only when set below 512.
@@ -38,7 +38,8 @@ and `ENCODER_MAX_TOKENS` applies to it only when set below 512.
 (`judge_all`). It accepts a three-way NLI head or a two-way zero-shot head (the
 shipped model) and reads each score off the label the model put beside it,
 never off a position. A checkpoint whose labels are not an NLI model's is
-refused.
+refused. Weights load in full precision, since half precision is many times
+slower on a CPU.
 
 The encoder returns a probability, so a deployment decides how sure a gate
 must be: `NLI_ENTAILMENT_THRESHOLD` for entailment, `QA_ANSWER_CONFIDENCE` for
@@ -69,6 +70,22 @@ Two per-language tables correct the cuts after abbreviations.
 lower-case word or a figure (`etc.`, `No.`, `Art.`, the weekdays). A range or
 a hyphenated compound is read by its last part, so `Mo.–Fr. 8–18 Uhr` is one
 sentence. A stored passage takes a change only through `make chunk-rerun`.
+
+The splitter's cuts are also corrected where a statement would not end:
+
+- Inside a word joined by a slash or a dash, and before a clause opened by a
+  comma.
+- After an abbreviation that never ends a sentence (`incl. VAT`,
+  `gem. Ziff. 3`) on its line.
+- After one that may (`etc.`, `Art.`, `Mo.–Fr.`) when a lower-case word
+  follows, or a figure on its line (`max. 3 days`, `Sect. 4.`; not `etc.`
+  before a line opening `2.`).
+- Before a figure that ends a sentence on its line (`EUR 5.`, `Ziffer 3.`).
+- Between an item's number and the item. Only a number opening its line
+  numbers an item.
+
+A slash or a dash after a sentence end and a space opens the next sentence, so
+`inkl. / zzgl. Versand` stays whole.
 
 ### The finite-verb count
 
@@ -104,10 +121,39 @@ See [Measurements](Measurements) for how many passages differ from their
 document. The detector may answer only with a language `NLP_MODELS` names. Web
 addresses are stripped before detection.
 
-A passage under 40 characters of prose, and a table, keep the document's
-language. The language is `NULL` only when the document has none either.
-`NLP_DEFAULT_LANGUAGE` is the pipeline for a text whose language is unknown or
-not in `NLP_MODELS`.
+A passage too short to judge, and a table, keep the document's language. A
+passage surely in another language reads `None`: it is kept, no topic is
+fitted over it, extraction never reads it (chunking stores it as already
+extracted and logs how many), and the pipeline of `NLP_DEFAULT_LANGUAGE`
+segments it. It is read line by line over every language, at the document
+gate's confidence (0.7). A line counts for the language it reads as. A table
+row, a line of names or titles (most words start with a capital) and a line
+too short to tell count for none. The passage is outside when more of its
+characters read as another language than as a configured one.
+`NLP_DEFAULT_LANGUAGE` is also the pipeline for a text whose language is
+unknown or not in `NLP_MODELS`.
+
+A second detector reads the document once at parse (`document_language`). A
+document in a language `NLP_MODELS` does not name is refused, naming its
+language. A body of figures, units and abbreviations that no language holds
+at 0.7 confidence is not refused.
+
+### List markers
+
+`markers.py` is the one pattern for what opens a line of a list: a dash or a
+bullet, or a number, a letter or a roman numeral closed by a full stop or a
+bracket (`3.`, `a)`, `(ii)`, `α)`). Every reader of a list builds on it: the
+sentence splitter, the quote check in `text.py`, and extraction's
+`PassageToExtract.items` and cited list lines. It holds no word of any
+language, so a newly configured language supplies nothing. It sits apart so
+that the API, which counts a passage's items, loads no pipeline.
+
+### Mending a broken word
+
+`text.py` rejoins a word a converter broke across two lines at a hyphen. The
+hyphen stays only where the document prints the word whole elsewhere:
+`third- party` becomes `third-party` in a document that prints `third-party`,
+and `thirdparty` in one that never does.
 
 ## What the checks read
 
@@ -229,6 +275,164 @@ into the backend image; `make install` downloads them for the host. Topic
 modelling never imports spaCy: it reads the lemmas chunking stored. See
 [Stage: Topic Modelling](Stage-Topic-Modelling#why-spacy-is-not-in-this-service).
 
+## Adding a language
+
+German and English are configured. Most readings are Universal Dependencies
+features; a handful are word lists.
+
+### 1. Configure it
+
+| Where | What |
+|---|---|
+| `NLP_MODELS` | `xx:xx_core_news_md`. Names the pipeline for a language and the languages the detector may answer with |
+| `NLP_CAPITALISED_NOUNS` | Add the code only if the language writes every noun with a capital |
+| `TOPIC_LANGUAGE_NAMES` | `xx:Name`. What the topic-naming prompt calls the language |
+| `EMBEDDING_MODEL` | Check that the model covers the new language |
+
+Use medium (`_md`) or large (`_lg`) pipelines. `de_core_news_sm` does not tag a
+German modal as a finite verb, which changes what `not_atomic` means. A
+pipeline named `_sm` or without word vectors loads with a warning.
+
+### 2. Add the language to the word lists
+
+A language missing from a list means that gate silently never fires for it.
+[`test_language_tables.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/tests/static/test_language_tables.py) holds
+the tables keyed by language code to `NLP_MODELS`. It cannot see `_AGENTS`,
+`_HOW_MANY` and `_ASKING`, which hold every language's words in one set or
+pattern.
+
+| List | Where | What goes in it | Example |
+|---|---|---|---|
+| `_DIVISIONS` | [`question_generation/gates.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/gates.py) | Words naming a division of a document's layout | `Abschnitt`, `section` |
+| `_NORMATIVE` | same | Words naming a unit of what a document lays down | `Artikel`, `clause` |
+| `_DOCUMENTS` | same | Words naming a document type, never a subject | `Richtlinie`, `guideline` |
+| `_ATTRIBUTIONS` | same | Words that attribute what follows to a source | `laut`, `according` |
+| `_AUTHORS` | same | The entity labels of your pipeline for a person and an organisation, which make a proper noun beside a year an author | `PER`, `PERSON` |
+| `_QUESTION_MARKS` | same | The mark a question ends with. A language missing here is held to no mark | `?` |
+| `_AGENTS` | same | Interrogatives that ask after a party, not a thing | `wer`, `who` |
+| `_HOW_MANY` | same | The opening of a question asking for a count | `wie viele`, `how many` |
+| `_COUNTS` | same | Counts written out, read off `CARDINALS` in [`analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py) | `zwei`, `two` |
+| `_ASKED_FOR` | same | Question openings and the kinds each asks for, the primary first | `warum`, `why` |
+| `_ASKS_HOW_MANY` | same | How a question asks for a count anywhere in it | `wie vielen`, `how many` |
+| `_ASKING_ADVERBS` | same | Question words the tagger reads as something else | `worauf` |
+| `_RELATES` | same | Lemmas by which a question claims a relation. A compound question that says one is refused | `unterscheiden`, `differ` |
+| `_POLARITY` | same | Words answering a yes-or-no question by polarity | `nein`, `not` |
+| `_PURPOSE` | same | How the material says why: what a `reason` slot is dealt | `damit`, `so that` |
+| `_INTERROGATIVES` | [`analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py) | The fine tags your pipeline gives a question word, where its morphology does not say `PronType=Int` | `WP`, `PWS` |
+| `_ANAPHORIC` | [`analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py) | Adjectives pointing back at something already said, read by the question side and, as the head of the phrase a fact opens with (`The latter costs 5 EUR`), by the fact check | `besagt`, `aforementioned`, `latter` |
+| `_OTHER` | same | The word for the rest of a set, as a lemma. As a subject with no noun of its own opening a statement (`The others are free`) it stands for a set named before. A language with no row reads none | `anderer`, `other` |
+| `_ASKING` | same | Words a tagger reads as demonstrative that ask rather than point | `wessen`, `whose` |
+| `_SPELLING` | same | How the language writes a cardinal: nought to nineteen, the tens, hundred, thousand, and how they join. `CARDINALS` is built from it | `fünf`, `twenty` |
+| `CARDINALS` | same | Every cardinal `_SPELLING` spells, each as its value. The fact dedup gate and the question gates read it | `zwei`, `one` |
+| `DECIMAL_MARK` | same | The decimal mark. One such mark before three digits is a fraction, not thousands | `,`, `.` |
+| `AMOUNT_WORDS` | same | Currency codes and names beside which a space-grouped number is one figure (`5 000 Euro`). One group only: `1 000 000 EUR` stays three figures | `EUR`, `Euro`, `pound` |
+| `CALENDAR_NAMES` | [`analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py) | The month and weekday names, plurals and adverbs included, each folded to one base form (`montags` to `montag`, `Tuesdays` to `tuesday`), which the fact check reads as dates whatever the tagger calls them. A language without a row reads them by tag | `Januar`, `montags` |
+| `_CALENDAR_TAGS` | same | The tags a month or weekday carries, so a verb spelled like a month (`may`) is none | `NOUN`, `PROPN` |
+| `CALENDAR_ABBREVIATIONS` | [`analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py) | The abbreviations of the same names (`Mo.`, `Dez.`, `Mon`, and the stem `Sonn-`), read of the cited text only and only as the text writes one: capitalised, dotted or in a range. The cited text's compounds and ranges (`Samstagvormittag`, `Montag-Freitag`) are read for the names they open with. All of it can only add support | `Mo`, `Dec` |
+| `REFERENCE_LABELS` | same | Words that label a reference by a number: no amount follows (`Section 3 100 customers`) | `Abschnitt`, `Section` |
+| `_NUMBER_WORDS` | same | `CARDINALS` and the ordinals, each as its digits. The dedup gate compares numbers by it | `zwei`, `second` |
+| `_ORDINALS` | same | The ordinals `_NUMBER_WORDS` holds. An English hyphenated ordinal (`twenty-first`) is read as its last word | `zweite`, `second` |
+| `_ORDINAL_FORMS` | same | How the ordinals from thirteenth on are composed from a cardinal and its value, each form a written one takes. A language with no row composes none | `dreizehnte`, `thirteenth` |
+| `ORDINAL_SUFFIX` | same | What follows the digits of an ordinal figure: `3rd`, a German `3.` | `st`, `nd`, `rd`, `th`, `.` |
+| `_CORRELATES` | same | Pronouns standing for an object or clause, not a noun | `es` |
+| `_PLACEHOLDER_GENDER` | same | The gender the placeholder pronoun before a clause carries, `None` where the pipeline marks none on it. A language with no row has no placeholder read: French `il` is masculine | `Neut` |
+| `_COMPLEMENTIZERS` | same | The conjunctions, as lemmas, that open the clause a placeholder pronoun stands for, against the one that opens a condition. A language with no row accepts only an infinitive | `dass`, `ob` |
+| `_EXPLETIVE_RUNS` | same | Word runs whose pronoun is part of a fixed phrase and stands for nothing | `es sei denn` |
+| `_GENITIVE_DEMONSTRATIVES` | same | Demonstratives standing as the genitive of a noun (`die Bank und deren Lieferanten`). A language with no row reads none as resolved | `dessen`, `deren` |
+| `_CLAUSE_DEMONSTRATIVES` | same | Demonstratives that carry a clause or participle of their own (`except those related to the price cap`) | `those` |
+| `_IDENTITY` | same | Words that say "the same" rather than point back | `derselbe` |
+| `_ANAPHORIC_MODIFIERS` | same | Modifiers making their noun one the passage named before, written apart (`oben genannt`) or hyphenated (`above-mentioned`). A statement opening on one is refused. No bare `genannt` | `solcher`, `such` |
+| `_CATAPHORIC_MODIFIERS` | same | Modifiers making a plural noun a list given after the statement. On a singular noun or one a figure counts, they mean the next one (`the following 12 months`) | `folgend`, `following` |
+| `_ADJECTIVE_ENDINGS` | same | Endings an adjective takes, so a modifier above still matches (`Besagter Kunde`) | `-er`, `-en` |
+| `_POLITE` | same | Forms of polite address, read with their capital, since the tagger calls `Sie` third person plural | `Sie`, `Ihre` |
+| `_POLITE_NUMBER` | same | The number a polite form takes with its verb: an opening `Sie` with a singular verb is the feminine third person. Empty where the language has no polite form | `Plur` |
+| `_SINGULAR_THEY` | same | Pronouns standing for one person as well as several | `their` |
+| `_EXCEPTIVE` | same | Word runs opening an exception or condition with no subordinator in the parse. List the language's full closed class of proviso conjunctions | `es sei denn`, `provided` |
+| `_DISJUNCTIVE` | same | Coordinators that offer alternatives, with the first half of a correlative pair. A conjunct one joins is no claim | `oder`, `entweder`, `or`, `either` |
+| `_FINITE_TAGS` | same | Fine tags of a finite verb | `VVFIN`, `VBZ` |
+| `_ABBREVIATIONS` | same | Abbreviations ending in a full stop that end no sentence on their line | `inkl.`, `incl.` |
+| `_CLOSING_ABBREVIATIONS` | same | Abbreviations ending in a full stop that may end a sentence, but end none before a lower-case word or a figure | `usw.`, `Art.`, `Mon.` |
+| `JOINING` | [`text.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/text.py) | Words that complete a hanging hyphen. Read in every configured language at once | `und`, `and` |
+| `UNFINISHED` | same | Articles, prepositions and conjunctions that cannot end a table label | `und`, `at` |
+| `_CONJUNCTIONS` | [`preprocessing/chunking/furniture.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/preprocessing/chunking/furniture.py) | Conjunctions that, printed alone, are no heading | `oder`, `or` |
+| `_NAMED` | [`models.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/models.py) | What to call the language in a prompt | `de: German` |
+| `_SPEAKING` | [`generation.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/generation.py) | First- and second-person pronouns and possessive determiners, in lower case. A premise with none is asked again for the asker's own situation | `meine`, `my` |
+| `_ENQUIRING` | same | Verbs of wanting, trying, checking and understanding, as lemmas. A premise with only these is asked again, as above | `prüfen`, `understand` |
+| `_STEP_LABEL` | [`gates.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/gates.py) | The word a procedure's steps are numbered with | `Schritt`, `Step` |
+| `_INFLECTIONS` | [`extraction/validation.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/extraction/validation.py) | Endings a label word takes ("Sections 7") | `Abschnitte`, `Sections` |
+| `_SHARE_WORDS` | [`extraction/validation.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/extraction/validation.py) | Words that name a share. A language missing here compares a share by the word as written | `Prozent`, `percent` |
+| `_TIME_UNITS` | [`extraction/validation.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/extraction/validation.py) | Lemmas of the seven units a period is counted in, second to year. A language missing here compares by the unit as written | `Stunde`, `week` |
+| `_YEAR_WORDS` | [`extraction/validation.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/extraction/validation.py) | The words put before a year and before no amount (`seit`, `since`: not `ab` or `from`, which set limits), so a four-digit figure after one is a year and a bare one is not. A language missing here reads a year only after a month name | `seit`, `since` |
+| `_MEASURES` | [`extraction/validation.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/extraction/validation.py) | The SI symbols of mass, length and volume, read as units beside a figure (`4 g` is not `4 kg`). A standard, not a language's words: no row to supply | `kg`, `cm` |
+| `_MINOR_UNITS` | [`extraction/validation.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/extraction/validation.py) | A currency's minor units, read as the currency's kind (`50 cents` against `EUR 2`). A language missing here reads them as ordinary nouns | `Cent`, `pence` |
+| `_SHARE_PHRASES` | [`extraction/validation.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/extraction/validation.py) | Shares written with more than one word, as lemmas in order. A language missing here reads only `_SHARE_WORDS` | `per cent` |
+
+No list is matched as a substring: `Risikobericht` is a thing a corpus is
+about, and `Bericht` is a thing a corpus is. Each list is matched as follows.
+
+- By lemma: `_DIVISIONS`, `_NORMATIVE`, `_DOCUMENTS`, `_ANAPHORIC`, `_OTHER`,
+  `_ASKING`.
+- By lemma or the word as written, `_ATTRIBUTIONS` only as an adposition:
+  `_ATTRIBUTIONS` and the two modifier tables (also with an
+  `_ADJECTIVE_ENDINGS` ending).
+- By the character: `_QUESTION_MARKS`. By the exact fine tag: `_INTERROGATIVES`.
+- By the word as written: `_AGENTS`, `_NUMBER_WORDS`, `_CORRELATES`,
+  `_EXCEPTIVE`, `_POLITE`, `_GENITIVE_DEMONSTRATIVES`,
+  `_CLAUSE_DEMONSTRATIVES` and the two abbreviation tables.
+- Against a whole heading's letters: `_CONJUNCTIONS`.
+- Question openings at the start of the question, and `_COUNTS` against an
+  answer's first word.
+
+`_broken_word`, beside `JOINING` in [`text.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/text.py), rejoins a word
+broken at a line's end only when the letter before the hyphen is one of A–Z,
+the German umlauts or ß and the letter after it is a lower-case one of those.
+A language that writes other letters needs them added there: `cré- dit` is not
+rejoined.
+
+Five sets in [`analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py) name languages by a grammatical
+trait: `_PLURAL_GENDERLESS`, `_SYNCRETIC_FEMININE`,
+`_NOUN_ANAPHORIC_DEMONSTRATIVES`, `_INFINITIVE_IS_PLURAL` and
+`_VERB_FINAL_SUBORDINATE` (subordinate clauses end on the finite verb). A
+language missing from one lacks the trait.
+
+`_NAMED` falls back to the ISO code for a missing language. Every prompt that
+writes text names its language from it, except the topic-naming prompt, which
+reads `TOPIC_LANGUAGE_NAMES`. A model told to write in the language of the
+excerpt infers one language for a lopsided corpus, and the drift reaches
+question generation as a question in the wrong language, rejected as
+`malformed`. `_AGENTS` cannot be a feature: no tagset marks animacy on an
+interrogative.
+
+### 3. Check what the language supports
+
+A language that fails one of these needs code.
+
+| | Needed by | Without it |
+|---|---|---|
+| `noun_chunks` | `phrases()`, and so `subject`, `enumerates`, `compares` | Raises `NotImplementedError` for a language without `spacy/lang/<code>/syntax_iterators.py`: Polish, Czech, Romanian, Croatian, Slovenian, Lithuanian, Korean, Russian, Ukrainian and Chinese have none (Korean untested: its blank pipeline needs mecab), and `phrases()` then returns nothing so the gates abstain. Japanese needs SudachiPy |
+| An NER component with `PER` or `PERSON` | `names_parties`, the credits-page reading | Density is always 0, so the reading never fires and nothing says so |
+| `like_num` on spelled-out numerals | `claim().units` | Uneven: `de_core_news_md` tags `zwei` `like_num` false where `en_core_web_md` gives `two` both |
+
+### 4. One Gregorian pattern
+
+`_DATED` in [`question_generation/gates.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/gates.py)
+reads a period off a four-digit year in 1800–2099 or a `DD.MM`-style pair. It
+misses an era year, a Hijri year, Arabic-Indic digits and `FY24`. Only
+`temporal` questions read it, and `QUESTIONS_TYPE_MIX` decides whether any are
+written.
+
+### What needs no edit
+
+| Reading | Feature |
+|---|---|
+| Question words, for `compound` | `PronType=Int`, or a tag prefix as a fallback |
+| Content words and lemmas | `NOUN`, `PROPN`, `ADJ` |
+| A number, for the circularity exemption | `NUM` |
+| Pointing outward | `PronType=Dem`, and a noun with both a definite article and a quantifier |
+| A pronoun its own statement resolves, for `unresolved_reference` | `PronType=Prs`, with `Gender` and `Number` on it and on an earlier noun outside its own clause. A subject or object label where neither carries them |
+| Everything measured on an embedding | `EMBEDDING_MODEL`, which is multilingual |
+| Every length, share and citation reading | no language at all |
+
 ## Configuration
 
 | Setting | What it does |
@@ -250,6 +454,25 @@ The encoder settings belong to the callers and are catalogued under
 Encoder weights are fetched on first use into the `models` volume, so a
 worker's first start is slow.
 
+`EMBEDDING_MAX_TOKENS` is the embedder's ceiling: chunking cuts a passage to
+it less the tokens the embedder adds. It must be at least 64, and a settings
+change below that is refused. `NLI_MODEL` absent asks the verifier instead.
+`QA_MODEL` is the extractive reader asked for a span before the verifier is.
+Changing `NLP_MODELS` changes what a fact is, as changing the prompt does. A
+model named in `NLP_MODELS` must be in the backend image.
+
+## Tests
+
+```sh
+poetry run pytest tests/unit/nlp -m nlp
+```
+
+The tests are in `tests/unit/nlp`. Those marked `nlp` (`test_sentences`,
+`test_claims`, `test_pointing`, `test_numbers`, `test_entailment`,
+`test_parses_are_remembered` and the model tests in `test_embedding`) are
+excluded by `make test-fast`. Only `test_embedding` loads encoder weights, and
+only when they are cached.
+
 ## Tools
 
 spaCy gives sentence boundaries, the parse the finite-verb count reads and the
@@ -260,10 +483,13 @@ config. transformers returns label names, so no verdict is read off an index.
 ## Known edges
 
 - The small spaCy models change what a fact is.
-- The detector cannot answer with a language `NLP_MODELS` does not name. A
-  French passage in a German corpus is read as German or English.
+- The configured detector cannot answer with a language `NLP_MODELS` does not
+  name. A French passage in a German corpus reads `None` because the
+  all-language reading finds it out first. A passage of a few words, or of
+  figures, still takes the document's language.
 - Sentence numbering is stored, not recomputed. After `NLP_MODELS` changes on a
-  chunked corpus, stored citations still resolve against the old split.
+  chunked corpus, `make chunk-revocabulary` re-reads language and lemmas, and
+  the sentence offsets need `chunk-rerun`.
 - A bridge's `unsupported_addition` check does not read a number word as its
   figure, so `two parties` is refused where the source writes `2 parties`.
 - Correlates are listed for German only, and number words for German and

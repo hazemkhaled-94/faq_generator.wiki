@@ -60,14 +60,25 @@ Two more refusals come from the service, not from a check: `duplicate` and
 `not_atomic` counts finite verbs. A rule with its exception (*unless*, *außer*)
 and two alternatives joined by *or* are one claim.
 
-`unsupported_addition` is the hallucination check. It compares numbers and
-proper nouns only, because a writer reports those rather than chooses them. A
-number is read in any spelling (`1st` and `1 st`, `two` and `2`), and a proper
-noun is lemmatised. A fact may rest on the sentences it cites, the passage's
-heading trail and the document's title. A name or number found only in an
-uncited sentence is an addition. So is a figure only the rest of the passage
-states, when the cited sentences state another of its kind: "costs EUR 2" for a
-cited "costs EUR 5".
+`unsupported_addition` is the hallucination check. It compares numbers, proper
+nouns and the month and weekday names a language's `CALENDAR_NAMES` lists,
+because a writer reports those rather than chooses them. An abbreviation, a
+range or a compound in the cited text (`Mo.`, `Dez.`, `Montag-Freitag`,
+`Samstagvormittag`, `Sonn-`) supports the full name. The statement's own are
+never read. A number is read in any spelling (`1st` and `1 st`, `two` and `2`,
+`CHF 1'250.50` and `CHF 1250.50`: an apostrophe between a digit and three
+digits groups thousands) and a vulgar fraction as its value (`2½` is `2.5`). A
+proper noun is lemmatised. A fact may rest on the sentences it cites, the
+passage's heading trail and the document's title. A name or number found only
+in an uncited sentence is an addition. So is a figure only the rest of the
+passage states, when the cited sentences state another of its kind: "costs EUR
+2" for a cited "costs EUR 5". So is a figure the cited sentences give only
+beside another currency, share or period: "12 % for 5 months" for a cited "5 %
+for 12 months". So is a figure that keeps its digits and changes its unit of
+time or SI measure: "3 weeks" for a cited "3 days", "4 g" for "4 kg". A clock
+time written with a colon, and a four-digit year after a month name or a year
+word (`since`, `seit`), is a kind of its own, so "since 2023" for a cited
+"since 2024" is a swap too. A bare four-digit limit has no kind.
 
 `unresolved_reference` refuses a statement that leaves a pronoun, or opens on a
 demonstrative, that a reader without the passage cannot resolve. A pronoun is

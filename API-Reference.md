@@ -8,31 +8,43 @@ The API never runs a stage: workers do (see
 [The Queue Model](The-Queue-Model)). `POST /pipeline/run` asks the
 [orchestrator](Orchestration) for a run and answers with its id.
 
+## Structure
+
+One FastAPI application (`main.py`) with a router per area in `routes/`. The
+process loads no model, converter or inference library, and holds no Phoenix
+secret.
+
+Read routes are nouns (`/documents`, `/passages`, `/facts`, `/topics`,
+`/questions`, `/assessment`). Queue routes are verbs under a stage's name.
+`stage_router` builds five of the six.
+
 ## Routes
 
 ### Documents
 
 | Route | Answers |
 |---|---|
-| `POST /documents` | Uploads one file |
+| `POST /documents` | Uploads one file, and what became of it |
 | `GET /documents` | The corpus, with stage statuses |
 | `GET /documents/names` | Digests and filenames |
-| `GET /documents/{sha256}/file` | The stored file |
+| `GET /documents/{sha256}/file` | The stored bytes |
 | `DELETE /documents/{sha256}` | The document and everything derived from it |
 | `DELETE /documents/{sha256}/derived` | Only its passages and facts; chunking returns to `new` |
 
-Neither `DELETE` runs the dedup replay: run `make extract-dedup` afterwards.
+Either `DELETE` answers how many duplicate refusals lost the fact they
+repeated (`twinless`). The extraction worker replays them when its queue is
+empty; with none running, run `make extract-dedup`.
 
 ### Passages and facts
 
 | Route | Answers |
 |---|---|
-| `GET /passages` | Passages, with heading trail and pages |
+| `GET /passages` | Passages, with heading trail, pages and tables |
 | `GET /passages/types` | The block types present |
-| `GET /passages/{id}` | One passage, with numbered sentences |
-| `GET /facts` | Facts, accepted and rejected |
+| `GET /passages/{id}` | One passage in full, with numbered sentences |
+| `GET /facts` | Facts, accepted and rejected, with citations |
 | `GET /facts/quality` | How many hold up, and why the rest failed |
-| `GET /facts/{fact_id}/passages` | The passage ids a fact rests on, in model order |
+| `GET /facts/{fact_id}/passages` | The passage ids one fact rests on, in the order the model saw them |
 
 ### Topics
 
@@ -42,9 +54,9 @@ Neither `DELETE` runs the dedup replay: run `make extract-dedup` afterwards.
 | `PATCH /topics/{id}` | Names a topic or excludes it from coverage. A field left out is unchanged; `label: null` clears the name |
 | `GET /topics/fit` | When topics were fitted, and whether they still fit |
 | `GET /topics/visualisation/{language}` | One language's pyLDAvis page. 404 until a fit or `make topics-render` draws it |
-| `DELETE /topics` | Every topic. Needs `?confirm=true` |
+| `DELETE /topics` | Every topic and membership. Needs `?confirm=true` |
 | `GET /topics/status` | Queue depth by status |
-| `POST /topics/discover` | Queues a fit. 202 |
+| `POST /topics/discover` | Queues a fit by writing a request row. 202 |
 | `POST /topics/stop` | Withdraws a queued fit |
 | `POST /topics/retry` | Requeues a failed fit |
 
@@ -69,7 +81,7 @@ shared queue surface and no `PATCH`.
 | `GET /assessment` | The LLM judge's verdict on each fact, topic and question |
 | `GET /assessment/plan` | Whether the phase is on, who judges, what each kind is asked |
 | `GET /assessment/quality` | How much was judged, each metric, judge and pipeline disagreements |
-| `POST /assessment/enrol` | Creates the rows as `new` without queuing them, so `/assessment/status` shows the cost of `start` |
+| `POST /assessment/enrol` | Creates the rows as `new` without queuing them, so `/assessment/status` shows the cost of `start`. It is not a dry run: the rows are written |
 
 ### Lineage and prompts
 
@@ -79,7 +91,8 @@ shared queue surface and no `PATCH`.
 | `GET /prompts` | Recorded prompts with text, newest first, filtered by `service`, `version`, `name`. Read-only |
 
 `/lineage` walks upwards only (question, facts, passages, document), twenty
-artefacts per step. See [Prompts And Versions](Prompts-And-Versions).
+artefacts per step. Each step carries its stage's verdict and the judge's. The
+query lives in `lineage.py`. See [Prompts And Versions](Prompts-And-Versions).
 
 ### Settings
 
@@ -91,7 +104,7 @@ artefacts per step. See [Prompts And Versions](Prompts-And-Versions).
 Services: `ingestion`, `parsing`, `chunking`, `extraction`, `topics`,
 `questions`, `assessment`, `platform`. Fixed settings are read-only and never
 stored: the eight model names, `LLM_BASE_URL`, `OLLAMA_BASE_URL`, the three
-NLP settings, `WORKER_POLL_SECONDS`, the two pool sizes, `SERVICE_URLS` and
+NLP settings, `DOCLING_ARTIFACTS_PATH`, `WORKER_POLL_SECONDS`, the two pool sizes, `SERVICE_URLS` and
 `API_ALLOWED_HOSTS`.
 
 ### Platform
@@ -103,12 +116,18 @@ NLP settings, `WORKER_POLL_SECONDS`, the two pool sizes, `SERVICE_URLS` and
 | `GET /services` | Every container, whether it listens, its link |
 
 `/status` reports what the pipeline holds. `/services` reports what is up:
-something accepted a TCP connection. A worker serves no port. Links come from `SERVICE_URLS`. See [Services And Ports](Services-And-Ports) and
+something accepted a TCP connection. A worker serves no port and is neither
+up nor down. Links come from `SERVICE_URLS`. What is probed comes from
+`SERVICE_PROBES` (`name=host:port` pairs, `name=` for a worker), whose shipped
+value is the compose stack's own list; unset, `api/services.py` supplies the
+same list. See [Services And Ports](Services-And-Ports) and
 [`make services`](Make-Reference#the-short-list).
 
 `GET /openapi.json` serves the schema and
 [`main.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/api/main.py)
-serves `GET /docs`. There is no `/redoc`. **Authorize** takes `API_TOKEN`.
+serves `GET /docs`. There is no `/redoc`. The schema declares `X-API-Token` on
+every write and every `/settings` read. **Authorize** takes the deployment's
+`API_TOKEN`; without it those routes answer 401.
 
 ## The corpus as one thing
 
@@ -131,7 +150,8 @@ id. `GET /pipeline`, `stop`, `runs` and both `automation` routes also call it.
 orchestrator, call it again after each drain. It leaves topic modelling and
 assessment alone: a fit replaces every topic and the judge costs model calls.
 
-With `DAGSTER_URL` unset or the webserver down, `GET /pipeline` and
+With `DAGSTER_URL` unset, the webserver down or slower than three seconds, or
+`ORCHESTRATOR=none`, `GET /pipeline` and
 `GET /pipeline/automation` say `available: false`, and `run`,
 `GET /pipeline/runs` and `PUT /pipeline/automation` answer 503
 `no_orchestrator`. `start`, `stop` and `retry` keep working.
@@ -165,18 +185,28 @@ POST /{stage}/{scope}/{value}/{action}    the same verb, against fewer rows
 
 All five answer 202 at once and do no work: `/{stage}/status` shows whether a
 worker took the rows. An unknown action is FastAPI's 422. `topics` has its
-own routes.
+own routes, written by hand in `routes/topics.py`: `POST /topics/discover`,
+`/topics/stop` and `/topics/retry`.
 
 `reclaim` cannot tell a dead claim from a live one, so a whole stage needs
-`?confirm=true`. See
-[The Queue Model](The-Queue-Model#reclaim-and-why-it-asks-to-be-narrowed).
+`?confirm=true`:
+
+```
+POST /parsing/document/{sha256}/reclaim   one item, while a worker may be up
+POST /parsing/reclaim?confirm=true        the whole stage, once it is stopped
+POST /parsing/reclaim                     400 confirm_required
+```
+
+See [The Queue Model](The-Queue-Model#reclaim-and-why-it-asks-to-be-narrowed).
 
 `rerun` on `chunking` and `extraction` answers 409 `questions_rest_on_it`
 while released, accepted or reviewed questions rest on the replaced rows.
 `?force=true` goes on and rejects them as `source_changed`; none is deleted.
 
 Every verb that queues rows answers with a `run` and writes it onto those
-rows. Pass `?run=` to supply one; otherwise one is minted. `stop` names none.
+rows. Pass `?run=` to supply one (Dagster does); otherwise one is minted. A supplied
+run is 1 to 80 letters, digits or `._:-` and nothing else, because the pages
+write it into links; any other answers 422. `stop` names no run.
 
 | Stage | Narrows to | Example |
 |---|---|---|
@@ -184,6 +214,7 @@ rows. Pass `?run=` to supply one; otherwise one is minted. `stop` names none.
 | `chunking` | `document` | `POST /chunking/document/{sha256}/rerun` |
 | `extraction` | `document`, `passage` | `POST /extraction/passage/{id}/retry` |
 | `questions` | `topic` | `POST /questions/topic/{id}/rerun` |
+| `topics` | none | A fit is all-or-nothing |
 | `assessment` | `kind` | `POST /assessment/kind/question/start` |
 
 ## Filtering and paging
@@ -243,12 +274,19 @@ Every deliberate refusal answers with a stable `code` beside its message:
 | `orchestrator_refused` | 503 | The orchestrator returned an error to those routes |
 
 Some answers have no `code`: a `Host` not in `API_ALLOWED_HOSTS` gets a
-plain-text 400, and a malformed query gets FastAPI's own 422. A stage's own
+plain-text 400 from Starlette's `TrustedHostMiddleware`, and a malformed query gets FastAPI's own 422. A stage's own
 failures are recorded on the row and read through `/{stage}/status`.
 
 Middleware answers `unauthorized` and `cross_site_write` before any route.
-`make setup` generates `API_TOKEN` into `.env`. It is shared, not a login, so the API stays on 127.0.0.1. With none set, every write is refused.
-Callers that send neither `Sec-Fetch-Site` nor `Origin` (`curl`) pass.
+`make setup` generates `API_TOKEN` into `.env`. It is shared, not a login, so the API stays on 127.0.0.1. With none set, every write is refused, and so is the placeholder `.env.example`
+ships (a value starting `change_me_`), with a log line saying why; `make up`
+and `make upgrade` refuse to start while `.env` holds one. The frontend,
+orchestrator and make targets send it. What decides is the `Authenticator` in
+`main.py`, chosen by `API_AUTH` (`token`, the only one there is). `QA_MODEL`,
+`NLI_MODEL`, `EMBEDDING_MODEL` and `DOCLING_ARTIFACTS_PATH` are `fixed`, so a
+token holder cannot change what the workers load.
+Callers that send neither `Sec-Fetch-Site` nor `Origin` (the frontend's server,
+the orchestrator, `curl`) pass. Each refusal is logged once.
 
 ## Worked examples
 
@@ -270,9 +308,37 @@ curl -s -X PATCH localhost:8000/settings/topics \
   -d '{"values": {"TOPIC_PASSES": "20"}}'
 ```
 
+## Configuration
+
+The API reads
+[`configs/env/backend.env`](https://github.com/hazemkhaled-94/qa_generator/blob/main/configs/env/backend.env).
+`DATABASE_POOL_SIZE` and `DATABASE_POOL_OVERFLOW` (the connection pool),
+`API_ALLOWED_HOSTS` (the host names it answers to) and `SERVICE_URLS` (where
+`/services` links each container) are served read-only and marked `fixed`.
+Compose also sets `DAGSTER_URL`. See
+[Configuration Reference](Configuration-Reference).
+
+## Tests
+
+```sh
+poetry run pytest tests/contract tests/integration/api
+poetry run pytest tests/unit/api tests/static/test_api_stays_light.py
+```
+
+| Path | Covers |
+|---|---|
+| `tests/contract/` | The surface against `openapi.json`, a committed fixture: a route added without updating it fails |
+| `tests/unit/api/` | Refusals, request guards, query bounds, the orchestrator client, the service catalogue |
+| `tests/contract/test_api_auth.py` | The `Authenticator` port against the token adapter and a fake |
+| `tests/contract/test_orchestrator_port.py` | The `Orchestrator` port against the Dagster adapter, a fake and `none`, and every GraphQL document against Dagster's own schema |
+| `tests/integration/api/` | Every route group over HTTP, against the database |
+| `tests/static/test_api_stays_light.py` | That the process loads no model, converter or inference library |
+| `tests/static/test_api_vocabularies.py` | The filters against the values the database holds |
+
 ## Limits
 
-The API answers while no worker exists, so the queue fills undrained.
+The API answers while no worker exists, so the queue fills undrained. A stage
+added since the stack came up has no container until `make up`.
 A route added without updating `tests/contract/openapi.json` fails the
 contract test. [CLI Reference](CLI-Reference) has the same verbs.
 
