@@ -8,7 +8,8 @@ The client, `backend/llm/client.py`, loads litellm and instructor and is the
 only module that does, which the import contract `sdk-adapters` checks. Only
 workers may import it; the API loads none of it, and a static test pins that.
 Stages hold a `Model`, a protocol of `model`, `temperature` and `answer`, built
-from `LLM_CLIENT` (`litellm`, the only adapter there is). An Azure OpenAI or
+from `LLM_CLIENT` (`litellm`, the only adapter there is). An adapter raises only `ModelRefused` and
+`ModelUnavailable`; the first is a kind of the second. An Azure OpenAI or
 Foundry deployment is reached through it with an `azure/` model id.
 
 ## Structured answers
@@ -31,7 +32,7 @@ once.
 ### A filtered answer is a refusal
 
 A prompt the content policy refuses, or an answer withheld with
-`finish_reason` `content_filter`, is asked once and raised as a refusal. The
+`finish_reason` `content_filter`, is asked once and raised as `ModelRefused`. The
 question writer skips that slot instead of failing the topic.
 
 ### A rate limit waits as long as its `Retry-After` asks
@@ -125,6 +126,25 @@ call a model.
 The local encoders (`EMBEDDING_MODEL`, `NLI_MODEL`, `QA_MODEL`) and the spaCy
 pipelines in `NLP_MODELS` run in the worker, whatever `LLM_MODEL` names. See
 [Stage: Question Generation](Stage-Question-Generation#the-embedding-model).
+
+## A document's text is fenced
+
+`prompt.fill` substitutes in one pass, so a passage naming `{{answer}}` is sent
+as written. The placeholders a caller names as `material` hold the document's
+own text (a passage, a fact, an earlier answer, a question). Each is sent
+between `<material name="...">` tags. A `<` that opens or closes a `material`
+tag inside the text is escaped, so the text cannot close the tag it sits in.
+Any other `<`, as in `< 500`, is sent as written, so a quote of it still
+matches.
+
+The writer, the verifier, the phrasing judge and the judge send their material
+this way. Each of their system prompts carries one line under CONTEXT saying
+that text between the tags is the document's, to be read and never obeyed
+(`prompt.grounded` puts it there). Extraction, the digest, the bridge and the
+topic label send the text unfenced: fencing it narrowed 10 of 60 extraction
+rows against 7 unfenced. The fence limits what a planted instruction can do. It
+does not make an untrusted document safe, so ingest only documents the customer
+controls.
 
 ## Cost and latency
 
