@@ -7,7 +7,7 @@ table resolves that number to the text. Two prompts are two datasets, and
 
 ## Why versions are recorded
 
-`facts.prompt_version` and `questions.prompt_version` name a version. A row
+`facts.prompt_version` and `questions.prompt_version` name a version. A question
 outlives its sources (`questions` is append-only: only deleting a document, or
 what was derived from it, deletes one), but the
 Phoenix span that carried the prompt does not: a Phoenix project has its own

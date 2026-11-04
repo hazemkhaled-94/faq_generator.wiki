@@ -88,7 +88,7 @@ the database `DATABASE_URL` names.
 make documents                                       # list every document with its parse state
 make ingest DIR=<directory>                          # send every PDF in a host directory through this service
 make delete SHA=<sha256> CONFIRM=<database>          # the document and everything from it
-make delete-derived SHA=<sha256> CONFIRM=<database>  # only its passages and facts
+make delete-derived SHA=<sha256> CONFIRM=<database>  # its passages and what rests on them: facts, questions, follow-ups, assessments
 make wipe CONFIRM=<database>                         # empty the corpus: documents, then topics
 ```
 
