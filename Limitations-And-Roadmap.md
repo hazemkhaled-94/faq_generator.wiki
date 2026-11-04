@@ -50,8 +50,9 @@ paragraph.
   standing for an *if* clause, is refused. It needs coreference over competing
   antecedents.
 - Text nested inside a picture reaches no passage.
-- The audit accepts filelock 3.32.7's three advisories until 2026-11-30
-  (`configs/audit-accepted.txt`).
+- The audit accepts filelock 3.32.7's 13 advisories until 2026-12-31
+  (`configs/audit-accepted.txt`): every fix is filelock 4, and litellm's
+  latest release still requires filelock below 4.
 - Two-column pages and titles that re-level chapters need parser passes no
   real document can measure. No stored signal separates usable rows
   (confidence AUC 0.55 on 298 labelled rows).
