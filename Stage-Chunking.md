@@ -125,7 +125,7 @@ the document's language when the passage is too short. A passage surely in a
 language `NLP_MODELS` does not name is labelled `None` and stored as already
 extracted, so extraction never reads it. The chunk log counts them. A chunk
 ends where its
-paragraphs or list items change language. A table passage takes the
+paragraphs or list items change language, a foreign one included. A table passage takes the
 document's language without detection.
 
 One spaCy batch per language then produces the numbered units a fact may cite

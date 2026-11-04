@@ -136,7 +136,7 @@ make logs-prune LOGS_KEEP_DAYS=7
 ```
 
 The Filebeat template keeps no replica, so a single node reads green. An
-Elasticsearch volume made earlier still holds `qa-logs` indices with one,
+Elasticsearch volume made before the index template dropped the replica still holds `qa-logs` indices with one,
 and reads yellow until they age out; set them once (use `docker compose` where
 that is your engine):
 

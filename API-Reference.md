@@ -282,7 +282,7 @@ Middleware answers `unauthorized` and `cross_site_write` before any route.
 ships (a value starting `change_me_`), with a log line saying why; `make up`
 and `make upgrade` refuse to start while `.env` holds one. The frontend,
 orchestrator and make targets send it. What decides is the `Authenticator` in
-`main.py`, chosen by `API_AUTH` (`token`, the only one there is). `QA_MODEL`,
+`backend/api/main.py`, chosen by `API_AUTH` (`token`, the only one there is). `QA_MODEL`,
 `NLI_MODEL`, `EMBEDDING_MODEL` and `DOCLING_ARTIFACTS_PATH` are `fixed`, so a
 token holder cannot change what the workers load.
 Callers that send neither `Sec-Fetch-Site` nor `Origin` (the frontend's server,

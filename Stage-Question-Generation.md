@@ -367,7 +367,7 @@ UAEval4RAG (Peng et al., [*Unanswerability Evaluation for Retrieval Augmented
 Generation*](https://aclanthology.org/2025.acl-long.415/), ACL 2025) writes
 unanswerable requests in kinds. Four of its six can be dealt as one
 categorization, `UNANSWERABLE_CATEGORIZATION` in [`config.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/config.py),
-whose JSON the [Configuration Reference](Configuration-Reference#a-json-value) quotes. The default deals
+whose JSON the [Configuration Reference](Configuration-Reference#the-unanswerable-kinds) quotes. The default deals
 `out-of-corpus` alone, the one kind that passed calibration
 ([Measurements](Measurements#unanswerable-kinds-v050)). The
 other three are opt-in, in place of the default's own `Unanswerable` entry,
@@ -411,7 +411,8 @@ keeps about a third of kept rows that the material answers (see
 about a third of the unanswerable questions a release holds are answered by
 the corpus after all.
 
-`Verifier.settles` asks whether the passages state the answer, refute its
+`Verifier.settles` (see [Settled, not
+stated](What-Is-A-Question#settled-not-stated)) asks whether the passages state the answer, refute its
 premise (a closed list or an exception included), or cover its case with a
 general rule (`answers`, `refutes`, `rule`), or settle nothing (`silent`, the
 only verdict that keeps the question). The verifier writes the reply a careful
@@ -599,7 +600,10 @@ unanswerable question, released ones included, and rejects those the material
 settles. It leaves a question a person accepted alone and skips a row already
 judged under the current verifier `PROMPT_VERSION`. A question the model will
 not answer about is logged and written nothing. Five in a row stop the run.
-Run `make questions-balance` after it. Both take `TOPIC=<id>`.
+Run `make questions-balance` after it. `make questions-balance` takes no
+`TOPIC=`. The other targets that act on topics (`questions-status`,
+`-start`, `-stop`, `-retry`, `-reclaim`, `-rerun`, `-reverify`, `-rescore`
+and `-rejudge`) take `TOPIC=<id>`.
 
 | Event | Effect on questions |
 |---|---|
@@ -650,8 +654,9 @@ unanswerable question reads `single` and Answerable is filtered first),
 Citations (one row per question, fact and passage, so a bridge takes two; the
 Document ID column is the head of the document's digest, which `--diversity
 --by document` splits by), Assessment (empty unless
-the evaluation phase has run) and Summary (the quality report's counts and the
-models that wrote, verified and judged the questions). A row reads on its own:
+the evaluation phase has run) and Summary (the counts from the quality report: types,
+bands, levels, rejections, kinds, each `categorization=category`, languages,
+and the models that wrote, verified and judged the questions). A row reads on its own:
 **Earlier turns** holds a follow-up's parent questions and keys, **Source**
 gives the document, pages and section path of each fact, **Retrieval spread**
 is the `difficulty` band, and **Categories** names the categories the writer
@@ -717,7 +722,8 @@ The stage records what it sends at start-up: [`backend/question_generation/promp
 [`backend/stages/prompts.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/stages/prompts.py) writes it to the `prompts` table, with the system message, the
 user message as its template, and the JSON schema. Read one back on the
 Questions page ("The prompt that wrote this", under a selected question), as
-JSON with `GET /prompts?service=questions&version=15&name=factoid`, or in
+JSON with `GET /prompts?service=questions&name=factoid` (add `&version=` and the
+question's `prompt_version` for one version), or in
 Phoenix beside the traces. A question also carries `trace_id` and `span_id`,
 which the Questions page turns into two links.
 
