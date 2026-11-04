@@ -572,7 +572,7 @@ component](Architecture#swapping-a-component) says what each port is.
 | Variable | Where | Purpose |
 |---|---|---|
 | `OBJECT_STORE` | `deployment.env` | The object store's adapter: `s3`, the only one there is |
-| `S3_BUCKETS` | `deployment.env` | The bucket of each role, as names or as `role=bucket` entries (`documents=acme-docs`) where a deployment names one differently. The backend asks for each configured bucket by name and never lists the account's buckets, because a credential limited to its buckets is refused the listing |
+| `S3_BUCKETS` | `deployment.env` | The bucket of each role, as `documents,parsed,models,export,archive` or as `role=bucket` entries (`documents=acme-docs`) where a deployment names one differently. A role not named keeps its own name. The backend asks for each configured bucket by name and never lists the account's buckets, because a credential limited to its buckets is refused the listing |
 | `DATABASE_AUTH` | `backend.env` | Where a connection's password comes from: `url`, the one inside `DATABASE_URL`, asked each time the pool opens a connection, so a token that expires is renewed. TLS is part of `DATABASE_URL`, given in `.env` (or `ENV_FILE`) in single quotes: `DATABASE_URL='postgresql+psycopg://qa:<password>@db.example.net:5432/ledger?sslmode=verify-full&sslrootcert=/etc/ssl/certs/root.crt'`. Unquoted, the `&` ends the line where the Makefile reads the file, and a host command builds a `localhost` address under the same database name. Single quotes keep a `$` in the password as written; double quotes would expand it |
 | `ORCHESTRATOR` | `deployment.env` | What orders the stages the api can launch: `dagster`, or `none`, which reads as no orchestrator whatever `DAGSTER_URL` is |
 | `API_AUTH` | `backend.env` | What guards the api's writes and settings reads: `token`, the shared `API_TOKEN` |
@@ -584,6 +584,8 @@ component](Architecture#swapping-a-component) says what each port is.
 | `REVIEW_TOOL` | `review.env` | Where a person reviews what the models decided: `argilla`, the only one there is |
 | `SERVICE_PROBES` | `deployment.env` | What the System health page probes, as `name=host:port`, or `name=` for a process with no port. Ships the compose stack's list; unset or empty means that list |
 | `GRAFANA_DB_HOST`, `GRAFANA_DB_SSLMODE`, `GRAFANA_ELASTICSEARCH_URL` | `deployment.env` | Where Grafana's datasources point, so a managed database or another log store is a setting. The compose stack's own as shipped |
+| `HF_HOME`, `HF_HUB_CACHE`, `DOCLING_ARTIFACTS_PATH` | `compose.yaml` | Where the weights are read from, offline. Default is the `models` volume; an image carries none |
+| `BACKEND_URL` | `compose.yaml` | Where the page sends every request, with the token. Default is the compose service name |
 
 ### Ingestion, parsing, chunking
 
