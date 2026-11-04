@@ -16,15 +16,21 @@ reader by its block type, and read for its claims and then its digest. All
 facts are checked and written in one transaction that marks the passage done.
 
 The bridge pass is not a queue. Its unit of work is a pair of linked passages.
-`make extract-bridge` writes what they yield. Topics must be fitted first.
+`make extract-bridge` finds the links, caps them per topic and writes what they
+yield. Topics must be fitted first.
 
 A second bridge pass replaces the bridges in its scope, so it refuses, deleting
 nothing, while an accepted question cites one of them. `FORCE=1` replaces them
 anyway, and those questions are rejected as `source_changed` and kept.
-`MISSING=1` deletes nothing and reads only the topics holding no bridge yet;
-`make corpus` runs it that way. A pass narrowed by `TOPIC`, `SHA` or `PASSAGE`
-clears only the bridges headed in the topics it reads again. The pass asks the
-model one question first, and deletes nothing if it does not answer.
+`MISSING=1` deletes nothing and reads only the topics holding no bridge yet,
+dealing the links a whole pass deals and offering those of the topics that hold
+none; `make corpus` runs it that way. A pass narrowed by `TOPIC`, `SHA` or
+`PASSAGE` clears only the bridges headed in the topics it reads again. The pass
+asks the model one question first, and deletes nothing if it does not answer. A
+topic's earlier bridges are deleted when the model first answers one of its
+links, and what the pass has not replaced when it ends. A model that cannot be
+reached for five links in a row stops the pass with exit code 75, as it stops a
+drain, and what was written is kept.
 
 Stored facts are re-judged without a model call; see
 [Replaying without redoing](#replaying-without-redoing).
@@ -61,13 +67,14 @@ It is skipped when more than half of its filled cells are identifiers (`TA-BO1`,
   in. Prose outside the grid that carries a finite verb goes to the model.
 - Everything else goes to the model. It sees one passage's numbered sentences
   and heading trail, and answers with a statement plus the numbers of the
-  sentences it came from.
+  sentences it came from. The evidence is resolved from the numbers.
 
 A fact is the smallest statement that is as true, and as strong, on its own as
 in the passage. A sentence is split only where each part holds alone. A set
 closed by "only", conditions needed together, and a rule with its exception
 each stay one fact. A list item repeats its lead-in and cites its sentence.
-Claims about the document itself are left out. See
+Claims about the document itself (how it is published or laid out) are left
+out. See
 [What Is A Fact](What-Is-A-Fact#tables).
 
 ## Step 4: Read the digest
@@ -81,8 +88,9 @@ A digest is optional. When the model cannot give one, the passage still
 finishes `extracted` with its atomic facts, and `extract_error` says
 `digest failed: <reason>`. `make extract-digests` (`make corpus` runs it after
 `extract`) claims those passages and every extracted passage of
-`EXTRACTION_DIGEST_MIN_CHARS` or more that holds no digest. It replaces only the
-summary and the outline. A digest model unreachable for five passages in a row
+`EXTRACTION_DIGEST_MIN_CHARS` or more that holds no digest. It calls only the
+digest model and replaces only the summary and the outline. A digest that fails
+again keeps its note and is tried on the next run. A digest model unreachable for five passages in a row
 (`STOP_AFTER`) is not asked again in that drain. With no digest kind in
 `EXTRACTION_KINDS`, the command says so and exits 0.
 
@@ -93,6 +101,9 @@ threshold is the `duplicate` refusal below. A citation naming nothing that
 exists is `evidence_absent`, and no further check runs. Otherwise the checks the
 kind calls for run, and the first failure wins. The table of checks and what
 each one reads are in [What Is A Fact](What-Is-A-Fact#the-checks).
+`unsupported_addition` compares numbers, proper nouns and the month and weekday
+names a language lists, and refuses a figure whose unit, currency, share or
+period was swapped.
 
 An atomic statement refused as `not_atomic` is sent back to the same model once,
 in one more call for the passage, under a prompt of its own. The model sees the
@@ -168,10 +179,16 @@ deletes a bridge once any passage it rests on is gone.
 
 ## Inputs and outputs
 
-Extraction reads `passages` and, for the bridge pass, `passage_topics`. It
-writes `facts` (one row per statement, refused ones included) and
-`fact_passages` (one row per passage a fact rests on, with the cited sentences
-and span), and sets the `extract_*` columns and `embedding` on `passages`.
+Extraction reads `passages`, `documents.language`, `passage_topics` (bridge
+pass) and the stored facts the `duplicate` probe compares against. It writes
+`facts` (one row per statement, refused ones included, with the verdict,
+rejection code, model, prompt version and spaCy version) and `fact_passages`
+(one row per passage a fact rests on, with the cited sentences and span), and
+sets the `extract_*` columns and `embedding` on `passages`.
+
+For every `fact_passages` row with a recorded citation,
+`passages.text[evidence_start:evidence_end]` runs from the first cited sentence
+to the last.
 
 | Route | Answers |
 |---|---|
@@ -184,10 +201,11 @@ and span), and sets the `extract_*` columns and `embedding` on `passages`.
 
 ## Prompts
 
-Each prompt is written to the `prompts` table before the first claim, under the
-model it is sent to. The atomic prompt is recorded as `<version>+cap<n>`, where
+The catalogue is `prompts.py`. Each prompt is written to the `prompts` table
+before the first claim, under the model it is sent to (`EXTRACTION_MODEL`, or
+`EXTRACTION_DIGEST_MODEL` for the digest). The atomic prompt is recorded as `<version>+cap<n>`, where
 `n` is the cap `EXTRACTION_MIN_OTHER_SHARE` works out to. Read a prompt back
-with `GET /prompts?service=extraction`. See
+with `GET /prompts?service=extraction`, or in Phoenix. See
 [Prompts And Versions](Prompts-And-Versions).
 
 A drain asks the reader's model and the digest model one question before it
@@ -249,7 +267,7 @@ make extract-bridge FORCE=1            # even over cited bridges
 make extract-bridge MISSING=1          # only topics holding no bridge
 make extract-recap                     # re-apply the atomic cap; no model call
 make extract-dedup                     # re-decide the duplicate refusals; no model call
-make extract-embed                     # write vectors onto rows already stored
+make extract-embed                     # write vectors onto passages, facts and questions already stored
 make extract-digests                   # digest passages that have none
 
 make extract-retry PASSAGE=<id>        # narrow any of them but extract to one passage
@@ -258,20 +276,52 @@ make extract-rerun SHA=<sha256>        # or to one document
 
 `extract-embed` does not apply the dedup gate.
 
+A passage's vector is written by the extraction worker (`PassageQueue.store`)
+or by `extract-embed`, and either writes `passages.nearest_foreign_cosine` in
+the same transaction: the exact cosine to the closest embedded passage of
+another document in the same language, with `nearest_foreign_doc`, the
+document that passage is in. The same value is raised on the older passages the
+new one is closer to. A lock per language, held to the commit and taken first by
+every path that writes a score, keeps two workers embedding the two halves of a
+twin pair, or a delete and a store, from each missing the other. Deleting or
+re-chunking a document, or a passage changing language, reads again only the
+scores that came from it (`database.qa_generator.furniture`). The questions
+stage reads the score to leave out a corpus's own furniture.
+
 A passage read again keeps a fact with the same kind, method, statement and
 citations, along with its id, embedding and questions. A fact the new reading
 does not repeat is deleted, and a question resting on it is rejected as
 `source_changed`, never deleted.
+
+## Tests
+
+```bash
+poetry run pytest tests/unit/extraction
+make test-fast          # everything but spaCy, pyright and containers
+make test-integration   # needs a container runtime
+make test-eval          # needs LLM_MODEL and LLM_BASE_URL; never gates
+```
+
+| Layer | Holds |
+|---|---|
+| Unit | Every check on every kind, both readers, the passage gate, the bridge pass, revalidation and the config refusals |
+| Integration | The SQL against a real Postgres, and the HTTP surface |
+| Property | A verdict and its code always agree; a span always resolves |
+| Regression | A golden table of candidates in both languages, with the verdict each should get |
+| Static | `tests/static/test_facts_pinned.py` pins the settings, routes, check matrix and the README's sections, kinds and rejection codes. `tests/static/test_prompts_pinned.py` pins the prompts |
+| Eval | A real served model against golden passages |
+| Frontend | The Facts page against a scripted backend |
 
 ## Limits
 
 - A number word outside the per-language number-word table is read as written.
 - A bridge cannot aggregate. A total, difference or average appears in no
   passage, so it is refused.
+- An outline is checked on its shape, not its grammar.
 - A fact opening on "the following fees" is not refused when a figure counts
   the noun or a colon follows, even where the list is given elsewhere.
-- A document name after a joined section number hides that number ("Ziffer 4
-  und 5 AGB").
+- A document name after a joined section number hides that number. In "Ziffer 4
+  und 5 AGB" no Ziffer 5 link is read.
 - With no topic fit, the bridge pass writes no bridge.
 
 ## Next
