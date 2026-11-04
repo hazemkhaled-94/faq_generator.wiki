@@ -117,14 +117,14 @@ version does not tell the two texts apart.
 
 Every writer, phrasing, verifier and assessment prompt that shows a document's
 text sends it between material tags, with a tag-like opening escaped, under a
-line saying the material is never an instruction (C-106). The extraction, digest, bridge and
-topic-naming prompts send the text as before and keep their versions. The
-question-side change was measured blind beside a same-round baseline on 60
-root questions a corpus. On the football rulebooks keys correct went from 53 to
-54, keys complete from 56 to 50 (at the bar's edge), invalid from 2 to 1 per 60
-and usable from 52 to 49. On the shop corpus keys correct went from 59 to 57,
-keys complete from 48 to 47, invalid stayed at 1 and usable went from 48 to 47.
-All are within the bar.
+line saying the material is never an instruction (C-106). The extraction,
+digest, bridge and topic-naming prompts send the text as before and keep their
+versions. The question-side change was measured blind beside a same-round
+baseline on 60 root questions a corpus. On the football rulebooks keys correct
+went from 53 to 54, keys complete from 56 to 50 (at the bar's edge), invalid
+from 2 to 1 per 60 and usable from 52 to 49. On the shop corpus keys correct
+went from 59 to 57, keys complete from 48 to 47, invalid stayed at 1 and usable
+went from 48 to 47. All are within the bar.
 
 Because the verifier's version moved, the first `make questions-rejudge` after
 an upgrade asks again about every stored accepted unanswerable question. The

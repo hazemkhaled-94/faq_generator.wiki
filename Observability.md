@@ -14,13 +14,14 @@ a stage's run, in a worker or on the host  ──▶  spans  ──────�
 
 ## Logs
 
-Each record is rendered twice: as text on stdout (`make logs`), and as one
-JSON object per line in a file on the `logs` volume, which Filebeat ships to
+Each record is rendered twice: as text on stdout (`make logs`), and as one JSON
+object per line in a file on the `logs` volume, which Filebeat ships to
 Elasticsearch and Grafana reads. With `LOG_FORMAT=json`, stdout carries the
 same JSON object, for a platform that collects container output. Every level
 from `LOG_LEVEL` upwards is shipped. An exception is written whole:
-`error.type`, `error.message` and the entire traceback in `error.stack_trace`. A row's error column is only one line
-for the Documents page, so read the traceback in the logs.
+`error.type`, `error.message` and the entire traceback in `error.stack_trace`.
+A row's error column is only one line for the Documents page, so read the
+traceback in the logs.
 
 `log.level`, `service.name`, `log.logger` and `error.type` are ECS names that
 Elasticsearch's template maps as keywords. `trace.id` ties a line to its span

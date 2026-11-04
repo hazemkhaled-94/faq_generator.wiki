@@ -3,6 +3,17 @@
 The figures of the measured runs. This is the only page on this wiki that
 holds run figures. A page that needs one links here.
 
+The first run is of 16 syllabi (2026-09-26 for the corpus, parsing, chunking,
+topics, wall clock and spend; the evaluation phase was judged on 2026-10-06 in
+a stratified run of its own). Its fact verdicts, accepted pool and release are
+that run's output as of 2026-10-06: the same 16 documents and 5,873 written
+questions, re-verified under fixed gates with two fact repairs (100 facts
+refused again as `unresolved_reference`; 117 facts gained 214 citations). No
+model was called for the re-verification. The run used host drains, before
+container workers built the dataset. The later runs are rebuilds of the *Laws
+of the Game 2026/27* (football rules), German and English, and their figures
+stand on their own.
+
 ## The models behind each figure
 
 The production split that `.env.example` ships is writer `azure/gpt-5.6-sol`,
@@ -26,17 +37,6 @@ Every model run on this page predates that split:
 Parsing, chunking and the offline replays call no model. So the fact-stage
 figures here, extraction and digests, are those of `azure/gpt-5.4` and
 `azure/gpt-4.1`, and none is of the production digest reader.
-
-The first run is of 16 syllabi (2026-09-26 for the corpus, parsing, chunking,
-topics, wall clock and spend; the evaluation phase was judged on 2026-10-06 in
-a stratified run of its own). Its fact verdicts, accepted pool and release are
-that run's output as of 2026-10-06: the same 16 documents and 5,873 written
-questions, re-verified under fixed gates with two fact repairs (100 facts
-refused again as `unresolved_reference`; 117 facts gained 214 citations). No
-model was called for the re-verification. The run used host drains, before
-container workers built the dataset. The later runs are rebuilds of the *Laws
-of the Game 2026/27* (football rules), German and English, and their figures
-stand on their own.
 
 ## What a generated benchmark can rank
 
