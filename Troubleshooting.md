@@ -46,6 +46,7 @@ none until `make up` creates one.
 
 ```bash
 export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
+export COMPOSE_FILE=compose.yaml:compose.dev.yaml   # the development stack only; leave it out with HOST_RUNNER=1
 podman compose ps                 # is it there?
 make up                           # create what is missing
 podman compose logs extract-worker
@@ -146,6 +147,7 @@ Queue Model](The-Queue-Model).
 
   ```bash
   export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
+  export COMPOSE_FILE=compose.yaml:compose.dev.yaml   # the development stack only; leave it out with HOST_RUNNER=1
   podman compose exec postgres bash /docker-entrypoint-initdb.d/init.sh
   ```
 
