@@ -133,16 +133,18 @@ over a file, so deleting every document leaves topics describing passages that
 are gone. Nothing breaks, because the next fit replaces every row. `make wipe`
 runs both.
 
-A claim that two documents share rests on one of them only. The second copy is
-stored as a `duplicate` refusal that names the first and cites only its own
-passage, so deleting the first document takes the claim with it and leaves the
-copy refused. `make delete` and `make delete-derived` then run `make
-extract-dedup` over the whole corpus. It calls no model, gives the copy back,
-and re-judges and re-caps the passages of what it gave back, and no others. A
-deletion through the API or the UI does not run it. Every deletion says how
-many duplicate refusals lost their twin, and an idle extraction worker gives
-them back. On the production profile no extraction worker runs, so run `make
-extract-dedup` afterwards.
+A claim that two documents in the same language share rests on one of them
+only. The second copy is stored as a `duplicate` refusal that names the first
+and cites only its own passage, so deleting the first document takes the claim
+with it and leaves the copy refused. `make delete` and `make delete-derived`
+then run `make extract-dedup` over the whole corpus. It calls no model, gives
+the copy back, and re-judges and re-caps the passages of what it gave back, and
+no others. A deletion through the API or the UI does not run it. Every deletion
+says how many duplicate refusals lost their twin, and an idle extraction worker
+gives them back. Where no extraction worker runs, as on the production profile,
+the next `make corpus` or `make corpus-hosted` replays it before the bridge
+pass (C-054); run `make extract-dedup` after a deletion through the pages or
+the API to have it at once.
 
 The deletion and the replay are two steps. If the replay fails (it refuses to
 run while the `extract-worker` container drains the queue, for example), the
@@ -411,16 +413,20 @@ From a fresh clone:
    engine). `make docling-weights HOST=1` fetches the same weights into the
    host's Hugging Face cache, which `make doctor` and host drains read with
    the Hub off.
-4. `make up`. With `HOST_RUNNER=1` it starts postgres, the object store, the
-   API, the parse and chunk workers, the web page and Phoenix. `make
+4. `make up`. With `HOST_RUNNER=1` the containers run the images as built, with
+   no source mounted: a `git pull` changes nothing in them until `make upgrade`
+   rebuilds the images and restarts the containers, so code changes reach the
+   production stack only through `make upgrade`, while the host runner already
+   runs the checkout. With `HOST_RUNNER=1` it starts postgres, the object
+   store, the API, the parse and chunk workers, the web page and Phoenix. `make
    corpus-hosted` waits for the parse and chunk queues to empty before the
-   model stages. This `make up` does not stop model workers (`local-models`)
-   or Dagster (`orchestrated`) left up from development: `make doctor` and
-   `make corpus-hosted` refuse while one runs and name the `compose stop`
-   command. `make all`, `make pipeline`, `make auto` and the pipeline's routes
-   refuse and name the host runner. A queue verb for a model stage (Start,
-   `retry`, `rerun`, `reclaim`) still queues rows and answers 202, naming the
-   command that drains them.
+   model stages. This `make up` does not stop model workers (`local-models`) or
+   Dagster (`orchestrated`) left up from development: `make doctor` and `make
+   corpus-hosted` refuse while one runs and name the `compose stop` command.
+   `make all`, `make pipeline`, `make auto` and the pipeline's routes refuse
+   and name the host runner. A queue verb for a model stage (Start, `retry`,
+   `rerun`, `reclaim`) still queues rows and answers 202, naming the command
+   that drains them.
 5. `make schema`, which creates the tables. The first upload to an empty
    database fails without it.
 6. `make doctor`. It checks the split, asks every model one question, and
@@ -676,12 +682,13 @@ and [the runbook](#the-runbook) reaches the deployment from a fresh clone.
   production row of [Sizing
   Postgres](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#sizing-postgres).
   `make test-perf` runs the 10x load test, which asks a dedup probe and a fact
-  write to stay within twice their time at the reviewed build's size. On the
-  CI runner the single-pass probe p95 ran 2.15x in the first two runs and
-  5.47x to 7.80x in the last three (up to 32.8 ms). The sizing ships with that
-  limit by decision: the database is about 2% of a drain's time at ten times
-  the build. If the probe time climbs, raise `POSTGRES_MEMORY` and
-  `POSTGRES_SHARED_BUFFERS` to the table's next row.
+  write to stay within twice their time at the reviewed build's size. On the CI
+  runner the single-pass probe p95 swung from 1.99x to 16.61x on one unchanged
+  commit, so its 2x bar measures the runner (N-035 in
+  [bugs.md](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#failed-bar)).
+  The sizing ships with that limit by decision: the database is about 2% of a
+  drain's time at ten times the build. If the probe time climbs, raise
+  `POSTGRES_MEMORY` and `POSTGRES_SHARED_BUFFERS` to the table's next row.
 - The podman VM's memory is at least the sum of its services' limits
   ([Memory](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/operations.md#memory)):
   about 15 GiB for the eleven production services.
@@ -708,6 +715,11 @@ and [the runbook](#the-runbook) reaches the deployment from a fresh clone.
   (C-103), applied by `make up`: read its output, because a failure is printed
   and the stack starts anyway.
 - The release draw takes 10.6 s at 21,750 accepted questions (C-089).
+- The nightly's Model quality job is skipped until the repository owner sets
+  the variable `LLM_MODEL` and the secrets `AZURE_API_KEY`, `AZURE_API_BASE`
+  and `AZURE_API_VERSION` in the repository's settings (N-036). Until then the
+  run shows it skipped, not green; once set, a model that does not answer
+  fails it.
 
 ### Before the first production release
 
