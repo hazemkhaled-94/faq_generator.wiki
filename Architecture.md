@@ -111,6 +111,7 @@ flowchart TD
 |---|---|
 | `layers` | A stage sits above what it shares and below nothing but the api |
 | `stages-are-independent` | No backend service imports another |
+| `sdk-adapters` | Each vendor SDK is imported by its one adapter module |
 
 Two edges are allowed on purpose. `settings.changes` imports `llm.config` and
 every stage's `config` submodule, to call that service's own `Settings.load`.
@@ -188,7 +189,7 @@ Only `make logs-retention` and `make logs-prune` delete logs.
 | To change | Go to |
 |---|---|
 | Any behaviour setting | [`backend/settings/catalog.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/settings/catalog.py) |
-| Which model, or which provider | `LLM_MODEL` in `.env` (host), `LLM_CONTAINER_MODEL` (containers), `QUESTIONS_VERIFIER_MODEL`, `ASSESSMENT_JUDGE_MODEL`. A role's own model (`EXTRACTION_MODEL`, `EXTRACTION_DIGEST_MODEL`, `TOPIC_MODEL`, `QUESTIONS_MODEL`, `QUESTIONS_PHRASING_MODEL`) is set in `.env` for the host. `configs/env/backend.env` documents each and sets none, so a role left unset follows `LLM_MODEL` on the host and `LLM_CONTAINER_MODEL` in a container. Credentials: `configs/env/provider.env` |
+| Which model, or which provider | `LLM_MODEL` in `.env` (host), `LLM_CONTAINER_MODEL` (containers), `QUESTIONS_VERIFIER_MODEL`, `ASSESSMENT_JUDGE_MODEL`. A role's own model (`EXTRACTION_MODEL`, `EXTRACTION_DIGEST_MODEL`, `TOPIC_MODEL`, `QUESTIONS_MODEL`, `QUESTIONS_PHRASING_MODEL`) is set in `.env` for the host, as `.env.example`'s split does. `configs/env/backend.env` documents each and sets none, so a role left unset follows `LLM_MODEL` on the host and `LLM_CONTAINER_MODEL` in a container (the digest reader follows the passage reader, and the phrasing judge the verifier). Credentials: `configs/env/provider.env` |
 | Secrets | `.env` |
 | Ports, addresses, role names | `configs/env/deployment.env` |
 | Default pipeline behaviour | `configs/env/backend.env` |
