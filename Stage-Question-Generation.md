@@ -531,8 +531,8 @@ long as its candidates take. See
 
 The stage reads one topic with `question_status = 'pending'` and writes rows in
 `questions` and `question_facts` (which facts each question cites). A trigger
-deletes a question once its last citation is gone, and rejects one that loses a
-citation and keeps another. It serves `/questions`, `/questions/{id}`,
+rejects a question that loses a citation, its last one included, as
+`source_changed`, and keeps the row. It serves `/questions`, `/questions/{id}`,
 `/questions/plan`, `/questions/quality`, `/questions/export`, `PATCH
 /questions/{id}` and the five queue verbs under `/questions`. See
 [API Reference](API-Reference).
@@ -604,8 +604,9 @@ Run `make questions-balance` after it. Both take `TOPIC=<id>`.
 | Event | Effect on questions |
 |---|---|
 | A refit | Topics return to `new`, but questions survive and selection skips facts an accepted question rests on, so a second run writes only what the first did not reach |
-| `extract-rerun` over the corpus | Takes the questions with it: a trigger deletes a question once its last citation is gone |
-| Re-extracting one document | A cross-document question that loses one citation and keeps another is rejected as `source_changed`, a person's acceptance included |
+| `extract-rerun` or `chunk-rerun` | A question resting on what the rerun replaces is rejected as `source_changed` and kept. Both refuse, naming how many released, accepted and reviewed questions rest on it, unless `FORCE=1` is given (routes take `force=true`, else answer 409 `questions_rest_on_it`) |
+| Re-extracting one document | A question that loses a citation, its last one included, is rejected as `source_changed` and kept, a person's acceptance included |
+| A person deleting a document | The only deletion of questions: they are deleted explicitly, before the cascade |
 
 ## Routes and commands
 
@@ -787,7 +788,7 @@ poetry run pytest tests/integration/database/test_release.py
 The unit tests in `tests/unit/questions` cover every step above, the gates and
 the release. The integration tests `test_question_queue.py`, `test_release.py`
 and `test_trigger.py` cover the queue, the release draw and the trigger that
-deletes a question with its last fact. `tests/unit/nlp/test_embedding.py` skips
+rejects a question losing a fact. `tests/unit/nlp/test_embedding.py` skips
 unless the embedding model is cached. `tests/static/test_frontend_vocabularies.py`
 checks that the Questions page lists exactly the gates the checker can reject
 under.
