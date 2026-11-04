@@ -95,11 +95,12 @@ Argilla and not yet pulled, is not sent again.
 
 ## The port
 
-`ReviewTool` in `service.py` is `check`, `answered`, `push`, `pull` and `drop`.
-The sample and what is done with an answer stay in `service.py`: the database
-decides. `datasets.py` is the Argilla adapter and the only module that imports
-it, which an import contract keeps. Redis is Argilla's own and no code here
-speaks it. `tests/contract/test_review_tool.py` runs one suite against Argilla
+`ReviewTool` in [`review/service.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/review/service.py) is `check`,
+`answered`, `push`, `pull` and `drop`. The sample and what is done with an
+answer stay in `service.py`: the database decides.
+[`review/datasets.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/review/datasets.py) is the Argilla adapter and the only
+module that imports it, which an import contract keeps. Redis is Argilla's own
+and no code in `review/` speaks it. `tests/contract/test_review_tool.py` runs one suite against Argilla
 over a stand-in client and an in-memory fake.
 
 ## Configuration

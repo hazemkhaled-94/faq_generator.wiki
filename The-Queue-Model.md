@@ -3,7 +3,7 @@
 Six stages run off one queue. A stage owns a status column, an error column
 and the timestamp of its claim, and supplies only those columns and its work.
 Claiming, failing, sweeping, requeueing, draining and the command line are
-written here once.
+written once, in `backend/stages/`.
 
 ## Nothing starts by itself
 
@@ -26,7 +26,8 @@ A stage never starts another stage. One of these starts it:
 - a `make` target, such as `make parse-start`
 - the [orchestrator](Orchestration), when it is switched on
 
-Only the orchestrator runs the stages in order (`POST /pipeline/run`).
+The orchestrator (`POST /pipeline/run`) and `make corpus` run the stages in
+order.
 
 ## A stage selects on its own status column and nothing else
 
@@ -229,7 +230,7 @@ the dataset with a host drain.
 
 ## Recalibrating stored confidences
 
-`make confidence-recalibrate` runs `recalibrate.py`. After a change to
+`make confidence-recalibrate` runs [`backend/stages/recalibrate.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/stages/recalibrate.py). After a change to
 `QUESTIONS_DUPLICATE_FLOOR` or `EXTRACTION_DUPLICATE_FLOOR`, it re-reads every
 stored margin, with the stored overrides applied, and rewrites `gate_scores`
 and `confidence` on the questions and the facts.

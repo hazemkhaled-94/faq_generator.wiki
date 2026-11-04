@@ -201,7 +201,7 @@ to the last.
 
 ## Prompts
 
-The catalogue is `prompts.py`. Each prompt is written to the `prompts` table
+The catalogue is [`backend/extraction/prompts.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/extraction/prompts.py). Each prompt is written to the `prompts` table
 before the first claim, under the model it is sent to (`EXTRACTION_MODEL`, or
 `EXTRACTION_DIGEST_MODEL` for the digest). The atomic prompt is recorded as `<version>+cap<n>`, where
 `n` is the cap `EXTRACTION_MIN_OTHER_SHARE` works out to. Read a prompt back
@@ -285,7 +285,7 @@ new one is closer to. A lock per language, held to the commit and taken first by
 every path that writes a score, keeps two workers embedding the two halves of a
 twin pair, or a delete and a store, from each missing the other. Deleting or
 re-chunking a document, or a passage changing language, reads again only the
-scores that came from it (`database.qa_generator.furniture`). The questions
+scores that came from it ([`backend/database/qa_generator/furniture.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/database/qa_generator/furniture.py)). The questions
 stage reads the score to leave out a corpus's own furniture.
 
 A passage read again keeps a fact with the same kind, method, statement and
@@ -308,7 +308,7 @@ make test-eval          # needs LLM_MODEL and LLM_BASE_URL; never gates
 | Integration | The SQL against a real Postgres, and the HTTP surface |
 | Property | A verdict and its code always agree; a span always resolves |
 | Regression | A golden table of candidates in both languages, with the verdict each should get |
-| Static | `tests/static/test_facts_pinned.py` pins the settings, routes, check matrix and the README's sections, kinds and rejection codes. `tests/static/test_prompts_pinned.py` pins the prompts |
+| Static | `tests/static/test_facts_pinned.py` pins the settings, routes, check matrix and the extraction README's sections, kinds and rejection codes. `tests/static/test_prompts_pinned.py` pins the prompts |
 | Eval | A real served model against golden passages |
 | Frontend | The Facts page against a scripted backend |
 

@@ -10,7 +10,7 @@ The API never runs a stage: workers do (see
 
 ## Structure
 
-One FastAPI application (`main.py`) with a router per area in `routes/`. The
+One FastAPI application ([`backend/api/main.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/api/main.py)) with a router per area in `backend/api/routes/`. The
 process loads no model, converter or inference library, and holds no Phoenix
 secret.
 
@@ -92,7 +92,7 @@ shared queue surface and no `PATCH`.
 
 `/lineage` walks upwards only (question, facts, passages, document), twenty
 artefacts per step. Each step carries its stage's verdict and the judge's. The
-query lives in `lineage.py`. See [Prompts And Versions](Prompts-And-Versions).
+query lives in [`backend/api/lineage.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/api/lineage.py). See [Prompts And Versions](Prompts-And-Versions).
 
 ### Settings
 
@@ -124,7 +124,7 @@ same list. See [Services And Ports](Services-And-Ports) and
 [`make services`](Make-Reference#the-short-list).
 
 `GET /openapi.json` serves the schema and
-[`main.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/api/main.py)
+[`backend/api/main.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/api/main.py)
 serves `GET /docs`. There is no `/redoc`. The schema declares `X-API-Token` on
 every write and every `/settings` read. **Authorize** takes the deployment's
 `API_TOKEN`; without it those routes answer 401.
@@ -185,7 +185,7 @@ POST /{stage}/{scope}/{value}/{action}    the same verb, against fewer rows
 
 All five answer 202 at once and do no work: `/{stage}/status` shows whether a
 worker took the rows. An unknown action is FastAPI's 422. `topics` has its
-own routes, written by hand in `routes/topics.py`: `POST /topics/discover`,
+own routes, written by hand in [`backend/api/routes/topics.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/api/routes/topics.py): `POST /topics/discover`,
 `/topics/stop` and `/topics/retry`.
 
 `reclaim` cannot tell a dead claim from a live one, so a whole stage needs

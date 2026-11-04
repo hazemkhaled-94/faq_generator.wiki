@@ -26,7 +26,7 @@ Three files load weights. Only workers may import them, and the API loads none
 | `entailment.py` | `NLI_MODEL` | whether one premise entails one hypothesis |
 | `qa.py` | `QA_MODEL` | where in a passage the answer is, or that there is none |
 
-`windows.py` holds each encoder to its own window: `EMBEDDING_MAX_TOKENS` for
+[`backend/nlp/windows.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/windows.py) holds each encoder to its own window: `EMBEDDING_MAX_TOKENS` for
 the embedder and `ENCODER_MAX_TOKENS` for the other two. Each encoder is also held
 to the window its tokenizer declares as `model_max_length`. Entailment
 therefore reads at most 512 tokens with the shipped `bge-m3-zeroshot-v2.0`,
@@ -140,17 +140,17 @@ at 0.7 confidence is not refused.
 
 ### List markers
 
-`markers.py` is the one pattern for what opens a line of a list: a dash or a
+[`backend/nlp/markers.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/markers.py) is the one pattern for what opens a line of a list: a dash or a
 bullet, or a number, a letter or a roman numeral closed by a full stop or a
 bracket (`3.`, `a)`, `(ii)`, `α)`). Every reader of a list builds on it: the
-sentence splitter, the quote check in `text.py`, and extraction's
+sentence splitter, the quote check in [`backend/nlp/text.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/text.py), and extraction's
 `PassageToExtract.items` and cited list lines. It holds no word of any
 language, so a newly configured language supplies nothing. It sits apart so
 that the API, which counts a passage's items, loads no pipeline.
 
 ### Mending a broken word
 
-`text.py` rejoins a word a converter broke across two lines at a hyphen. The
+[`backend/nlp/text.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/text.py) rejoins a word a converter broke across two lines at a hyphen. The
 hyphen stays only where the document prints the word whole elsewhere:
 `third- party` becomes `third-party` in a document that prints `third-party`,
 and `thirdparty` in one that never does.

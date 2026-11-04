@@ -713,8 +713,8 @@ shopping subject with the shop corpus.
 shop corpora and of the testing syllabi, in German and English, and fails a
 prompt that carries one.
 
-The stage records what it sends at start-up: `prompts.py` declares it and
-`stages.prompts` writes it to the `prompts` table, with the system message, the
+The stage records what it sends at start-up: [`backend/question_generation/prompts.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/question_generation/prompts.py) declares it and
+[`backend/stages/prompts.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/stages/prompts.py) writes it to the `prompts` table, with the system message, the
 user message as its template, and the JSON schema. Read one back on the
 Questions page ("The prompt that wrote this", under a selected question), as
 JSON with `GET /prompts?service=questions&version=15&name=factoid`, or in

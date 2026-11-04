@@ -10,7 +10,7 @@ migrations, owned by Alembic. It holds no business logic. Each stage owns a repo
 |---|---|---|
 | `ingest_events` | Every upload attempt that declares its length, refused ones too | [Ingestion](Stage-Ingestion) |
 | `documents` | One row per kept document, keyed by the SHA-256 of its bytes, with each stage's status | ingestion, then each stage's own column |
-| `passages` | Text, numbered sentences, lemmas, language, table cells, bounding box, heading trail; the nearest-twin cosine and its document are kept by `qa_generator/furniture.py` | [Chunking](Stage-Chunking) |
+| `passages` | Text, numbered sentences, lemmas, language, table cells, bounding box, heading trail; the nearest-twin cosine and its document are kept by [`backend/database/qa_generator/furniture.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/database/qa_generator/furniture.py) | [Chunking](Stage-Chunking) |
 | `facts` | One claim each, with its verdict, rejection code and producing configuration | [Extraction](Stage-Extraction) |
 | `fact_passages` | Which passages a fact rests on, and the span cited in each | extraction |
 | `topics` | Both a fitted topic and a request to refit | [Topic modelling](Stage-Topic-Modelling), [question generation](Stage-Question-Generation) |
@@ -197,7 +197,7 @@ deleting every document leaves them standing. The next fit replaces the rows
 of every language it fits, and `make wipe` runs both in order.
 
 Every table carries an `AFTER DELETE ... FOR EACH ROW` trigger that writes the
-row into `archived_rows` (`qa_generator/archived_rows.py`) without its
+row into `archived_rows` ([`backend/database/qa_generator/archived_rows.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/database/qa_generator/archived_rows.py)) without its
 embedding, whatever path deleted it. It is not a soft delete: no table has
 `deleted_at`. `make archive-purge` finishes a deletion. See
 [The Archive](The-Archive).
@@ -235,7 +235,7 @@ column is for. Declare a partial index as `Index(..., postgresql_where=...)` in
 Every revision is reversible, and
 `tests/integration/database/test_migration_rollback.py` applies and reverses
 each one on a real PostgreSQL. `/status` and every queue compare the
-database's revision with the head in `qa_generator/revision.py`. Until they match,
+database's revision with the head in [`backend/database/qa_generator/revision.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/database/qa_generator/revision.py). Until they match,
 `/status` says so and no queue claims anything.
 
 ### The revisions
@@ -275,7 +275,7 @@ corpus, time them on a copy first.
 
 ## Connections
 
-A `Credential` in `qa_generator/engine.py` supplies the password of every new
+A `Credential` in [`backend/database/qa_generator/engine.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/database/qa_generator/engine.py) supplies the password of every new
 connection (`DATABASE_AUTH`, `url` by default: the password in
 `DATABASE_URL`), so a token that expires is renewed. TLS travels in the URL's
 query. Only `engine.py` and `migrations/env.py` build an engine, which

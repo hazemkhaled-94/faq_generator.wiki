@@ -12,12 +12,12 @@ Without `orchestration/` the pipeline runs as before, with nobody deciding.
 ## The call that comes the other way
 
 `POST /pipeline/run` (the Run button on Documents, or the same call over
-HTTP) asks the API to launch the `corpus` job here, so the API holds this
-package's address, `DAGSTER_URL`. See
+HTTP) asks the API to launch the `corpus` job in Dagster, so the API holds the
+orchestrator's address, `DAGSTER_URL`. See
 [API Reference](API-Reference#the-corpus-as-one-thing).
 
 - The API's call reaches the webserver's GraphQL and asks for a job by name.
-- Without this directory, `DAGSTER_URL` points at nothing, `GET /pipeline`
+- Without the orchestrator, `DAGSTER_URL` points at nothing, `GET /pipeline`
   answers `available: false`, and the Run button is disabled with a line
   saying why. Every queue verb keeps working, including the corpus-wide
   `start`, `stop` and `retry`.
@@ -71,7 +71,8 @@ digests of its worked rows. Only the sensor requests digests
 reads go out at once, one `Backend` per thread, to stay inside Dagster's
 60-second tick limit.
 
-`make up` starts the webserver and the daemon.
+`make up` starts the webserver and the daemon on the development profile. The
+production profile runs no Dagster (`compose.yaml`, `Makefile`).
 
 ## One corpus run at a time
 
