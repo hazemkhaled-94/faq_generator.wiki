@@ -164,7 +164,7 @@ index to question generation, whose every operation tests
 `vector` serves the embedding columns on `passages`, `facts`, `topics` and
 `questions` and the HNSW indexes the dedup gates probe. `pg_trgm` serves the
 substring search on `passages.text`, `facts.statement` and
-`facts.evidence_text`. Every other `q` box matches without one. The initial revision and `configs/postgres/init.sh`
+`facts.evidence_text`. Every other search box (`q`) matches without a trigram index. The initial revision and `configs/postgres/init.sh`
 both install them, and `tests/static/test_schema_extensions.py` checks they
 agree.
 
@@ -298,6 +298,8 @@ grafana-grants` once Phoenix has created them.
 of an empty volume. On an existing stack:
 
 ```bash
+export COMPOSE_ENV_FILES=configs/env/deployment.env,.env
+export COMPOSE_FILE=compose.yaml:compose.dev.yaml   # the development stack only; leave it out with HOST_RUNNER=1
 podman compose exec postgres bash /docker-entrypoint-initdb.d/init.sh
 ```
 

@@ -103,7 +103,7 @@ query lives in [`backend/api/lineage.py`](https://github.com/hazemkhaled-94/qa_g
 
 Services: `ingestion`, `parsing`, `chunking`, `extraction`, `topics`,
 `questions`, `assessment`, `platform`. Fixed settings are read-only and never
-stored: the eight model names, `LLM_BASE_URL`, `OLLAMA_BASE_URL`, the three
+stored. Among them are the eight model names, `LLM_BASE_URL`, `OLLAMA_BASE_URL`, the three
 NLP settings, `DOCLING_ARTIFACTS_PATH`, `WORKER_POLL_SECONDS`, the two pool sizes, `SERVICE_URLS` and
 `API_ALLOWED_HOSTS`.
 

@@ -222,7 +222,8 @@ seconds, doubling to an hour.
 
 A drain with no flag runs one pass in the foreground against the workers'
 database, with the same code. Before it starts, it prints how many rows are
-queued and the estimated cost. `make` refuses a host drain while that stage's
+queued and the estimated cost, and handles `SIGTERM` and `SIGINT` as the
+worker does. `make` refuses a host drain while that stage's
 container worker runs, and prints the command that stops it. The container
 workers build the dataset. A host drain writes the same tables, and nothing
 keeps its rows out of the dataset: the refusal checks only that the worker is
