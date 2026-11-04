@@ -33,7 +33,10 @@ Docling's `HybridChunker` splits on the document's structure first and then
 merges or divides by token count, using the tokenizer of `EMBEDDING_MODEL`.
 `CHUNKING_MERGE_PEERS` decides whether undersized neighbours under one
 heading are combined. Every block, tables included, is serialised into the
-passage text as Markdown, because evidence must be a span of that text.
+passage text as Markdown, because evidence must be a span of that text. A list item prints the marker
+the document prints, and an item with none prints a dash: the serializer would
+otherwise number it by its place in the group, a number the document never
+printed.
 
 A list keeps its lead-in. The chunker can close a chunk between a paragraph
 ending in ":" and the list it introduces. The stage finds a chunk ending on
@@ -73,8 +76,26 @@ run to the next, is the chapter label. A page printing only some of the
 label's fields belongs to the chapter of the last page that printed one.
 Heads that alternate between title and chapter name no chapters.
 
+A page printing only single-page fields belongs to the chapter on both sides of
+it when both print the same one. Otherwise it names a one-page chapter only
+when its running item is laid out like those of multi-page chapters, and else
+it is in no chapter. Beside a page printing a different single-page field it
+names one only when each of the two pages holds a heading that says its own
+field, as a run of one-page chapters does. Guide words repeat an entry and are
+not set as a heading, so they name none.
+
 A title naming the chapter is put before the chapter's first block, so the
 chunker never merges across it, and the chapter's fields lead the trail.
+
+**A heading the converter cut into words is joined.** Section headers of one
+level that follow one another in reading order with no other block between them
+are one heading when the second is on the first's line, right of it by no more
+than eight line heights (a justified line's spaces). A header on the line
+below, within two line heights and under the line it follows, goes on a heading
+that already has two fragments on its line. A justified `Artikel 9 Haftung`
+`des` `Kontoinhabers` over `bei Missbrauch` heads its passages whole, article
+number first. A heading of one line under another is a sibling, and so is a
+column's heading, which its own text follows.
 
 **Debris is not passage text.** These move to the furniture layer before the
 cut: a paragraph that is a running head or foot (a line that opens with the
@@ -100,7 +121,10 @@ the stub in the first column of a data row.
 ### Step 4: Read the linguistic surface
 
 The stage detects each passage's language on its own text and falls back to
-the document's language when the passage is too short. A chunk ends where its
+the document's language when the passage is too short. A passage surely in a
+language `NLP_MODELS` does not name is labelled `None` and stored as already
+extracted, so extraction never reads it. The chunk log counts them. A chunk
+ends where its
 paragraphs or list items change language. A table passage takes the
 document's language without detection.
 
@@ -206,6 +230,9 @@ different unit from the token budget.
   when embedded.
 - A passage too short to detect a language for, in a document with none, gets
   `NULL`, which puts it outside every topic model and question generation.
+- `make chunk-revocabulary` moves the language label only, so a re-chunk is
+  what makes extraction skip a passage already stored in a language
+  `NLP_MODELS` does not name.
 - `start` and `rerun` skip a document parsing has not finished. The guard is
   `ChunkQueue.ready`.
 - `revocabulary` does not renumber sentences. A change to sentence splitting
@@ -227,6 +254,8 @@ different unit from the token budget.
 - A chapter is only as good as its running heads. Heads that return out of
   order, differ on every page, or sit beside guide words name no chapter, and
   their passages keep the unprefixed trail.
+- Two columns' headings that follow each other with nothing between them are
+  not told apart from the fragments of one line.
 - A sentence cut at a page or column break is joined back when the next
   paragraph opens in lower case, or when the tagger reads the first block as
   ending on an article, preposition, conjunction or auxiliary and the second
