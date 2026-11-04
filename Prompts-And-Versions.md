@@ -8,7 +8,8 @@ table resolves that number to the text. Two prompts are two datasets, and
 ## Why versions are recorded
 
 `facts.prompt_version` and `questions.prompt_version` name a version. A row
-lives for ever (`questions` is append-only and never hard-deleted), but the
+outlives its sources (`questions` is append-only: only deleting a document, or
+what was derived from it, deletes one), but the
 Phoenix span that carried the prompt does not: a Phoenix project has its own
 retention. Without the table, a dataset exported six months later could not
 say what wrote a question without the repository beside it.

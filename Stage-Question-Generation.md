@@ -610,7 +610,7 @@ and `-rejudge`) take `TOPIC=<id>`.
 | A refit | Topics return to `new`, but questions survive and selection skips facts an accepted question rests on, so a second run writes only what the first did not reach |
 | `extract-rerun` or `chunk-rerun` | A question resting on what the rerun replaces is rejected as `source_changed` and kept. Both refuse, naming how many released, accepted and reviewed questions rest on it, unless `FORCE=1` is given (routes take `force=true`, else answer 409 `questions_rest_on_it`) |
 | Re-extracting one document | A question that loses a citation, its last one included, is rejected as `source_changed` and kept, a person's acceptance included |
-| A person deleting a document | The only deletion of questions: they are deleted explicitly, before the cascade |
+| A person deleting a document, or what was derived from it (`make delete`, `make delete-derived`, the two `DELETE /documents` routes) | The only deletion of questions: they are deleted explicitly, before the cascade |
 
 ## Routes and commands
 

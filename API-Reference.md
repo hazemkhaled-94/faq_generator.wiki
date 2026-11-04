@@ -29,7 +29,7 @@ Read routes are nouns (`/documents`, `/passages`, `/facts`, `/topics`,
 | `GET /documents/names` | Digests and filenames |
 | `GET /documents/{sha256}/file` | The stored bytes |
 | `DELETE /documents/{sha256}` | The document and everything derived from it |
-| `DELETE /documents/{sha256}/derived` | Only its passages and facts; chunking returns to `new` |
+| `DELETE /documents/{sha256}/derived` | Its passages and what rests on them alone: facts, questions, follow-ups and assessments; chunking returns to `new` |
 
 Either `DELETE` answers how many duplicate refusals lost the fact they
 repeated (`twinless`). The extraction worker replays them when its queue is
