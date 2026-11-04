@@ -1,7 +1,8 @@
 # Database Schema
 
-The PostgreSQL schema: one module per table, owned by Alembic. It holds no
-business logic. Each stage owns a repository over these models.
+The PostgreSQL schema: one module per table (`assessments.py` holds both
+`assessments` and `assessment_metrics`), the enums, the connection and the
+migrations, owned by Alembic. It holds no business logic. Each stage owns a repository over these models.
 
 ## Tables
 
@@ -9,18 +10,24 @@ business logic. Each stage owns a repository over these models.
 |---|---|---|
 | `ingest_events` | Every upload attempt that declares its length, refused ones too | [Ingestion](Stage-Ingestion) |
 | `documents` | One row per kept document, keyed by the SHA-256 of its bytes, with each stage's status | ingestion, then each stage's own column |
-| `passages` | Text, sentences, lemmas, language, table cells, bounding box, heading trail | [Chunking](Stage-Chunking) |
+| `passages` | Text, numbered sentences, lemmas, language, table cells, bounding box, heading trail; the nearest-twin cosine and its document are kept by `qa_generator/furniture.py` | [Chunking](Stage-Chunking) |
 | `facts` | One claim each, with its verdict, rejection code and producing configuration | [Extraction](Stage-Extraction) |
 | `fact_passages` | Which passages a fact rests on, and the span cited in each | extraction |
 | `topics` | Both a fitted topic and a request to refit | [Topic modelling](Stage-Topic-Modelling), [question generation](Stage-Question-Generation) |
 | `passage_topics` | How much of each topic a passage holds | topic modelling |
-| `questions` | The question, answer, difficulty, thread, embedding, release and writing models | question generation |
+| `questions` | The question, answer, difficulty, thread, embedding, release and the models that wrote and checked it | question generation |
 | `question_facts` | Which facts each question cites | question generation |
 | `service_settings` | The settings a deployment changed | the API, the CLI, the UI |
 | `assessments` | What an independent judge made of one artefact, and its queue. It reaches the artefact through exactly one of three cascading foreign keys | [the assessment phase](The-Assessment-Phase) |
 | `assessment_metrics` | One judgement by one judge about one artefact, with Phoenix's names, labels and scores. The six `rubric_` names are the scores of the judge in Filice et al., [*Generating Q&A Benchmarks for RAG Evaluation in Enterprise Settings*](https://aclanthology.org/2025.acl-industry.33/) (ACL 2025 Industry Track), labelled 1 to 3 and scored (s − 1) / 2 | the assessment phase |
-| `prompts` | One prompt per version per service, stored as composed ([Prompts And Versions](Prompts-And-Versions)) | each stage, once before its first claim |
-| `archived_rows` | Every row deleted from any of the thirteen tables above, as JSON. See [The Archive](The-Archive) | an AFTER DELETE trigger |
+| `prompts` | One prompt per version per service, stored as composed (system message, user template, answer JSON schema; [Prompts And Versions](Prompts-And-Versions)) | each stage, once before its first claim |
+| `archived_rows` | Every row deleted from any of the thirteen tables above, as JSON, except a topic fit's topics and memberships and the rubric scores a downgrade takes out. See [The Archive](The-Archive) | an AFTER DELETE trigger |
+
+`topics` carries two queues. A row with a NULL `topic_index` is a request to
+refit and belongs to topic modelling. A row with an index is a topic and
+belongs to question generation, which queues over it by `question_status`.
+Every question generation operation on topics tests `topic_index IS NOT NULL`,
+or a refit request is queued as a subject.
 
 A fact or question reaches its topics through its passages (`fact_passages`,
 then `passage_topics`).
@@ -157,7 +164,7 @@ index to question generation, whose every operation tests
 `vector` serves the embedding columns on `passages`, `facts`, `topics` and
 `questions` and the HNSW indexes the dedup gates probe. `pg_trgm` serves the
 substring search on `passages.text`, `facts.statement` and
-`facts.evidence_text`. The initial revision and `configs/postgres/init.sh`
+`facts.evidence_text`. Every other `q` box matches without one. The initial revision and `configs/postgres/init.sh`
 both install them, and `tests/static/test_schema_extensions.py` checks they
 agree.
 
@@ -170,18 +177,30 @@ reaches the questions resting on those facts, and their assessments cascade.
 
 A question that loses a fact is rejected as `source_changed` and leaves its
 release. The trigger never deletes a question, so a re-chunk or
-re-extraction keeps every accepted, reviewed and released question. A third
-trigger, `questions_release_thread_whole`, removes the follow-ups below a
-question from the release when it stops being accepted. The deleting paths
-call `lock_reached` first, so two deletions cannot wait on each other.
+re-extraction keeps every accepted, reviewed and released question. A document
+deletion by a person deletes the questions resting on its facts explicitly,
+before the cascade (`ingestion.repository`).
+
+A third trigger, `questions_release_thread_whole`, removes every follow-up
+below a question (through `follows_id`) from the release when that question
+stops being accepted. The follow-ups keep their status. A restore applies the
+same rule.
+
+The triggers lock the fact or question before deciding. The deleting paths
+first call `lock_reached`, which locks the facts, questions and duplicate
+refusals the cascade reaches in id order, so two deletions cannot wait on each
+other.
 
 `ingest_events.sha256` is a plain column, not a foreign key, so the record of
 an upload outlives its document. Topics have no foreign key to a document, so
 deleting every document leaves them standing. The next fit replaces the rows
 of every language it fits, and `make wipe` runs both in order.
 
-Every table carries an `AFTER DELETE` trigger that writes the row into
-`archived_rows` without its embedding. See [The Archive](The-Archive).
+Every table carries an `AFTER DELETE ... FOR EACH ROW` trigger that writes the
+row into `archived_rows` (`qa_generator/archived_rows.py`) without its
+embedding, whatever path deleted it. It is not a soft delete: no table has
+`deleted_at`. `make archive-purge` finishes a deletion. See
+[The Archive](The-Archive).
 
 ## Constraints
 
@@ -209,12 +228,14 @@ make schema-stamp                          # adopt a database that already holds
 
 Read the generated revision before applying it. Autogenerate does not see a
 CHECK constraint's body, a trigger, a data backfill, an extension, an index
-predicate or anything ordered. Column comments live on the models. Declare a partial index as
-`Index(..., postgresql_where=...)` in `__table_args__`.
+predicate or anything ordered. Column comments live on the models, so `\d+ passages` in `psql` shows what a
+column is for. Declare a partial index as `Index(..., postgresql_where=...)` in
+`__table_args__`: `index=True` on the column renders a plain index.
 
-Every revision is reversible, and `test_migration_rollback.py` applies and
-reverses each one on a real PostgreSQL. `/status` and every queue compare the
-database's revision with the head the code carries. Until they match,
+Every revision is reversible, and
+`tests/integration/database/test_migration_rollback.py` applies and reverses
+each one on a real PostgreSQL. `/status` and every queue compare the
+database's revision with the head in `qa_generator/revision.py`. Until they match,
 `/status` says so and no queue claims anything.
 
 ### The revisions
@@ -230,29 +251,48 @@ Five revisions lose information on the way down:
   `needs_both`.
 - `20261020_0100`: drops each bridge's relation and probe question.
 - `20261020_1200`: does not restore removed follow-ups to the release.
-- `20261021_0100`: deletes the `rubric_` scores.
+- `20261021_0100`: deletes the `rubric_` scores, which the narrower CHECK
+  refuses.
 - `20261021_0200`: drops the stored categories.
 
 Each revision runs in its own transaction with a 5 second lock timeout and a
-10 minute statement timeout. A revision after `20261021_0300` adds a CHECK as
-`NOT VALID` and validates it later, backfills in batches outside the DDL
-transaction, and builds an index on a table with data `CONCURRENTLY`. Two
-revisions on `facts` (`20261024_0100`, `20261024_1300`) hold the table for
-their whole run: 21 s on 13,716 facts. On a much larger corpus, time them on
-a copy first.
+10 minute statement timeout (`migrations/env.py`). A revision after
+`20261021_0300` therefore:
+
+- adds a CHECK as `NOT VALID` (`op.execute("ALTER TABLE ... ADD CONSTRAINT ...
+  CHECK (...) NOT VALID")`) and validates it in a later revision.
+  `op.create_check_constraint` scans the table under its lock, and
+  `tests/static/test_migrations.py` refuses it;
+- backfills many rows in batches, committed one at a time, outside the DDL
+  transaction;
+- builds an index on a table with data `CONCURRENTLY`, in an autocommit block.
+
+Two revisions on `facts` break the last two rules and hold `facts` for their
+whole run: `20261024_0100` (builds `ix_facts_twin_id`) and `20261024_1300`
+(backfills `facts.language` in one `UPDATE`). On 13,716 facts each took 21 s
+with the workers stopped, as [Operations](Operations) orders. On a much larger
+corpus, time them on a copy first.
 
 ## Connections
+
+A `Credential` in `qa_generator/engine.py` supplies the password of every new
+connection (`DATABASE_AUTH`, `url` by default: the password in
+`DATABASE_URL`), so a token that expires is renewed. TLS travels in the URL's
+query. Only `engine.py` and `migrations/env.py` build an engine, which
+`tests/static/test_one_engine_builder.py` checks.
 
 Each process opens its own pool of `DATABASE_POOL_SIZE` plus
 `DATABASE_POOL_OVERFLOW` connections. The total across the API and every
 worker must stay under PostgreSQL's `max_connections`. Both settings are
-read-only in `/settings/platform` and need a restart to change.
+read-only in `/settings/platform` (`fixed`) and need a restart to change. The
+URL is never a setting.
 
 ## Grafana role
 
 `grafana_reader` holds `SELECT` and nothing else, on the application's
 database and on Phoenix's, where it reads only the five tables the Run
-dashboard queries (`make grafana-grants`, run by `make up` and `make dev`).
+dashboard queries, granted by `make up` and `make dev` through `make
+grafana-grants` once Phoenix has created them.
 
 `configs/postgres/init.sh` creates the role and runs only on the first boot
 of an empty volume. On an existing stack:
@@ -260,6 +300,34 @@ of an empty volume. On an existing stack:
 ```bash
 podman compose exec postgres bash /docker-entrypoint-initdb.d/init.sh
 ```
+
+## Tests
+
+```sh
+poetry run pytest tests/integration/database
+```
+
+| File | Covers |
+|---|---|
+| `test_schema.py` | The schema alembic builds on an empty database |
+| `test_migration_rollback.py` | Every revision, applied and reversed |
+| `test_constraints.py`, `test_fact_constraints.py` | What the database refuses to hold |
+| `test_indexes.py` | Indexes and column types |
+| `test_trigger.py` | The delete triggers, two deletions at once included |
+| `test_queue.py`, `test_question_queue.py` | Claiming, the lease sweep, two queues on one table |
+| `tests/integration/test_orphans.py` | What survives deleting every document |
+| `tests/static/test_migrations.py`, `tests/static/test_schema_extensions.py` | One revision head. Migrations install the bootstrap's extensions |
+
+These tests skip where no container engine answers.
+
+## Limits
+
+- A CHECK repeats the code check for `unsupported_addition` and
+  `unresolved_reference`, so a checker bug cannot store such a fact.
+- `make schema-reset` is irreversible. The data is gone; the objects in the
+  buckets stay.
+- `documents` is the one row two stages write. Parsing owns `parse_status` and
+  chunking owns `chunk_status`. Only chunking reads the other's column.
 
 See also [Object Storage](Object-Storage),
 [Architecture](Architecture) and
