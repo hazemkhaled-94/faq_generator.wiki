@@ -12,6 +12,10 @@ from `LLM_CLIENT` (`litellm`, the only adapter there is). An adapter raises only
 `ModelUnavailable`; the first is a kind of the second. An Azure OpenAI or
 Foundry deployment is reached through it with an `azure/` model id.
 
+Inline reasoning is removed from the start of a reply only: closed blocks, a
+block that never closed, or text up to a closing tag with no opening one. A tag
+inside the answer is the answer's own text.
+
 ## Structured answers
 
 Every call asks for a typed object, which instructor validates against a
@@ -19,7 +23,7 @@ Pydantic model. The field descriptions are part of the prompt.
 `LLM_STRUCTURED_MODE` sets how the shape is requested. Values are `FUNCTIONS`,
 `PARALLEL_TOOLS`, `TOOLS`, `TOOLS_STRICT`, `JSON`, `JSON_O1`, `MD_JSON` and
 `JSON_SCHEMA`. `JSON_SCHEMA` suits a local runtime; a hosted provider may need
-`TOOLS`.
+`TOOLS`. Any other value is refused at start-up.
 
 ## Retries
 

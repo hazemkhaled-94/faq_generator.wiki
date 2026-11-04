@@ -537,7 +537,7 @@ Layer](The-NLP-Layer#the-encoders)).
 | Variable | Purpose |
 |---|---|
 | `EMBEDDING_MODEL` | The embedding model, and the tokenizer chunking sizes a passage by. Fixed, beside its commit. Changing it is a migration and a full re-embed |
-| `EMBEDDING_MAX_TOKENS` | That model's window. The chunker cuts a passage to it less the tokens the embedder adds. At least 64 |
+| `EMBEDDING_MAX_TOKENS` | That model's window. The chunker cuts a passage to it less the tokens the embedder adds. At least 64: a lower value is refused when a settings change names it |
 | `NLI_MODEL`, `NLI_ENTAILMENT_THRESHOLD` | The entailment encoder, and how sure it must be before it rescues an answer. Absent asks the verifier |
 | `QA_MODEL`, `QA_ANSWER_CONFIDENCE` | An extractive reader asked for the answer span before the verifier, and its confidence floor. Absent asks the verifier for every question |
 | `EMBEDDING_MODEL_REVISION`, `NLI_MODEL_REVISION`, `QA_MODEL_REVISION` | The commit each encoder loads at. Fixed |

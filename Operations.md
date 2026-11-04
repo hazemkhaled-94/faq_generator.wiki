@@ -1275,6 +1275,9 @@ undone.
    poetry install --with llm,nlp,data,storage,api,pipeline,viz,observability,dev
    podman compose --env-file configs/env/deployment.env --env-file .env build
    make up
+   # development profile, as make up started it:
+   podman compose --env-file configs/env/deployment.env --env-file .env -f compose.yaml -f compose.dev.yaml up -d --remove-orphans
+   # production profile (HOST_RUNNER=1), compose.yaml alone:
    podman compose --env-file configs/env/deployment.env --env-file .env up -d --remove-orphans
    ```
 
@@ -1339,6 +1342,9 @@ undone.
 Rebuild and `make up`, then once remove the old `seaweedfs-ui` container:
 
 ```bash
+# development profile, as make up started it:
+podman compose --env-file configs/env/deployment.env --env-file .env -f compose.yaml -f compose.dev.yaml up -d --remove-orphans
+# production profile (HOST_RUNNER=1), compose.yaml alone:
 podman compose --env-file configs/env/deployment.env --env-file .env up -d --remove-orphans
 ```
 
