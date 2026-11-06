@@ -156,6 +156,15 @@ With `DAGSTER_URL` unset, the webserver down or slower than three seconds, or
 `GET /pipeline/runs` and `PUT /pipeline/automation` answer 503
 `no_orchestrator`. `start`, `stop` and `retry` keep working.
 
+When Dagster answers with an error, `run`, `GET /pipeline/runs` and `PUT
+/pipeline/automation` answer 503 `orchestrator_refused`, `stop` names the
+refusal in its `detail`, and `GET /pipeline` gives it as
+`orchestration.detail`. The text is a fixed sentence with the error's type
+and a trace id, such as `the orchestrator could not list its runs
+(PythonError); the api log holds why, trace <id>`. Dagster's own words,
+which can name its database's host, address and role, are in the api log
+under that id.
+
 A second run is refused with 409 `already_running`, though `make pipeline`
 and Dagster's Materialize button bypass that check. `max_concurrent_runs: 1`
 caps runs, in
