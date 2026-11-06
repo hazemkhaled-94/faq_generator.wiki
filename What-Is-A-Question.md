@@ -350,7 +350,8 @@ cannot earn the length point a `hard` question needs.
 A release holds one question of each twin group, and the verifier is asked
 whether each released question and its nearest neighbour want one answer.
 Nothing is deleted: a release is a column on rows already there, and drawing
-again replaces the last release. A released question is always accepted, so one
+again replaces the last release. Two release writes at once take turns, so
+they never leave both draws released. A released question is always accepted, so one
 that a person or a re-check moves off `accepted` leaves the release. The number
 to read is the yield, how much of the accepted pool made it in.
 [Measurements](Measurements) shows a run's pool beside its release.

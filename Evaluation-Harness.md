@@ -52,7 +52,8 @@ make questions-diff RUNS="a-gpt-4.1 b-gemma4-12b"
 ```
 
 The diff reads live and archived rows (`archived_rows`), so `questions-rerun`
-does not destroy the other run. Runs are told apart by `questions.run_id`
+does not destroy the other run. A restored question counts once, from its
+live row or else its newest archived copy. Runs are told apart by `questions.run_id`
 ([`settings/runs.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/settings/runs.py)). A run named with
 `RUN_ID` sends its spans to a Phoenix project `<position>-<stage>-<name>`,
 which holds calls, tokens, latency and spend.

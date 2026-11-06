@@ -285,6 +285,12 @@ holds it to that kind's rules. After a premise, the opening is read past the
 last sentence or clause end before the first question word that asks (`Ich bin
 neu bei der Bank. Wann …?`).
 
+A `comparison` names two things in its question and in its answer, and its
+answer states a difference. A noun the comparison particle governs counts as
+one of the answer's two where no noun chunk holds it, read off the tag in
+`COMPARISON_TAG` (`KOKOM` in German), so *X ist schneller als Y* is a
+comparison. English reads the noun after *than* as a chunk already.
+
 `compound` reads a question word introduced by a conjunction after the first
 (`When is it due and for how long?`) as a second question. A search query (a
 category of form `query`) is not `malformed` for lacking a question mark. A
@@ -308,7 +314,8 @@ about.
 - A figure is read by its language's decimal mark, `DECIMAL_MARK` in
   [`nlp/analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py): a German `1,234 %` is a rate and
   `1.234` a count, and English is the reverse. A range (`68–70 cm`) asserts
-  both ends.
+  both ends. Where its first end is an ordinal, so is its second: a key
+  `1.–3. Mai` agrees with a recovery saying `vom 1. bis 3. Mai`.
 - A name the question carries, or every heading trail of the cited passages,
   need not come back. A heading never supplies a figure.
 - Only a `list` is checked for completeness. An `explanation` key of a
@@ -480,7 +487,9 @@ shipped), `QUESTIONS_RELEASE_DIFFICULTY`, `QUESTIONS_RELEASE_TYPES` and
 an even spread of kinds within each band is not reachable, because a short
 `factoid` answer cannot earn the length point a `hard` question needs. The draw goes in the
 order of an md5 of the question's id, so the same pool and settings draw the
-same release twice.
+same release twice. A release write takes a lock first, so a second write
+started meanwhile waits for the first, and the two never leave both draws
+released.
 
 A release holds one question of each twin group. Twins are read by the
 `duplicate` gate's own rule, then by `Verifier.same_answer`: each released
