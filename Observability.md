@@ -7,7 +7,7 @@ before it does anything else.
 ```
 api, 6 workers, streamlit, dagster  ──▶  logs volume  ─┐
                                                        ├─▶  filebeat  ──▶  elasticsearch  ──▶  grafana
-a make target, dagster dev, by hand  ──▶  ./logs  ─────┘
+a make target, by hand  ──▶  ./logs  ─────────────────┘
 
 a stage's run, in a worker or on the host  ──▶  spans  ─────────────────────────────▶  phoenix
 ```
