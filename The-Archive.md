@@ -65,7 +65,9 @@ models they own. `SINCE` only lists, because the archive also holds every row
 a rerun replaced. The archive keeps what it held.
 
 - A row whose key a live row holds is skipped, as is an object already in its
-  bucket, so a second run restores nothing.
+  bucket, so a second run restores nothing. An object archived by more than
+  one deletion comes back as the copy stamped nearest the latest chosen
+  deletion.
 - A row whose parent is gone, or a follow-up whose root is gone (with every
   turn below it), stays in the archive and is counted. The rest goes back in
   one transaction.
@@ -90,7 +92,9 @@ A purge cuts `archived_at` and an object's `LastModified` at one reading of
 the database's clock.
 
 `TABLE=` deletes rows only. `DAYS=` and `ALL=1` also delete objects, and
-each warns and pauses first. `DAYS=0` means everything held until now, and a
+each warns and pauses first. A purge covers every key of the database in the
+archive's bucket, so `S3_BUCKETS` refuses an archive bucket
+shared with another role ([Object Storage](Object-Storage#configuration)). `DAYS=0` means everything held until now, and a
 negative age is refused, as is `ALL=1` beside `TABLE=` or `DAYS=`.
 
 A re-extraction or re-chunk archives what it replaces, so the archive grows
