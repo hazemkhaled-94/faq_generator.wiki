@@ -282,6 +282,9 @@ features; a handful are word lists.
 
 ### 1. Configure it
 
+On a chunked corpus, run `make chunk-revocabulary` after the change, then
+`make extract-start`.
+
 | Where | What |
 |---|---|
 | `NLP_MODELS` | `xx:xx_core_news_md`. Names the pipeline for a language and the languages the detector may answer with |
@@ -327,6 +330,7 @@ pattern.
 | `DECIMAL_MARK` | same | The decimal mark. One such mark before three digits is a fraction, not thousands | `,`, `.` |
 | `AMOUNT_WORDS` | same | Currency codes and names beside which a space-grouped number is one figure (`5 000 Euro`). One group only: `1 000 000 EUR` stays three figures | `EUR`, `Euro`, `pound` |
 | `CALENDAR_NAMES` | [`analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py) | The month and weekday names, plurals and adverbs included, each folded to one base form (`montags` to `montag`, `Tuesdays` to `tuesday`), which the fact check reads as dates whatever the tagger calls them. A language without a row reads them by tag | `Januar`, `montags` |
+| `WEEKDAYS` | [`analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py) | Which of those base forms are weekdays, as against months, by language: the dedup gate reads the two classes apart | `montag`, `tuesday` |
 | `_CALENDAR_TAGS` | same | The tags a month or weekday carries, so a verb spelled like a month (`may`) is none | `NOUN`, `PROPN` |
 | `CALENDAR_ABBREVIATIONS` | [`analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py) | The abbreviations of the same names (`Mo.`, `Dez.`, `Mon`, and the stem `Sonn-`), read of the cited text only and only as the text writes one: capitalised, dotted or in a range. The cited text's compounds and ranges (`Samstagvormittag`, `Montag-Freitag`) are read for the names they open with. All of it can only add support | `Mo`, `Dec` |
 | `REFERENCE_LABELS` | same | Words that label a reference by a number: no amount follows (`Section 3 100 customers`) | `Abschnitt`, `Section` |
@@ -334,6 +338,7 @@ pattern.
 | `_ORDINALS` | same | The ordinals `_NUMBER_WORDS` holds. An English hyphenated ordinal (`twenty-first`) is read as its last word | `zweite`, `second` |
 | `_ORDINAL_FORMS` | same | How the ordinals from thirteenth on are composed from a cardinal and its value, each form a written one takes. A language with no row composes none | `dreizehnte`, `thirteenth` |
 | `ORDINAL_SUFFIX` | same | What follows the digits of an ordinal figure: `3rd`, a German `3.` | `st`, `nd`, `rd`, `th`, `.` |
+| `COMPARISON_TAG` | same | The tag the language's tagger gives the particle a comparison turns on, so a noun it governs counts as a phrase of a comparison answer. An empty tag reads none; English reads `than` as an ordinary preposition | `KOKOM` |
 | `_CORRELATES` | same | Pronouns standing for an object or clause, not a noun | `es` |
 | `_PLACEHOLDER_GENDER` | same | The gender the placeholder pronoun before a clause carries, `None` where the pipeline marks none on it. A language with no row has no placeholder read: French `il` is masculine | `Neut` |
 | `_COMPLEMENTIZERS` | same | The conjunctions, as lemmas, that open the clause a placeholder pronoun stands for, against the one that opens a condition. A language with no row accepts only an infinitive | `dass`, `ob` |
@@ -489,7 +494,10 @@ config. transformers returns label names, so no verdict is read off an index.
   figures, still takes the document's language.
 - Sentence numbering is stored, not recomputed. After `NLP_MODELS` changes on a
   chunked corpus, `make chunk-revocabulary` re-reads language and lemmas, and
-  the sentence offsets need `chunk-rerun`.
+  the sentence offsets need `chunk-rerun`. A passage stored as read for want
+  of a pipeline (language `None`, status `extracted`, nothing found) goes back
+  to `new` when either step gives it a language, unless a fact already cites
+  it; `make extract-start` then reads it.
 - A bridge's `unsupported_addition` check does not read a number word as its
   figure, so `two parties` is refused where the source writes `2 parties`.
 - Correlates are listed for German only, and number words for German and

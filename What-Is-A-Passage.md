@@ -102,7 +102,9 @@ passage of the document, with its facts, topic memberships and questions.
 
 `make chunk-revocabulary` re-reads the language and lemmas of stored passages
 in place, for every passage or for one document with `SHA=<sha>`. Sentence
-offsets are left alone, because a fact cites a sentence by index.
+offsets are left alone, because a fact cites a sentence by index. A passage
+stored as read because no pipeline named its language goes back to `new` once
+it has a language, unless a fact cites it, so `make extract-start` reads it.
 
 ## Reading passages
 

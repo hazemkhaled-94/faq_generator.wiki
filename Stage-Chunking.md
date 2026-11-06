@@ -38,6 +38,19 @@ the document prints, and an item with none prints a dash: the serializer would
 otherwise number it by its place in the group, a number the document never
 printed.
 
+A flattened list is nested again by its indents. An item whose left edge lies
+more than half a line right of the item before it, in the same column and
+page, nests under it, and is rendered indented four spaces per level. The converter
+starts a new list on every page, so a list that opens on a later page right
+where the one before it ends, with nothing between them, goes on at the
+levels open there. Each page's indent is read off that page's own column
+edge. A page that holds only the list's items has no such edge: it is read off
+the nearest page of the same parity that has one, because facing pages mirror
+their margins, and else off the page before, but never right of the list's
+own leftmost item there. A page whose leftmost item lies further right than
+that, and not where a level open before sits, restarts at level 0, as a list
+of its own does.
+
 A list keeps its lead-in. The chunker can close a chunk between a paragraph
 ending in ":" and the list it introduces. The stage finds a chunk ending on
 such a lead-in, followed under the same headings by a chunk that opens with a
@@ -123,8 +136,10 @@ the stub in the first column of a data row.
 The stage detects each passage's language on its own text and falls back to
 the document's language when the passage is too short. A passage surely in a
 language `NLP_MODELS` does not name is labelled `None` and stored as already
-extracted, so extraction never reads it. The chunk log counts them. A chunk
-ends where its
+extracted, so extraction never reads it. The chunk log counts them. Once its
+language is configured, such a passage goes back to `new` through `make
+chunk-revocabulary` or a `make chunk-rerun` that keeps its row, unless a fact
+cites it, and `make extract-start` reads it. A chunk ends where its
 paragraphs or list items change language, a foreign one included. A table passage takes the
 document's language without detection.
 
@@ -154,7 +169,9 @@ every other old passage cascades to its facts and topic memberships.
 read without re-chunking. It replaces `passages.language` and
 `passages.lemmas` in place and moves `facts.language` with the passage each
 fact opens on. Sentence offsets are left alone, because moving them would
-point every citation at different text.
+point every citation at different text. A passage that goes from no language
+to a configured one, with no fact citing it, goes back to `new` for `make
+extract-start`.
 
 ```bash
 make chunk-revocabulary            # every passage
@@ -237,6 +254,10 @@ different unit from the token budget.
   `ChunkQueue.ready`.
 - `revocabulary` does not renumber sentences. A change to sentence splitting
   reaches the corpus only through a re-chunk.
+- Across a column or page break no list level opens. A page of outer items
+  alone at one indent, set further right than the page before, with no page
+  of its parity holding a block to read the edge off, is read as sub-items of
+  the open level: its geometry is the same as theirs.
 - A lead-in set as a heading reaches no passage when sub-headings of its own
   level follow it.
 - A lead-in that cannot travel with its list is repeated as a heading: it

@@ -100,7 +100,9 @@ every other kind of space to U+0020.
 
 Tables the converter broke are then joined, reading the grid and the case,
 never a word. A table with no header row that follows a table of its width,
-on the same page or the next, is that table's rest. A row with no label
+on the same page or the next, is that table's rest. Its footnotes, which the
+page prints under the table's end, and the captions the table does not
+already have, become the table's. A row with no label
 whose cell continues in lower case joins the row above. A second tier of one
 service under an empty label is a known fault.
 
