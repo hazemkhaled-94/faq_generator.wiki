@@ -80,6 +80,19 @@ time written with a colon, and a four-digit year after a month name or a year
 word (`since`, `seit`), is a kind of its own, so "since 2023" for a cited
 "since 2024" is a swap too. A bare four-digit limit has no kind.
 
+So is a clock time written with a colon and two-digit minutes (`9:30`), or a
+date of three runs joined by one repeated `/` or `-` with its four-digit year
+at the same end (`01-12-2026`, `2026-12-01`), that the cited text writes only
+with its runs in another order: "13:30 to 9:00" for a cited "9:30 to 13:00",
+"12-01-2026" for "01-12-2026". A date with a day over 12, a time the cited
+text writes with a dot, `24:00` for `0:00`, a ratio whose terms are not a time
+(`2:1`), a season and a range are not read. An hour the cited text writes
+alone ("8 to 12") counts as a time it writes.
+
+A list line cited together with the sentence before it is its own piece of
+evidence, so a statement that lifts a figure from an uncited line of the list
+is refused, as it is when the line is cited alone.
+
 `unresolved_reference` refuses a statement that leaves a pronoun, or opens on a
 demonstrative, that a reader without the passage cannot resolve. A pronoun is
 resolved when an earlier noun outside its own clause agrees with it ("The card
@@ -123,7 +136,12 @@ against facts of another kind the same passage kept.
 `EXTRACTION_DUPLICATE_COSINE` is how alike two may be, and it sits near
 identity. The refusal names the stored fact it repeats and writes nothing onto
 it. Never twins: two atomic facts of one passage, a bridge, a fact naming other
-numbers, and a translation in another language.
+numbers, and a translation in another language. Other numbers are other
+digits, months or weekdays that share none (1 January and 1 July), or a value
+the two read as different kinds (a currency, a share, a period) or in
+different units of time or measure (14 days and 14 weeks, 3 % for 12 months
+and 12 % for 3 months). A date with its weekday, a range against its
+enumeration, and `EUR 5` against `USD 5` stay twins.
 
 Deleting a document leaves its duplicates refused against a fact that is gone.
 `make extract-dedup` gives them back. See

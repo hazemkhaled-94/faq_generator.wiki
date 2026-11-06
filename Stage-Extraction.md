@@ -103,7 +103,7 @@ kind calls for run, and the first failure wins. The table of checks and what
 each one reads are in [What Is A Fact](What-Is-A-Fact#the-checks).
 `unsupported_addition` compares numbers, proper nouns and the month and weekday
 names a language lists, and refuses a figure whose unit, currency, share or
-period was swapped.
+period was swapped, and a clock time or date whose digit runs were re-paired.
 
 An atomic statement refused as `not_atomic` is sent back to the same model once,
 in one more call for the passage, under a prompt of its own. The model sees the
@@ -122,7 +122,15 @@ Two more refusals come from the service, not from a check:
   citing only the passage being re-read, and against facts of another kind this
   passage kept. The refusal names the stored fact it repeats (`twin_id`) and
   writes nothing onto it. Two atomic facts of one passage, a bridge, and facts
-  naming other numbers are never twins.
+  naming other numbers are never twins. Numbers are other when the digits
+  differ, when the months, or the weekdays, the two name share none (a weekday
+  added to a date, or a range against its enumeration, keeps them twins), or
+  when a value both state is a currency, a share, a period or a unit of time or
+  measure on each side and the two readings differ (`14 days` and `14 weeks`,
+  `3 % for 12 months` and `12 % for 3 months`). SI symbols are read in every
+  language, and a currency is one reading whatever its code (`EUR 5` and `USD 5`
+  stay twins); months, weekdays and units of time only where the language has
+  a table for them.
 - `over_cap`: `EXTRACTION_MIN_OTHER_SHARE` is a floor on the share of a
   passage's facts that are not atomic, which caps the atomic ones. The cap is
   never below the passage's sentences plus its list items. Facts asserting a
@@ -153,7 +161,11 @@ passage, a document and a topic.
 Passages are paired by the documents' own links (`extraction/links.py`):
 
 - a reference: a passage naming another section's heading ("Section 7",
-  "Returns");
+  "Returns"). A numbered one reaches a section of its own document, or of
+  another whose title's content words the sentence holds. A quoted one reaches
+  a section of its own document, or of another document only where the
+  sentence of the quote (the quote cut out) holds every noun, name and
+  adjective of that one document's full title, as written or by its lemma;
 - a sibling: two sections under one parent heading;
 - a shared term: one used by 0.5% of the language's passages, never fewer than
   two and never more than six. A passage keeps the eight partners it shares the
