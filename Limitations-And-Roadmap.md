@@ -253,6 +253,10 @@ the points to act on:
   `not_recoverable`.
 - The arithmetic check reads `2000,- EUR` as a year, because the price dash
   stands between the figure and its currency.
+- The arithmetic check refuses a sum as years only where every figure in it
+  is a year, so a total that adds a year to an amount in the year band
+  passes: *3,950 EUR* from a fee of *1,950 EUR* and the *2000* of *since
+  2000*.
 - The release reads no quality signal. It drains any bucket short of its
   quota, so a scarce kind is released whole. The stored confidence is too weak
   to order by.
