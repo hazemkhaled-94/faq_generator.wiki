@@ -170,6 +170,10 @@ the points to act on:
   betragen.* counts alike with the same sentence without it, as English does.
   Two amounts that differ only by their currency sign (*25 €*, *25 £*) count
   alike in the duplicate gate, as two currency codes do (*25 EUR*, *25 GBP*).
+- The duplicate gate keeps two statements twins where one reads a value with a
+  unit and the other as a currency or a share (`2 kg`, `2 Euro`), and where a
+  value stated twice has one reading in common (*2 % für 2 Jahre* and *2 % für
+  2 Monate*).
 - Fact dedup can refuse a statement that differs from a stored one by a
   condition or a party. A guard that kept near statements apart was built and
   reverted.

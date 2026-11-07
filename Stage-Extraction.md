@@ -125,9 +125,12 @@ Two more refusals come from the service, not from a check:
   naming other numbers are never twins. Numbers are other when the digits
   differ, when the months, or the weekdays, the two name share none (a weekday
   added to a date, or a range against its enumeration, keeps them twins), or
-  when a value both state is a currency, a share, a period or a unit of time or
-  measure on each side and the two readings differ (`14 days` and `14 weeks`,
-  `3 % for 12 months` and `12 % for 3 months`). SI symbols are read in every
+  when both sides read a value as a currency, a share or a period and the
+  kinds differ, or both give it a unit of time or measure and the units differ
+  (`14 days` and `14 weeks`, `3 % for 12 months` and `12 % for 3 months`). A
+  unit against a currency or a share (`2 kg`, `2 Euro`), or a value stated
+  twice with one reading in common (`2 % für 2 Jahre`, `2 % für 2 Monate`),
+  stays alike. SI symbols are read in every
   language, and a currency is one reading whatever its code (`EUR 5` and `USD 5`
   stay twins); months, weekdays and units of time only where the language has
   a table for them.

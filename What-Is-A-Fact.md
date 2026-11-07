@@ -139,9 +139,10 @@ identity. The refusal names the stored fact it repeats and writes nothing onto
 it. Never twins: two atomic facts of one passage, a bridge, a fact naming other
 numbers, and a translation in another language. Other numbers are other
 digits, months or weekdays that share none (1 January and 1 July), or a value
-the two read as different kinds (a currency, a share, a period) or in
-different units of time or measure (14 days and 14 weeks, 3 % for 12 months
-and 12 % for 3 months). A date with its weekday, a range against its
+both read as a currency, a share or a period of different kinds, or both give
+a unit of time or measure that differs (14 days and 14 weeks, 3 % for 12
+months and 12 % for 3 months). A unit against a currency or a share (2 kg, 2
+Euro) stays alike. A date with its weekday, a range against its
 enumeration, and `EUR 5` against `USD 5` stay twins.
 
 Deleting a document leaves its duplicates refused against a fact that is gone.
