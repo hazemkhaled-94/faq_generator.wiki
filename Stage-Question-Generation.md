@@ -329,6 +329,10 @@ about.
   `1.234` a count, and English is the reverse. A range (`68–70 cm`) asserts
   both ends. Where its first end is an ordinal, so is its second: a key
   `1.–3. Mai` agrees with a recovery saying `vom 1. bis 3. Mai`.
+- An ordinal word past twelve is the ordinal it names whatever the tagger
+  tags it, as a cardinal from thirteen on is: *ab der dreiundvierzigsten
+  Mahnung* is the 43rd, never the 5th, and *the seventieth reminder* agrees
+  with *the 70th reminder*.
 - A name the question carries, or every heading trail of the cited passages,
   need not come back. A heading never supplies a figure.
 - Only a `list` is checked for completeness. An `explanation` key of a
