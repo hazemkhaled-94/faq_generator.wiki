@@ -247,7 +247,10 @@ entities are left out because the tagger's entity decision moves with the
 surrounding words, so the two sides never agree.
 
 A number keeps its surface form, because `12,5` and `12.5` are different
-values. A proper noun is lemmatised, so an inflection is not an addition.
+values. A proper noun is lemmatised, so an inflection is not an addition. One
+holding no letter keeps its text, as a number does, because the German
+lemmatiser suffixes a range it calls a name (`3965–4092-`), so such a range
+agrees with its ends written apart.
 
 ## Medium models, not small
 
