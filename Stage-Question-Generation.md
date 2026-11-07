@@ -324,7 +324,12 @@ about.
 - A `value` key also asks back each unit it writes right after a figure, a
   lower-case or one-letter one included, so *Der Versand kostet 5 EUR je 10
   kg.* does not agree with a recovery giving *je 10 g*. The `list` and
-  `explanation` forms do not ask a key's own unit back.
+  `explanation` forms do not ask it back: they compare the share of the key's
+  words that comes back (`QUESTIONS_ANSWER_OVERLAP`, 0.6), so a unit missing
+  from a whole sentence can pass where it is missing from a short key. In
+  those forms *Der Versand kostet 5 EUR je 10 kg.* agrees with *Der Versand
+  kostet 5 EUR je 10 g.*, in German and English alike, while *5 EUR je 10 kg*
+  is refused against *5 EUR je 10 g*.
 - Where a key is looked for whole in the recovery, one that ends in a
   figure's unit is found only where that unit ends: `5 m` is not the `5 mm`
   it starts, nor `2 l` the `2 lb`.

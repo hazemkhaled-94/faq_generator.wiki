@@ -235,9 +235,12 @@ the points to act on:
   some readings stay loose or strict. A unit that goes on after a slash still
   agrees with the unit alone (`5 km` with `5 km/h`, `10 kg` with `10 kg/m²`),
   and so does a figure the sentence denies (`80 cm` with *nicht 80 cm,
-  sondern 90 cm*). In the `list` and `explanation` forms a German key that
-  capitalises its nouns does not ask its own unit back, so *je 10 kg* there
-  agrees with *je 10 g*. A German figure with one dot reads both as thousands
+  sondern 90 cm*). In the `list` and `explanation` forms a key is compared by
+  the share of its words that comes back (`QUESTIONS_ANSWER_OVERLAP`, 0.6), so
+  a unit missing from a whole sentence can pass where it is missing from a
+  short key: *Der Versand kostet 5 EUR je 10 kg.* agrees with *Der Versand
+  kostet 5 EUR je 10 g.*, in German and English alike, while *5 EUR je 10 kg*
+  is refused against *5 EUR je 10 g*. A German figure with one dot reads both as thousands
   and as a decimal, so `1.500 kg` agrees with `1,5 kg`, as the English `1,500
   kg` agrees with `1.5 kg`. On the strict side, a `value` key is refused
   against a recovery that spells its unit out (`90 Meter` for `90 m`) or that
