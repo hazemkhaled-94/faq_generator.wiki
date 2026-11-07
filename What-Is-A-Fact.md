@@ -68,12 +68,13 @@ range or a compound in the cited text (`Mo.`, `Dez.`, `Montag-Freitag`,
 never read. A number is read in any spelling (`1st` and `1 st`, `two` and `2`,
 `CHF 1'250.50` and `CHF 1250.50`: an apostrophe between a digit and three
 digits groups thousands) and a vulgar fraction as its value (`2½` is `2.5`). A
-proper noun is lemmatised. A summary or an outline may rest on the sentences
-it cites, the passage's heading trail and the document's title, so a name or
-number found only in an uncited sentence is an addition. An atomic fact rests
-on its whole passage with the heading trail and the title: a figure the list
-lead-in states, or a name the sentence before gives, supports it, and a name
-or number no sentence of the passage has is still an addition. For an atomic
+proper noun is lemmatised. A fact may rest on the sentences it cites, the
+passage's heading trail and the document's title. A summary or an outline
+cites every sentence of its passage; for a bridge, a name or number found only
+in an uncited sentence is an addition. An atomic fact may also rest on the rest
+of its passage: a figure the list lead-in states, or a name the sentence before
+gives, supports it, and a name or number that neither the passage, its trail
+nor its title has is still an addition. For an atomic
 fact, so is a figure only the rest of the passage states, when the cited sentences state another of its kind: "costs EUR
 2" for a cited "costs EUR 5". So is a figure the cited sentences give only
 beside another currency, share or period: "12 % for 5 months" for a cited "5 %
