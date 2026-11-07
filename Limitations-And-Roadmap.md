@@ -227,6 +227,10 @@ the points to act on:
   the German tokenizer joins to the next word (*Das 5 m-Kabel* for `5 m`),
   unless the entailment rescue keeps the row
   ([details](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-017-the-round-trip-refuses-sound-keys)).
+- A key that gives a range's two ends apart (*zwischen 100 und 110 Euro*)
+  never agrees with a recovery that writes the range whole (`100–110`), though
+  the reverse pair agrees. It fails on the safe side: a sound key is refused
+  `not_recoverable`.
 - The release reads no quality signal. It drains any bucket short of its
   quota, so a scarce kind is released whole. The stored confidence is too weak
   to order by.
