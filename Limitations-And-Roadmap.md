@@ -214,6 +214,19 @@ the points to act on:
   that fold citations added.
 - The entailment rescue scores the bare key. No alternative rescued more sound
   rows than it admitted bad ones in both languages.
+- The round trip pairs a figure with the unit written right after it, and
+  some readings stay loose or strict. A unit that goes on after a slash still
+  agrees with the unit alone (`5 km` with `5 km/h`, `10 kg` with `10 kg/m²`),
+  and so does a figure the sentence denies (`80 cm` with *nicht 80 cm,
+  sondern 90 cm*). In the `list` and `explanation` forms a German key that
+  capitalises its nouns does not ask its own unit back, so *je 10 kg* there
+  agrees with *je 10 g*. A German figure with one dot reads both as thousands
+  and as a decimal, so `1.500 kg` agrees with `1,5 kg`, as the English `1,500
+  kg` agrees with `1.5 kg`. On the strict side, a `value` key is refused
+  against a recovery that spells its unit out (`90 Meter` for `90 m`) or that
+  the German tokenizer joins to the next word (*Das 5 m-Kabel* for `5 m`),
+  unless the entailment rescue keeps the row
+  ([details](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-017-the-round-trip-refuses-sound-keys)).
 - The release reads no quality signal. It drains any bucket short of its
   quota, so a scarce kind is released whole. The stored confidence is too weak
   to order by.
