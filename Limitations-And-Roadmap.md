@@ -163,6 +163,13 @@ the points to act on:
   footnote attached to a picture is written beneath its caption.
 - A fact may drop its sentence's scope. Validation does not check it
   ([details](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-015-a-fact-may-drop-its-sentences-scope)).
+- The numbers a statement names read a sign only where the tagger tags it a
+  numeral, so where neither sign is tagged one, *≥ 5 °C* and *≤ 5 °C* count
+  alike, as some Polish and Greek parses show. German does not read the ASCII
+  *+/-*, which its tokenizer splits, so *Die Abweichung darf +/- 0,5 mm
+  betragen.* counts alike with the same sentence without it, as English does.
+  Two amounts that differ only by their currency sign (*25 €*, *25 £*) count
+  alike in the duplicate gate, as two currency codes do (*25 EUR*, *25 GBP*).
 - Fact dedup can refuse a statement that differs from a stored one by a
   condition or a party. A guard that kept near statements apart was built and
   reverted.
