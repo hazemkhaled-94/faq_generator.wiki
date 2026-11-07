@@ -187,6 +187,12 @@ the points to act on:
   of a line after a finished sentence (*(2) 3*) joins the next line's clause,
   and an all-capitals heading whose next word is also a currency code joins
   its sentence: *SECTION 12 ALL SALES ARE FINAL.*
+- The re-pair check on times and dates has three gaps. A date converted
+  between conventions with day and month both up to 12 (`01/04/2026` for a
+  cited `04/01/2026`, *April 1*) is refused as a re-pair. A date re-paired
+  across two cited dates is validated when its day is over 12 (`13/02/2026`
+  from a cited `01/02/2026` and `13/01/2026`). A time made of a cited bare hour
+  and a cited colon time's minutes (`8:30` from *8* and *12:30*) is validated.
 - A fact that restates a cited numeric date in another form of its language
   (*1. März 2026* for *01.03.2026*, *1 March 2026* for *2026-03-01*, and the
   reverse) is refused `unsupported_addition`, because a numeric date is one

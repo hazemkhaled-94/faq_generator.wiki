@@ -90,8 +90,10 @@ with its runs in another order: "13:30 to 9:00" for a cited "9:30 to 13:00",
 "12-01-2026" for "01-12-2026". A date with a day over 12, a time the cited
 text writes with a dot, `24:00` for `0:00`, a ratio whose terms are not a time
 (`2:1`), a season and a range are not read. An hour the cited text writes
-alone ("8 to 12") counts as a time it writes. Swaps and re-pairs are read for
-atomic facts only.
+alone ("8 to 12") counts as a time it writes. A date converted between
+conventions with day and month both up to 12 (`01/04/2026` for a cited
+`04/01/2026`) reads as a re-pair and is refused. Swaps and re-pairs are read
+for atomic facts only.
 
 A list line cited together with the sentence before it is its own piece of
 evidence, so a statement that lifts a figure from an uncited line of the list
