@@ -259,10 +259,12 @@ the points to act on:
   kostet 5 EUR je 10 g.*, in German and English alike, while *5 EUR je 10 kg*
   is refused against *5 EUR je 10 g*. A German figure with one dot reads both as thousands
   and as a decimal, so `1.500 kg` agrees with `1,5 kg`, as the English `1,500
-  kg` agrees with `1.5 kg`. On the strict side, a `value` key is refused
-  against a recovery that spells its unit out (`90 Meter` for `90 m`) or that
-  the German tokenizer joins to the next word (*Das 5 m-Kabel* for `5 m`),
-  unless the entailment rescue keeps the row
+  kg` agrees with `1.5 kg`. On the strict side, v0.5.5 newly refuses a
+  recovery that spells the unit out (*90 Meter* for `90 m`, *5 metres* for `5
+  m`), in every form for a key as short as these, and one the German tokenizer
+  joins to the next word (*Das 5 m-Kabel* for `5 m`) in the value form. v0.5.4
+  agreed with all of them; *10 Kilogramm* for `10 kg` was refused before too.
+  The entailment rescue can still keep such a row
   ([details](https://github.com/hazemkhaled-94/qa_generator/blob/main/docs/bugs.md#c-017-the-round-trip-refuses-sound-keys)).
 - A key that gives a range's two ends apart (*zwischen 100 und 110 Euro*)
   never agrees with a recovery that writes the range whole (`100–110`), though
