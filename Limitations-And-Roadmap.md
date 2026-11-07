@@ -175,6 +175,12 @@ the points to act on:
   reverse) is refused `unsupported_addition`, because a numeric date is one
   token whose day, month and year support nothing. A switch between two named
   forms is fine. It fails on the safe side: no wrong date is validated.
+- A German rule naming a numeric date is misread in three ways: a year with
+  its full stop tagged a finite verb (`not_atomic`), a *dem* before a dotted
+  date read as a reference nothing resolves (`unresolved_reference`), and a
+  cut before *dem* that lets a fact re-pairing the date and citing only the
+  first half pass. About 1% of such German rules are hit, mostly on the safe
+  side.
 - A bridge cannot aggregate: a total, a difference or an average appears in no
   passage, so it is refused. The `aggregation` type is served by the writer
   reasoning over several atomic facts.
