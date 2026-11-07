@@ -317,6 +317,10 @@ about.
   English, though a German sentence that capitalises its nouns leaves a
   lower-case unit out of its content lemmas: a key `80 cm` agrees with *Die
   Breite beträgt 80 cm.*, and `80 mm` never passes for `80 cm`.
+- A `value` key also asks back each unit it writes right after a figure, a
+  lower-case or one-letter one included, so *Der Versand kostet 5 EUR je 10
+  kg.* does not agree with a recovery giving *je 10 g*. The `list` and
+  `explanation` forms do not ask a key's own unit back.
 - A figure is read by its language's decimal mark, `DECIMAL_MARK` in
   [`nlp/analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py): a German `1,234 %` is a rate and
   `1.234` a count, and English is the reverse. A range (`68–70 cm`) asserts
