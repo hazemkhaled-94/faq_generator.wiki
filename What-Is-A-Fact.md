@@ -73,7 +73,9 @@ passage's heading trail and the document's title. A summary or an outline
 cites every sentence of its passage; for a bridge, a name or number found only
 in an uncited sentence is an addition. An atomic fact may also rest on the rest
 of its passage: a figure the list lead-in states, or a name the sentence before
-gives, supports it, and a name or number that neither the passage, its trail
+gives, supports it, unless it is a dotted figure, not an amount, a share or a
+period, whose part before its last dot the heading trail writes (3.2 under
+Article 3), and a name or number that neither the passage, its trail
 nor its title has is still an addition. For an atomic
 fact, so is a figure only the rest of the passage states, when the cited sentences state another of its kind: "costs EUR
 2" for a cited "costs EUR 5". So is a figure the cited sentences give only
@@ -97,8 +99,8 @@ conventions with day and month both up to 12 (`01/04/2026` for a cited
 for atomic facts only.
 
 A list line cited together with the sentence before it is its own piece of
-evidence, so a statement that lifts a figure from an uncited line of the list
-is refused, as it is when the line is cited alone.
+evidence, so a statement that puts an uncited line's figure in place of the
+cited line's is refused, as it is when the line is cited alone.
 
 `unresolved_reference` refuses a statement that leaves a pronoun, or opens on a
 demonstrative, that a reader without the passage cannot resolve. A pronoun is
