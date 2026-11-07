@@ -311,6 +311,12 @@ about.
 - Numbers are always exact: `4 hours` never passes for `48 hours`. A written
   count is its figure (`two conditions` is `2 conditions`) for the languages
   whose number words the gates hold.
+- A figure is paired with the word written right after it, its unit, read
+  past a no-break space, two spaces or a line break. A key's unit comes back
+  where the recovery writes it right after the same figure, in German as in
+  English, though a German sentence that capitalises its nouns leaves a
+  lower-case unit out of its content lemmas: a key `80 cm` agrees with *Die
+  Breite beträgt 80 cm.*, and `80 mm` never passes for `80 cm`.
 - A figure is read by its language's decimal mark, `DECIMAL_MARK` in
   [`nlp/analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py): a German `1,234 %` is a rate and
   `1.234` a count, and English is the reverse. A range (`68–70 cm`) asserts
