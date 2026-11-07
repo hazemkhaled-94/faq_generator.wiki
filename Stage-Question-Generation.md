@@ -321,6 +321,9 @@ about.
   lower-case or one-letter one included, so *Der Versand kostet 5 EUR je 10
   kg.* does not agree with a recovery giving *je 10 g*. The `list` and
   `explanation` forms do not ask a key's own unit back.
+- Where a key is looked for whole in the recovery, one that ends in a
+  figure's unit is found only where that unit ends: `5 m` is not the `5 mm`
+  it starts, nor `2 l` the `2 lb`.
 - A figure is read by its language's decimal mark, `DECIMAL_MARK` in
   [`nlp/analysis.py`](https://github.com/hazemkhaled-94/qa_generator/blob/main/backend/nlp/analysis.py): a German `1,234 %` is a rate and
   `1.234` a count, and English is the reverse. A range (`68–70 cm`) asserts
