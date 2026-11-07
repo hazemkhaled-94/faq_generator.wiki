@@ -131,11 +131,16 @@ unit tests of those modules in `unit/questions/` and
 survivors: each asserts the behaviour one surviving mutant changed. The
 nightly `mutation` job lists the survivors left.
 
-The files named `*_branches.py`, and some named `*_refusals.py`, test the
-branches a coverage report showed missed in the code where a miss costs
-most: parsing, validation, the gates, the release draw, the export,
-deletion, the archive, migrations and the ports' error paths. `make
-test-coverage` shows what is still missed.
+26 files test the branches a coverage report showed missed: 20 named
+`*_branches.py`, three named `*_refusals.py` (an opinion, a restore and the
+orchestrator's stop) and three more (a stopped worker giving its row back,
+a vocabulary re-read of deleted passages, and a raised ordinal in a table
+cell). They cover PDF repair and table joins, chunking's language split,
+validation's copy check, document removal, the archive and backups, the
+object-store and model clients, the question gates (abstaining judges, empty
+answers and text, planned types), the export, review, the stages' announce,
+publish and heartbeat, and telemetry's evaluations.
+`make test-coverage` shows what is still missed.
 
 ## Not tested
 
@@ -178,8 +183,8 @@ prints every thread's stack for a test that runs over ten minutes. A manual
 run of the nightly takes an optional integer `seed`, which repeats the test
 order of an earlier run.
 
-A test that waits on a background process waits only as a hang guard, not
-as a bound on the host's speed. `static/test_hosted_profile.py` gives a
+In `static/test_hosted_profile.py`, a test that waits on a background process
+waits only as a hang guard, not as a bound on the host's speed: it gives a
 background `make corpus-hosted` 300 s, under the ten minutes, and reaps every
 process a test started, pass or fail, so a run that never ends fails its own
 test and leaves nothing for a later one to trip on.
