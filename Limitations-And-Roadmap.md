@@ -170,6 +170,12 @@ the points to act on:
   and English, to 99, German to 999). A bridge's check reads no number word as
   a figure. A German spelled count read as a unit is deferred: the tightening
   would refuse 5 more German facts, 4 of them correct.
+- A figure before a lower-case word on its line ends no sentence, so a
+  heading that lost its line break joins the sentence after it: *Stand 2024
+  die Bank informiert.* is one sentence. A figure the parser left at the start
+  of a line after a finished sentence (*(2) 3*) joins the next line's clause,
+  and an all-capitals heading whose next word is also a currency code joins
+  its sentence: *SECTION 12 ALL SALES ARE FINAL.*
 - A fact that restates a cited numeric date in another form of its language
   (*1. März 2026* for *01.03.2026*, *1 March 2026* for *2026-03-01*, and the
   reverse) is refused `unsupported_addition`, because a numeric date is one
