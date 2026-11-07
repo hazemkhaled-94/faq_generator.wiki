@@ -112,7 +112,7 @@ out:
 | Excluded | Why |
 |---|---|
 | Web addresses | The tokenizer offers every path segment of a rendered link as a word |
-| Lemmas with no letter, or of one character | A lemmatiser given a word from another language returns the placeholder `--`. Any letter suffices, so `KI-Verordnung` is kept |
+| Lemmas with no letter, or of one character, and words with no letter | A lemmatiser given a word from another language returns the placeholder `--`. Any letter suffices, so `KI-Verordnung` is kept. A figure the lemmatiser gives a letter (`3.948.006,39r`, a range `3667–5224r`) is no word, so a range key agrees with its ends written apart |
 | Lower-case nouns in a `NLP_CAPITALISED_NOUNS` language | The German pipeline tags the English `the`, `and` and `of` as proper nouns, and they would reach the top terms. A capital after the first letter (`eGovernment`) marks a name and is kept. A text with no capital after its first word, such as a lower-case query, keeps its nouns |
 
 Chunking also drops a heading-trail segment that is a single conjunction (a
