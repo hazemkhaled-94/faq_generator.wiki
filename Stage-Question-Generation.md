@@ -224,7 +224,11 @@ entity, `understand` for definition and enumeration, `apply` for condition,
 procedure and application, and `analyse` for the rest. The answers to
 `application`, `implication` and `aggregation` are not in the material, so
 recoverability cannot check them. `aggregation` faces `arithmetic`, which asks
-whether the cited figures come to the total. `application` and `implication`
+whether the cited figures come to the total. A total of two or more figures
+from 1900 to 2100 is refused as years added together only where each is
+written as a year: four digits with no mark and no currency beside them. So
+*2.000,00 EUR* twice comes to *4000,00 EUR*, and *2000 kg* twice is still
+refused, because a unit word is not read. `application` and `implication`
 face `entailment`, which asks whether the conclusion follows from the premises.
 `GET /questions/quality` reports `cognitive_level_checked`, the number of
 accepted questions of a type that a rule settles. Six types have one.
