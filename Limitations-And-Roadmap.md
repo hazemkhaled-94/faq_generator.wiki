@@ -170,6 +170,11 @@ the points to act on:
   and English, to 99, German to 999). A bridge's check reads no number word as
   a figure. A German spelled count read as a unit is deferred: the tightening
   would refuse 5 more German facts, 4 of them correct.
+- A fact that restates a cited numeric date in another form of its language
+  (*1. März 2026* for *01.03.2026*, *1 March 2026* for *2026-03-01*, and the
+  reverse) is refused `unsupported_addition`, because a numeric date is one
+  token whose day, month and year support nothing. A switch between two named
+  forms is fine. It fails on the safe side: no wrong date is validated.
 - A bridge cannot aggregate: a total, a difference or an average appears in no
   passage, so it is refused. The `aggregation` type is served by the writer
   reasoning over several atomic facts.
