@@ -231,6 +231,8 @@ the points to act on:
   never agrees with a recovery that writes the range whole (`100–110`), though
   the reverse pair agrees. It fails on the safe side: a sound key is refused
   `not_recoverable`.
+- The arithmetic check reads `2000,- EUR` as a year, because the price dash
+  stands between the figure and its currency.
 - The release reads no quality signal. It drains any bucket short of its
   quota, so a scarce kind is released whole. The stored confidence is too weak
   to order by.
